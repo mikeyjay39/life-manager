@@ -82,7 +82,10 @@ Agent overview: [docs/agents/testing.md](../docs/agents/testing.md). Live branch
 
 `documents/extract-from-file-live.spec.ts` is the only spec that calls
 `POST /documents/extract`. Do not add the call to other specs. It sends one
-real Gemini request for each run, and it has `retries: 0`.
+real Gemini request for each run, and it has `retries: 0`. It reads `limits`
+from the POST body `{ fields, limits }`. It checks that the form hint shows
+that count, and that the page sends no `GET /documents/extract/limits` after
+the extract.
 
 ```bash
 export GEMINI_API_KEY=<your dev key>   # generate-env.sh writes it to .e2e.env
