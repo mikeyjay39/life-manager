@@ -756,18 +756,9 @@ describe('DocumentCreateForm extract from file', () => {
     });
   }
 
-  /** Each limits GET returns the next remaining_today; the last value repeats. */
-  function limitsSequence(...remaining: number[]): RouteHandler {
-    let call = 0;
-    return () => {
-      const value = remaining[Math.min(call, remaining.length - 1)];
-      call += 1;
-      return jsonResponse({
-        ...defaultLimits,
-        daily_limit_per_user: 20,
-        remaining_today: value,
-      });
-    };
+  /** Limits with a daily limit of 20 and the given count left today. */
+  function limitsWithRemaining(remaining: number) {
+    return { ...defaultLimits, daily_limit_per_user: 20, remaining_today: remaining };
   }
 
   beforeEach(() => {
@@ -1100,10 +1091,10 @@ describe('DocumentCreateForm extract from file', () => {
   });
 
   it('given 20 of 20 left when an extraction succeeds then the hint shows 19 of 20 extractions left today', async () => {
-    // Given the backend counts one extraction: 20 left, then 19
+    // Given the mount GET says 20 left, and the POST body says 19 after the extract
     mockApiRoutes({
-      limits: limitsSequence(20, 19),
-      extract: () => jsonResponse(fullExtraction),
+      limits: () => jsonResponse(limitsWithRemaining(20)),
+      extract: () => extractResponse(fullExtraction, limitsWithRemaining(19)),
     });
     renderDocumentCreateForm();
     await waitFor(() => {
@@ -1112,7 +1103,7 @@ describe('DocumentCreateForm extract from file', () => {
     pickerReturns(jpegAsset());
     // When the user extracts
     pressExtract();
-    // Then the banner shows and the hint updates in the same mounted form
+    // Then the banner shows, the hint updates in the same mounted form, and no limits GET is sent
     await waitFor(() => {
       expect(screen.getByText(/Filled 5 fields from scan.jpg/)).toBeTruthy();
     });
@@ -1120,13 +1111,18 @@ describe('DocumentCreateForm extract from file', () => {
       expect(screen.getByText('19 of 20 extractions left today')).toBeTruthy();
     });
     expect(screen.queryByText('20 of 20 extractions left today')).toBeNull();
+    expect(callsTo('/documents/extract/limits')).toHaveLength(1);
   });
 
   it('given the backend counted the request when the extraction fails then the hint shows the count from the backend', async () => {
-    // Given a counted 502 failure: 20 left, then 19
+    // Given the mount GET says 20 left, and a counted 502 error body says 19
     mockApiRoutes({
-      limits: limitsSequence(20, 19),
-      extract: () => jsonResponse({ message: 'Extraction failed.' }, 502),
+      limits: () => jsonResponse(limitsWithRemaining(20)),
+      extract: () =>
+        jsonResponse(
+          { message: 'Extraction failed.', limits: limitsWithRemaining(19) },
+          502
+        ),
     });
     renderDocumentCreateForm();
     await waitFor(() => {
@@ -1135,7 +1131,7 @@ describe('DocumentCreateForm extract from file', () => {
     pickerReturns(jpegAsset());
     // When the user extracts and the backend fails
     pressExtract();
-    // Then the error banner shows and the hint shows the backend count
+    // Then the error banner shows, the hint shows the count from the error body, and no limits GET is sent
     await waitFor(() => {
       expect(screen.getByTestId('extract-feedback-error')).toBeTruthy();
     });
@@ -1143,6 +1139,7 @@ describe('DocumentCreateForm extract from file', () => {
       expect(screen.getByText('19 of 20 extractions left today')).toBeTruthy();
     });
     expect(screen.queryByText('20 of 20 extractions left today')).toBeNull();
+    expect(callsTo('/documents/extract/limits')).toHaveLength(1);
   });
 
   it('given web with a Proton session then the button shows', () => {
