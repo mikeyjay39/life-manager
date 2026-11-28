@@ -2,6 +2,7 @@ import type {
   CreateDocumentCommand,
   DocumentDto,
   DocumentStorageRefDto,
+  ExtractDocumentResponseDto,
   ExtractedDocumentFieldsDto,
   ExtractionLimitsDto,
 } from '@/lib/api/types';
@@ -298,13 +299,16 @@ export function extractionBannerMessage(fileName: string, filledCount: number): 
   return `Filled ${filledCount} ${noun} from ${fileName}. Review before you submit.`;
 }
 
+function asJsonObject(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return null;
+  }
+  return value as Record<string, unknown>;
+}
+
 function parseJsonObject(bodyText: string): Record<string, unknown> | null {
   try {
-    const raw = JSON.parse(bodyText) as unknown;
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-      return null;
-    }
-    return raw as Record<string, unknown>;
+    return asJsonObject(JSON.parse(bodyText));
   } catch {
     return null;
   }
@@ -319,9 +323,9 @@ export function readApiErrorMessage(bodyText: string, status: number): string {
   return `Extraction failed (status ${status}).`;
 }
 
-/** Parses GET /documents/extract/limits. Null when a number is missing. */
-export function parseExtractionLimits(bodyText: string): ExtractionLimitsDto | null {
-  const raw = parseJsonObject(bodyText);
+/** Reads an ExtractionLimitsDto object. Null when a number is missing. */
+function readExtractionLimits(value: unknown): ExtractionLimitsDto | null {
+  const raw = asJsonObject(value);
   if (!raw) {
     return null;
   }
@@ -337,13 +341,25 @@ export function parseExtractionLimits(bodyText: string): ExtractionLimitsDto | n
   return { daily_limit_per_user, remaining_today, max_file_bytes, max_pdf_pages };
 }
 
+/** Parses GET /documents/extract/limits. Null when a number is missing. */
+export function parseExtractionLimits(bodyText: string): ExtractionLimitsDto | null {
+  return readExtractionLimits(parseJsonObject(bodyText));
+}
+
+/**
+ * Reads the `limits` field of a POST /documents/extract error body. Only
+ * errors after the daily reserve carry it; others give null.
+ */
+export function parseErrorLimits(bodyText: string): ExtractionLimitsDto | null {
+  return readExtractionLimits(parseJsonObject(bodyText)?.limits);
+}
+
 function stringOrNull(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
 }
 
-/** Parses a POST /documents/extract body. Null when it is not a JSON object. */
-export function parseExtractedFields(bodyText: string): ExtractedDocumentFieldsDto | null {
-  const raw = parseJsonObject(bodyText);
+function readExtractedFields(value: unknown): ExtractedDocumentFieldsDto | null {
+  const raw = asJsonObject(value);
   if (!raw) {
     return null;
   }
@@ -356,4 +372,18 @@ export function parseExtractedFields(bodyText: string): ExtractedDocumentFieldsD
     issued_date: stringOrNull(raw.issued_date),
     expire_date: stringOrNull(raw.expire_date),
   };
+}
+
+/**
+ * Parses a POST /documents/extract success body. Null when `fields` is not an
+ * object or `limits` is incomplete.
+ */
+export function parseExtractResponse(bodyText: string): ExtractDocumentResponseDto | null {
+  const raw = parseJsonObject(bodyText);
+  const fields = readExtractedFields(raw?.fields);
+  const limits = readExtractionLimits(raw?.limits);
+  if (!fields || !limits) {
+    return null;
+  }
+  return { fields, limits };
 }

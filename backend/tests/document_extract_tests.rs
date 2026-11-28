@@ -11,7 +11,7 @@ use deadpool_diesel::sqlite::Pool;
 use diesel::RunQueryDsl;
 use life_manager::infrastructure::document::document_dto::DocumentDto;
 use life_manager::infrastructure::document::document_extraction_api_types::{
-    ExtractedDocumentFieldsDto, ExtractionLimitsDto,
+    ExtractDocumentResponseDto, ExtractedDocumentFieldsDto, ExtractionLimitsDto,
 };
 use lopdf::{Document as PdfDocument, Object, Stream, dictionary};
 use reqwest::StatusCode;
@@ -111,10 +111,12 @@ async fn post_file(server: &TestServer, auth_header: &str, bytes: Vec<u8>) -> re
     post_extract(server, auth_header, form).await
 }
 
-async fn assert_error(response: reqwest::Response, status: StatusCode, message: &str) {
+/// Checks the status and message, and returns the body for more checks.
+async fn assert_error(response: reqwest::Response, status: StatusCode, message: &str) -> Value {
     assert_eq!(response.status(), status);
     let body: Value = response.json().await.expect("error json");
     assert_eq!(body["message"], message);
+    body
 }
 
 async fn remaining_today(server: &TestServer, auth_header: &str) -> u32 {
@@ -225,9 +227,11 @@ async fn given_jpeg_when_extract_then_200_with_fields_and_no_document_stored() {
         let response = post_file(&server, &auth_header, jpeg_bytes()).await;
 
         assert_eq!(response.status(), StatusCode::OK);
-        let fields: ExtractedDocumentFieldsDto = response.json().await.expect("fields json");
+        let body: ExtractDocumentResponseDto = response.json().await.expect("response json");
+        assert_eq!(body.limits.remaining_today, 19);
+        assert_eq!(body.limits.daily_limit_per_user, 20);
         assert_eq!(
-            fields,
+            body.fields,
             ExtractedDocumentFieldsDto {
                 title: Some("Car insurance policy".to_string()),
                 content: Some(EXTRACTED_CONTENT.to_string()),
@@ -344,12 +348,13 @@ async fn given_1_mb_limit_when_2_mb_image_then_413_and_usage_unchanged() {
 
             let response = post_file(&server, &auth_header, png).await;
 
-            assert_error(
+            let body = assert_error(
                 response,
                 StatusCode::PAYLOAD_TOO_LARGE,
                 "The file is larger than 1 MB.",
             )
             .await;
+            assert!(body.get("limits").is_none(), "413 must not carry limits");
             assert_eq!(remaining_today(&server, &auth_header).await, 20);
             assert!(received_bodies(&gemini).await.is_empty());
         },
@@ -374,12 +379,14 @@ async fn given_all_units_used_when_extract_then_429_and_gemini_not_called_again(
 
             let second = post_file(&server, &auth_header, jpeg_bytes()).await;
 
-            assert_error(
+            let body = assert_error(
                 second,
                 StatusCode::TOO_MANY_REQUESTS,
                 "You have no extractions left today.",
             )
             .await;
+            assert_eq!(body["limits"]["remaining_today"], 0);
+            assert_eq!(body["limits"]["daily_limit_per_user"], 1);
             assert_eq!(received_bodies(&gemini).await.len(), 1);
         },
     )
@@ -399,12 +406,13 @@ async fn given_gemini_returns_429_when_extract_then_429_shared_quota_and_unit_co
 
         let response = post_file(&server, &auth_header, jpeg_bytes()).await;
 
-        assert_error(
+        let body = assert_error(
             response,
             StatusCode::TOO_MANY_REQUESTS,
             "The shared extraction quota is used up. Try again later.",
         )
         .await;
+        assert_eq!(body["limits"]["remaining_today"], 19);
         assert_eq!(remaining_today(&server, &auth_header).await, 19);
     })
     .await;
@@ -423,12 +431,14 @@ async fn given_gemini_returns_500_when_extract_then_502_and_unit_counted() {
 
         let response = post_file(&server, &auth_header, jpeg_bytes()).await;
 
-        assert_error(
+        let body = assert_error(
             response,
             StatusCode::BAD_GATEWAY,
             "Extraction failed. Try again later.",
         )
         .await;
+        assert_eq!(body["limits"]["remaining_today"], 19);
+        assert_eq!(body["error"], "bad_gateway");
         assert_eq!(remaining_today(&server, &auth_header).await, 19);
     })
     .await;
