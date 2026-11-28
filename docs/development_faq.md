@@ -255,9 +255,9 @@ sequenceDiagram
   Backend->>Gemini: generateContent (HTTPS)
   Gemini-->>Backend: JSON fields
   Backend->>Backend: normalize fields
-  Backend-->>Form: ExtractedDocumentFieldsDto
+  Backend-->>Form: ExtractDocumentResponseDto { fields, limits }
   Form->>Form: mergeExtractedFields (fill empty fields only)
-  Form->>Backend: GET /documents/extract/limits (refresh)
+  Form->>Form: update remaining_today from limits (no second GET)
   User->>Form: Submit
   Form->>Backend: normal create flow (POST /documents or /documents/json)
 ```
@@ -270,6 +270,8 @@ sequenceDiagram
 - The attached file of the Document still follows the [Proton upload workflow](#upload-workflow) on web.
 
 ### Limits
+
+The form sends `GET /documents/extract/limits` on mount only. After an extraction, it takes the limits from the POST body. Errors after the reserve (429, 502, 504) also contain `limits`.
 
 The daily units, the file size limit, and the PDF page limit are in the database. Only the owner changes them. See [Change document extraction limits (owner only)](#change-document-extraction-limits-owner-only). API statuses: [agents/api.md](agents/api.md).
 
