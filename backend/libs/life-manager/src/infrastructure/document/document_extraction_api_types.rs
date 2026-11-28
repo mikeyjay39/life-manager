@@ -57,6 +57,18 @@ impl ExtractedDocumentFieldsDto {
     }
 }
 
+/// Success body of POST /documents/extract: the fields and the limits after
+/// this request took its daily unit, so the client needs no second GET.
+#[derive(Serialize, Deserialize, Clone, Debug, TS, PartialEq)]
+#[ts(
+    export,
+    export_to = "../../../../frontend/lib/api/generated/life-manager/ExtractDocumentResponseDto.ts"
+)]
+pub struct ExtractDocumentResponseDto {
+    pub fields: ExtractedDocumentFieldsDto,
+    pub limits: ExtractionLimitsDto,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -65,6 +77,7 @@ mod tests {
     fn export_typescript_bindings() {
         ExtractionLimitsDto::export().unwrap();
         ExtractedDocumentFieldsDto::export().unwrap();
+        ExtractDocumentResponseDto::export().unwrap();
     }
 
     #[test]
