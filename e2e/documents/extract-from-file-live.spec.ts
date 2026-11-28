@@ -19,13 +19,13 @@ import { attachNoResendNoProtonGuard, openDocumentManager } from './ui';
  * ```
  * Harness -> createEphemeralUser (signup + capture verify)
  * Browser -> /login -> hub -> Documents -> Add document
- * Browser -> API : GET /documents/extract/limits -> hint 20 of 20
+ * Browser -> API : GET /documents/extract/limits (on mount) -> hint 20 of 20
  * Browser -> Extract From File (one click) -> file chooser : fixture PNG
  * Browser -> API : POST /documents/extract (one request)
  * API -> Gemini : generateContent (one request)
- * Browser -> assert banner + fields
- * Browser -> API : GET /documents/extract/limits -> hint 19 of 20
- * Browser -> Submit
+ * API -> Browser : 200 { fields, limits }
+ * Browser -> assert banner + fields + hint 19 of 20 from POST limits -> Submit
+ *   (no GET /documents/extract/limits after the extract)
  * Harness -> API : GET /documents/{id} : dates + title
  * Harness -> SQLite (read-only) : SELECT usage count = 1
  * alt host DB file missing (docker-from-dev-container)
@@ -51,7 +51,14 @@ const EXPECTED = {
 
 const FIXTURE_PATH = path.join(__dirname, '..', 'fixtures', EXPECTED.fileName);
 const EXTRACT_PATH_SUFFIX = '/documents/extract';
+const EXTRACT_LIMITS_PATH_SUFFIX = '/documents/extract/limits';
 const CREATE_DOCUMENT_PATH_SUFFIX = '/life-manager/api/v1/documents';
+
+/** The `limits` part of ExtractDocumentResponseDto (POST /documents/extract). */
+type ExtractionLimits = {
+  daily_limit_per_user: number;
+  remaining_today: number;
+};
 
 type ApiDocument = {
   title?: string;
@@ -86,19 +93,33 @@ function isPost(response: Response, pathSuffix: string): boolean {
   );
 }
 
-/** Fail with a clear message. Never retry: each try spends Gemini quota. */
-async function assertExtractSucceeded(response: Response): Promise<void> {
-  if (response.ok()) {
-    return;
-  }
+/**
+ * Return `limits` from the 200 body `{ fields, limits }`. Fail with a clear
+ * message on any other status. Never retry: each try spends Gemini quota.
+ */
+async function readExtractLimits(response: Response): Promise<ExtractionLimits> {
   const body = await response.text();
   if (response.status() === 429) {
     throw new Error(`Gemini quota used up (HTTP 429): ${body}`);
   }
-  throw new Error(`Extract failed: HTTP ${response.status()} ${body}`);
+  if (!response.ok()) {
+    throw new Error(`Extract failed: HTTP ${response.status()} ${body}`);
+  }
+  const limits = (JSON.parse(body) as { limits?: Partial<ExtractionLimits> })
+    .limits;
+  if (
+    typeof limits?.daily_limit_per_user !== 'number' ||
+    typeof limits.remaining_today !== 'number'
+  ) {
+    throw new Error(`Extract response has no limits: ${body}`);
+  }
+  return {
+    daily_limit_per_user: limits.daily_limit_per_user,
+    remaining_today: limits.remaining_today,
+  };
 }
 
-async function extractFixture(page: Page): Promise<void> {
+async function extractFixture(page: Page): Promise<ExtractionLimits> {
   const extractResponse = page.waitForResponse(
     (response) => isPost(response, EXTRACT_PATH_SUFFIX),
     { timeout: 60_000 }
@@ -106,7 +127,7 @@ async function extractFixture(page: Page): Promise<void> {
   const chooser = page.waitForEvent('filechooser');
   await visibleLabel(page, 'Extract From File').click();
   await (await chooser).setFiles(FIXTURE_PATH);
-  await assertExtractSucceeded(await extractResponse);
+  return readExtractLimits(await extractResponse);
 }
 
 async function expectExtractedFields(page: Page): Promise<void> {
@@ -135,7 +156,7 @@ async function expectExtractedFields(page: Page): Promise<void> {
   expect(tags.toLowerCase()).toContain(EXPECTED.keyword);
 }
 
-/** The form reloads the limits after the extract; wait for that GET, not a fixed sleep. */
+/** Wait for the hint with a timeout, not a fixed sleep: the form renders it after the response. */
 async function expectExtractionsHint(page: Page, text: string): Promise<void> {
   await expect(
     page.getByText(text, { exact: true }).locator('visible=true').first()
@@ -185,12 +206,18 @@ test.describe('Documents live Extract From File', () => {
     assertEmailProviderIsCapture();
     const detach = attachNoResendNoProtonGuard(page);
     let extractRequests = 0;
+    let limitsRequestsAfterExtract = 0;
     page.on('request', (request) => {
-      if (
-        request.method() === 'POST' &&
-        new URL(request.url()).pathname.endsWith(EXTRACT_PATH_SUFFIX)
-      ) {
+      const pathname = new URL(request.url()).pathname;
+      if (request.method() === 'POST' && pathname.endsWith(EXTRACT_PATH_SUFFIX)) {
         extractRequests += 1;
+      }
+      if (
+        request.method() === 'GET' &&
+        pathname.endsWith(EXTRACT_LIMITS_PATH_SUFFIX) &&
+        extractRequests > 0
+      ) {
+        limitsRequestsAfterExtract += 1;
       }
     });
 
@@ -209,7 +236,7 @@ test.describe('Documents live Extract From File', () => {
       await expectExtractionsHint(page, EXPECTED.hintBefore);
 
       // When
-      await extractFixture(page);
+      const limits = await extractFixture(page);
 
       // Then
       await expect(
@@ -219,6 +246,9 @@ test.describe('Documents live Extract From File', () => {
           .first()
       ).toBeVisible({ timeout: 60_000 });
       await expectExtractedFields(page);
+      // A new user spends one unit, and the form shows the count from the
+      // POST body without a second GET.
+      expect(limits.remaining_today).toBe(limits.daily_limit_per_user - 1);
       await expectExtractionsHint(page, EXPECTED.hintAfter);
       await screenshotProof(page, testInfo, 'documents-extract-live-hint.png');
 
@@ -229,6 +259,7 @@ test.describe('Documents live Extract From File', () => {
       expect((saved.title ?? '').toLowerCase()).toContain(EXPECTED.keyword);
 
       expect(extractRequests).toBe(1);
+      expect(limitsRequestsAfterExtract).toBe(0);
       expect(readExtractionUsageCount(id)).toBe(1);
 
       await screenshotProof(page, testInfo, 'documents-extract-live.png');

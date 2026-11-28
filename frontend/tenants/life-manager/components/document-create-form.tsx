@@ -33,7 +33,8 @@ import {
   extractionBannerMessage,
   mergeExtractedFields,
   parseCreatedDocumentResponse,
-  parseExtractedFields,
+  parseErrorLimits,
+  parseExtractResponse,
   parseExtractionLimits,
   readApiErrorMessage,
   storageRefFromProtonUpload,
@@ -163,16 +164,19 @@ async function readResponseOrThrow(response: Response): Promise<string> {
  *     | unmounted mid-request --> skip setState and parent callback --> [*]
  * ```
  *
- * Extract From File (create and draft mode; GET /documents/extract/limits on mount):
+ * Extract From File (create and draft mode; GET /documents/extract/limits on mount only):
  * ```
  * [*] --> Extract From File (busy guard; disabled when remaining_today = 0)
  *     --> pick image or PDF | cancel --> [*]
  *     --> size > max_file_bytes --> error banner --> [*]
  *     --> POST /documents/extract (Submit disabled; fields editable)
  *         | unmounted --> ignore --> [*]
- *         | error --> error banner; keep values --> refresh limits --> [*]
- *         | 200 --> mergeExtractedFields (empty fields only) --> banner --> refresh limits --> [*]
+ *         | error --> body has limits (429 / 502 / 504)? set limits
+ *                   --> error banner; keep values --> [*]
+ *         | 200 { fields, limits } --> set limits
+ *                   --> mergeExtractedFields (empty fields only) --> banner --> [*]
  * ```
+ * The POST body carries the limits, so the form sends no second limits GET.
  * The extract file is not the attached file: `pickedFile` does not change.
  *
  * Draft mode has no device-file multipart upload, so it offers an attached
@@ -510,15 +514,22 @@ export default function DocumentCreateForm({
       return;
     }
     if (!response.ok) {
+      // Errors after the daily reserve carry the new limits; earlier errors
+      // did not change the count, so the current limits stay.
+      const errorLimits = parseErrorLimits(bodyText);
+      if (errorLimits) {
+        setExtractionLimits(errorLimits);
+      }
       setExtractFeedback({ tone: 'error', message: readApiErrorMessage(bodyText, response.status) });
       return;
     }
-    const fields = parseExtractedFields(bodyText);
-    if (!fields) {
+    const extracted = parseExtractResponse(bodyText);
+    if (!extracted) {
       setExtractFeedback({ tone: 'error', message: 'The extraction response could not be read.' });
       return;
     }
-    applyExtractedFields(fields, asset.name);
+    setExtractionLimits(extracted.limits);
+    applyExtractedFields(extracted.fields, asset.name);
   };
 
   const runExtraction = async (authToken: string) => {
@@ -543,7 +554,6 @@ export default function DocumentCreateForm({
     } finally {
       if (mountedRef.current) {
         setExtracting(false);
-        void loadExtractionLimits();
       }
     }
   };

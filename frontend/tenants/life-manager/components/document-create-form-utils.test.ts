@@ -6,7 +6,8 @@ import {
   formatIsoDateForInput,
   mergeExtractedFields,
   parseCreatedDocumentResponse,
-  parseExtractedFields,
+  parseErrorLimits,
+  parseExtractResponse,
   parseExtractionLimits,
   parseOptionalDateInput,
   parseTags,
@@ -369,20 +370,60 @@ describe('parseExtractionLimits', () => {
   });
 });
 
-describe('parseExtractedFields', () => {
-  it('returns the fields from a valid body', () => {
-    expect(parseExtractedFields(JSON.stringify(fullExtraction))).toEqual(fullExtraction);
-  });
+const sampleLimits = {
+  daily_limit_per_user: 20,
+  remaining_today: 7,
+  max_file_bytes: 10485760,
+  max_pdf_pages: 5,
+};
 
-  it('maps missing or non-string values to null and drops non-string tags', () => {
+describe('parseExtractResponse', () => {
+  it('returns the fields and the limits from a valid body', () => {
     expect(
-      parseExtractedFields(JSON.stringify({ title: 5, tags: ['a', 3], issued_date: null }))
-    ).toEqual({ title: null, content: null, tags: ['a'], issued_date: null, expire_date: null });
+      parseExtractResponse(JSON.stringify({ fields: fullExtraction, limits: sampleLimits }))
+    ).toEqual({ fields: fullExtraction, limits: sampleLimits });
   });
 
-  it('returns null for invalid JSON or a non-object body', () => {
-    expect(parseExtractedFields('nope')).toBeNull();
-    expect(parseExtractedFields('[]')).toBeNull();
-    expect(parseExtractedFields('null')).toBeNull();
+  it('maps missing or non-string field values to null and drops non-string tags', () => {
+    const body = JSON.stringify({
+      fields: { title: 5, tags: ['a', 3], issued_date: null },
+      limits: sampleLimits,
+    });
+    expect(parseExtractResponse(body)?.fields).toEqual({
+      title: null,
+      content: null,
+      tags: ['a'],
+      issued_date: null,
+      expire_date: null,
+    });
+  });
+
+  it('returns null when fields or limits are missing, or the body is not an object', () => {
+    expect(parseExtractResponse(JSON.stringify(fullExtraction))).toBeNull();
+    expect(parseExtractResponse(JSON.stringify({ fields: fullExtraction }))).toBeNull();
+    expect(
+      parseExtractResponse(JSON.stringify({ fields: fullExtraction, limits: { remaining_today: 1 } }))
+    ).toBeNull();
+    expect(parseExtractResponse('nope')).toBeNull();
+    expect(parseExtractResponse('[]')).toBeNull();
+    expect(parseExtractResponse('null')).toBeNull();
+  });
+});
+
+describe('parseErrorLimits', () => {
+  it('returns the limits from an error body after the reserve', () => {
+    const body = JSON.stringify({
+      error: 'too_many_requests',
+      message: 'You have no extractions left today.',
+      limits: { ...sampleLimits, remaining_today: 0 },
+    });
+    expect(parseErrorLimits(body)).toEqual({ ...sampleLimits, remaining_today: 0 });
+  });
+
+  it('returns null for an error body with no limits or a non-JSON body', () => {
+    expect(
+      parseErrorLimits(JSON.stringify({ error: 'payload_too_large', message: 'Too large' }))
+    ).toBeNull();
+    expect(parseErrorLimits('bad gateway')).toBeNull();
   });
 });

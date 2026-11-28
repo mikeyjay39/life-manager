@@ -126,13 +126,20 @@ function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status });
 }
 
+/** Limits that a POST /documents/extract body returns after it took a unit. */
+const limitsAfterExtract = { ...defaultLimits, remaining_today: 4 };
+
+function extractResponse(fields: unknown, limits = limitsAfterExtract): Response {
+  return jsonResponse({ fields, limits });
+}
+
 /** Routes `apiFetch` by path: the form reads the limits on mount. */
 function mockApiRoutes(
   routes: { limits?: RouteHandler; extract?: RouteHandler; create?: RouteHandler } = {}
 ) {
   const limits = routes.limits ?? (() => jsonResponse(defaultLimits));
   const extract =
-    routes.extract ?? (() => jsonResponse(emptyExtraction));
+    routes.extract ?? (() => extractResponse(emptyExtraction));
   const create = routes.create ?? (() => jsonResponse(createdDto, 201));
   mockApiFetch.mockImplementation(async (path) => {
     if (path === '/documents/extract/limits') {
@@ -766,7 +773,7 @@ describe('DocumentCreateForm extract from file', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseAuth.mockReturnValue(defaultAuth());
-    mockApiRoutes({ extract: () => jsonResponse(fullExtraction) });
+    mockApiRoutes({ extract: () => extractResponse(fullExtraction) });
   });
 
   afterEach(() => {
@@ -807,7 +814,7 @@ describe('DocumentCreateForm extract from file', () => {
 
   it('given the extraction returns no usable fields then the banner says no fields were found', async () => {
     // Given an extraction with no usable values
-    mockApiRoutes({ extract: () => jsonResponse({ ...emptyExtraction, title: '  ' }) });
+    mockApiRoutes({ extract: () => extractResponse({ ...emptyExtraction, title: '  ' }) });
     renderDocumentCreateForm();
     pickerReturns(jpegAsset());
     // When the user extracts
@@ -930,7 +937,7 @@ describe('DocumentCreateForm extract from file', () => {
     expect(mockGetDocumentAsync).toHaveBeenCalledTimes(1);
     // When the user edits content during the request
     fireEvent.changeText(screen.getByPlaceholderText('Document content'), 'Typed during');
-    pending.resolve(jsonResponse(fullExtraction));
+    pending.resolve(extractResponse(fullExtraction));
     // Then the typed content stays and the busy state ends
     await waitFor(() => {
       expect(screen.getByPlaceholderText('Document title').props.value).toBe('Home insurance');
@@ -948,6 +955,7 @@ describe('DocumentCreateForm extract from file', () => {
     // Given the backend rejects the extraction
     mockApiRoutes({ extract: () => jsonResponse({ message }, status) });
     renderDocumentCreateForm();
+    await waitForLimitsLoaded();
     fireEvent.changeText(screen.getByPlaceholderText('Document title'), 'My policy');
     fireEvent.changeText(screen.getByPlaceholderText('Document content'), 'Body');
     pickerReturns(jpegAsset());
@@ -960,6 +968,78 @@ describe('DocumentCreateForm extract from file', () => {
     expect(screen.getByTestId('extract-feedback-error')).toBeTruthy();
     expect(screen.getByPlaceholderText('Document title').props.value).toBe('My policy');
     expect(screen.getByPlaceholderText('Document content').props.value).toBe('Body');
+    // An error body with no limits keeps the hint and sends no limits GET
+    expect(screen.getByText('5 of 20 extractions left today')).toBeTruthy();
+    expect(callsTo('/documents/extract/limits')).toHaveLength(1);
+  });
+
+  it('given the daily limit is reached when the backend returns 429 with limits then the button is disabled and no limits GET is sent', async () => {
+    // Given the backend refuses the unit and returns the limits
+    mockApiRoutes({
+      extract: () =>
+        jsonResponse(
+          {
+            error: 'too_many_requests',
+            message: 'You have no extractions left today.',
+            limits: { ...defaultLimits, remaining_today: 0 },
+          },
+          429
+        ),
+    });
+    renderDocumentCreateForm();
+    await waitForLimitsLoaded();
+    pickerReturns(jpegAsset());
+    // When the user extracts
+    pressExtract();
+    // Then the hint and the button use the limits from the POST body
+    await waitFor(() => {
+      expect(screen.getByText('You have no extractions left today.')).toBeTruthy();
+    });
+    expect(screen.getByText('No extractions left today')).toBeTruthy();
+    expect(isDisabled('Extract From File')).toBe(true);
+    expect(callsTo('/documents/extract/limits')).toHaveLength(1);
+  });
+
+  it('given a provider error with limits then the hint shows the count from the POST body and no limits GET is sent', async () => {
+    // Given the provider fails after the unit was taken
+    mockApiRoutes({
+      extract: () =>
+        jsonResponse(
+          {
+            error: 'bad_gateway',
+            message: 'Extraction failed. Try again later.',
+            limits: { ...defaultLimits, remaining_today: 3 },
+          },
+          502
+        ),
+    });
+    renderDocumentCreateForm();
+    await waitForLimitsLoaded();
+    fireEvent.changeText(screen.getByPlaceholderText('Document title'), 'My policy');
+    pickerReturns(jpegAsset());
+    // When the user extracts
+    pressExtract();
+    // Then the banner shows the message and the hint shows the new count
+    await waitFor(() => {
+      expect(screen.getByText('Extraction failed. Try again later.')).toBeTruthy();
+    });
+    expect(screen.getByText('3 of 20 extractions left today')).toBeTruthy();
+    expect(screen.getByPlaceholderText('Document title').props.value).toBe('My policy');
+    expect(callsTo('/documents/extract/limits')).toHaveLength(1);
+  });
+
+  it('given a success body that cannot be read then shows an error and keeps the values', async () => {
+    // Given a 200 body with no limits
+    mockApiRoutes({ extract: () => jsonResponse(fullExtraction) });
+    renderDocumentCreateForm();
+    pickerReturns(jpegAsset());
+    // When the user extracts
+    pressExtract();
+    // Then the form reports it and fills nothing
+    await waitFor(() => {
+      expect(screen.getByText('The extraction response could not be read.')).toBeTruthy();
+    });
+    expect(screen.getByPlaceholderText('Document title').props.value).toBe('');
   });
 
   it('given an extraction then passes handleUnauthorized to apiFetch for a 401', async () => {
@@ -993,15 +1073,15 @@ describe('DocumentCreateForm extract from file', () => {
     const limitsCallsBefore = callsTo('/documents/extract/limits').length;
     // When the form unmounts and the response then arrives
     unmount();
-    pending.resolve(jsonResponse(fullExtraction));
+    pending.resolve(extractResponse(fullExtraction));
     await new Promise((resolve) => setTimeout(resolve, 0));
-    // Then nothing logs an error and the limits do not reload
+    // Then nothing logs an error and no limits GET is sent
     expect(consoleError).not.toHaveBeenCalled();
     expect(callsTo('/documents/extract/limits')).toHaveLength(limitsCallsBefore);
     consoleError.mockRestore();
   });
 
-  it('given an extraction then the attached file stays empty and the limits reload', async () => {
+  it('given an extraction then the attached file stays empty and the hint shows the count from the POST body', async () => {
     // Given no attached file
     renderDocumentCreateForm();
     await waitForLimitsLoaded();
@@ -1009,15 +1089,14 @@ describe('DocumentCreateForm extract from file', () => {
     pickerReturns(jpegAsset());
     // When the user extracts
     pressExtract();
-    // Then the attach-file slot does not change and the limits load again
+    // Then the attach-file slot does not change and no limits GET is sent
     await waitFor(() => {
       expect(screen.getByText(/Filled 5 fields from scan.jpg/)).toBeTruthy();
     });
     expect(screen.getByText('No file selected')).toBeTruthy();
     expect(screen.queryByText('scan.jpg')).toBeNull();
-    await waitFor(() => {
-      expect(callsTo('/documents/extract/limits')).toHaveLength(2);
-    });
+    expect(screen.getByText('4 of 20 extractions left today')).toBeTruthy();
+    expect(callsTo('/documents/extract/limits')).toHaveLength(1);
   });
 
   it('given 20 of 20 left when an extraction succeeds then the hint shows 19 of 20 extractions left today', async () => {
