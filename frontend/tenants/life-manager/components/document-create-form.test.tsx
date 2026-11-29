@@ -1120,7 +1120,11 @@ describe('DocumentCreateForm extract from file', () => {
       limits: () => jsonResponse(limitsWithRemaining(20)),
       extract: () =>
         jsonResponse(
-          { message: 'Extraction failed.', limits: limitsWithRemaining(19) },
+          {
+            error: 'bad_gateway',
+            message: 'Extraction failed.',
+            limits: limitsWithRemaining(19),
+          },
           502
         ),
     });
