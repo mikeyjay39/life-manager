@@ -57,6 +57,34 @@ impl ExtractedDocumentFieldsDto {
     }
 }
 
+/// Success body of POST /documents/extract: the fields and the limits after
+/// this request took its daily unit, so the client needs no second GET.
+#[derive(Serialize, Deserialize, Clone, Debug, TS, PartialEq)]
+#[ts(
+    export,
+    export_to = "../../../../frontend/lib/api/generated/life-manager/ExtractDocumentResponseDto.ts"
+)]
+pub struct ExtractDocumentResponseDto {
+    pub fields: ExtractedDocumentFieldsDto,
+    pub limits: ExtractionLimitsDto,
+}
+
+/// Error body of POST /documents/extract: the usual `error` and `message`,
+/// plus `limits` for a failure after the daily reserve (429, 502, 504). A
+/// failure before the reserve (400, 413, 503) has no `limits` field.
+#[derive(Serialize, Deserialize, Clone, Debug, TS, PartialEq)]
+#[ts(
+    export,
+    export_to = "../../../../frontend/lib/api/generated/life-manager/ExtractDocumentErrorDto.ts"
+)]
+pub struct ExtractDocumentErrorDto {
+    pub error: String,
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub limits: Option<ExtractionLimitsDto>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -65,6 +93,8 @@ mod tests {
     fn export_typescript_bindings() {
         ExtractionLimitsDto::export().unwrap();
         ExtractedDocumentFieldsDto::export().unwrap();
+        ExtractDocumentResponseDto::export().unwrap();
+        ExtractDocumentErrorDto::export().unwrap();
     }
 
     #[test]

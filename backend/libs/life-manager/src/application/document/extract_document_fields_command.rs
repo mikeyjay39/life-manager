@@ -7,7 +7,9 @@ use uuid::Uuid;
 
 use crate::application::document::extraction_limits::{ExtractionLimits, ExtractionLimitsReader};
 use crate::application::document::extraction_usage::{ExtractionUsage, ReserveOutcome};
-use crate::application::document::get_extraction_limits_query::load_configured_limits;
+use crate::application::document::get_extraction_limits_query::{
+    ExtractionLimitsView, load_configured_limits,
+};
 use crate::domain::document::document_extractor::{
     DocumentExtractionError, DocumentExtractor, ExtractedDocumentFields, ExtractionSource,
     RawDocumentFields,
@@ -34,6 +36,43 @@ pub struct ExtractDocumentFieldsCommand {
     usage: Arc<dyn ExtractionUsage>,
     extractor: Option<Arc<dyn DocumentExtractor>>,
     pdf_reader: Arc<dyn PdfReader>,
+}
+
+/// The fields and the limits after this request took its daily unit.
+#[derive(Debug, PartialEq)]
+pub struct ExtractDocumentFieldsOutput {
+    pub fields: ExtractedDocumentFields,
+    pub limits: ExtractionLimitsView,
+}
+
+/// A failed extraction. `limits` is set only for a failure after the reserve,
+/// because only then is the user's daily count known. Earlier failures do not
+/// change the count, so the client keeps the limits that it has.
+#[derive(Debug)]
+pub struct ExtractDocumentFieldsFailure {
+    pub error: AppError,
+    pub limits: Option<ExtractionLimitsView>,
+}
+
+impl ExtractDocumentFieldsFailure {
+    fn before_reserve(error: AppError) -> Self {
+        Self {
+            error,
+            limits: None,
+        }
+    }
+}
+
+pub type ExtractDocumentFieldsResult =
+    Result<ExtractDocumentFieldsOutput, ExtractDocumentFieldsFailure>;
+
+/// Everything that passed the local checks, ready for the reserve and the extractor.
+struct ReadyExtraction {
+    extractor: Arc<dyn DocumentExtractor>,
+    source: ExtractionSource,
+    limits: ExtractionLimits,
+    user_id: Uuid,
+    today: NaiveDate,
 }
 
 /// Facts about one request for the single log line. It never holds the
@@ -94,18 +133,23 @@ impl ExtractDocumentFieldsCommand {
     ///       alt no text   : PdfReader -> first_pages(max_pdf_pages) : source = File(PDF)
     ///       alt unreadable: Command --> Handler : 400 "Cannot read this PDF"
     ///   else image : source = File(image)
+    /// note: every failure above has no limits (the daily count did not change)
     /// Command -> ExtractionUsage : reserve(user_id, today, daily_limit_per_user)
     ///   alt limit reached
-    ///     Command --> Handler : 429 (extractor not called)
+    ///     Command --> Handler : 429 + limits(remaining 0) (extractor not called)
+    ///   alt Reserved { count } : limits(remaining = daily_limit_per_user - count)
     /// Command -> DocumentExtractor : extract(source)
-    ///   alt QuotaExceeded       : 429
-    ///   alt Timeout             : 504
-    ///   alt Provider / Invalid  : 502
+    ///   alt QuotaExceeded       : 429 + limits
+    ///   alt Timeout             : 504 + limits
+    ///   alt Provider / Invalid  : 502 + limits
     /// Command -> Command : normalize fields
     /// Command -> log : user_id, media_type, size, pages, path, latency, status
-    /// Command --> Handler : ExtractedDocumentFields
+    /// Command --> Handler : ExtractedDocumentFields + limits
     /// ```
-    pub async fn execute(self) -> AppResult<ExtractedDocumentFields> {
+    ///
+    /// The limits come from the row that the command already loaded and the
+    /// count that `reserve` returns, so there is no extra query.
+    pub async fn execute(self) -> ExtractDocumentFieldsResult {
         let started = Instant::now();
         let mut trace = ExtractionTrace {
             user_id: self.input.user_id,
@@ -119,7 +163,30 @@ impl ExtractDocumentFieldsCommand {
         result
     }
 
-    async fn run(self, trace: &mut ExtractionTrace) -> AppResult<ExtractedDocumentFields> {
+    async fn run(self, trace: &mut ExtractionTrace) -> ExtractDocumentFieldsResult {
+        let usage = self.usage.clone();
+        let ready = self
+            .prepare(trace)
+            .await
+            .map_err(ExtractDocumentFieldsFailure::before_reserve)?;
+        let limits =
+            reserve_unit(usage.as_ref(), ready.user_id, ready.today, &ready.limits).await?;
+        let raw_fields = ready
+            .extractor
+            .extract(ready.source)
+            .await
+            .map_err(|error| ExtractDocumentFieldsFailure {
+                error: map_extraction_error(error),
+                limits: Some(limits),
+            })?;
+        Ok(ExtractDocumentFieldsOutput {
+            fields: normalize_fields(raw_fields),
+            limits,
+        })
+    }
+
+    /// Runs every local check before a daily unit is taken.
+    async fn prepare(self, trace: &mut ExtractionTrace) -> AppResult<ReadyExtraction> {
         let Some(extractor) = self.extractor else {
             return Err(AppError::ServiceUnavailable(
                 "Extraction is not available.".to_string(),
@@ -143,12 +210,13 @@ impl ExtractDocumentFieldsCommand {
         trace.path = Some(prepared.path);
         trace.page_count = prepared.page_count;
 
-        reserve_unit(self.usage.as_ref(), user_id, today, &limits).await?;
-        let raw_fields = extractor
-            .extract(prepared.source)
-            .await
-            .map_err(map_extraction_error)?;
-        Ok(normalize_fields(raw_fields))
+        Ok(ReadyExtraction {
+            extractor,
+            source: prepared.source,
+            limits,
+            user_id,
+            today,
+        })
     }
 }
 
@@ -220,24 +288,38 @@ async fn prepare_pdf_source(
     })
 }
 
+/// Takes one daily unit and returns the limits view after it.
 async fn reserve_unit(
     usage: &dyn ExtractionUsage,
     user_id: Uuid,
     today: NaiveDate,
     limits: &ExtractionLimits,
-) -> AppResult<()> {
+) -> Result<ExtractionLimitsView, ExtractDocumentFieldsFailure> {
     match usage
         .reserve(user_id, today, limits.daily_limit_per_user)
         .await
     {
-        Ok(ReserveOutcome::Reserved { .. }) => Ok(()),
-        Ok(ReserveOutcome::LimitReached) => Err(AppError::TooManyRequests(
-            "You have no extractions left today.".to_string(),
-        )),
+        Ok(ReserveOutcome::Reserved { count }) => Ok(limits_view(limits, count)),
+        Ok(ReserveOutcome::LimitReached) => Err(ExtractDocumentFieldsFailure {
+            error: AppError::TooManyRequests("You have no extractions left today.".to_string()),
+            limits: Some(ExtractionLimitsView {
+                limits: *limits,
+                remaining_today: 0,
+            }),
+        }),
         Err(err) => {
             tracing::error!("Failed to reserve a document extraction unit: {err:?}");
-            Err(AppError::Internal(err))
+            Err(ExtractDocumentFieldsFailure::before_reserve(
+                AppError::Internal(err),
+            ))
         }
+    }
+}
+
+fn limits_view(limits: &ExtractionLimits, used_today: u32) -> ExtractionLimitsView {
+    ExtractionLimitsView {
+        limits: *limits,
+        remaining_today: limits.daily_limit_per_user.saturating_sub(used_today),
     }
 }
 
@@ -303,7 +385,7 @@ fn parse_date(value: Option<String>) -> Option<NaiveDate> {
 }
 
 impl ExtractionTrace {
-    fn log(&self, latency: Duration, result: &AppResult<ExtractedDocumentFields>) {
+    fn log(&self, latency: Duration, result: &ExtractDocumentFieldsResult) {
         tracing::info!(
             user_id = %self.user_id,
             media_type = self.media_type.map(|media_type| media_type.mime_type()),
@@ -317,16 +399,18 @@ impl ExtractionTrace {
     }
 }
 
-fn outcome_label(result: &AppResult<ExtractedDocumentFields>) -> &'static str {
-    match result {
-        Ok(_) => "ok",
-        Err(AppError::Validation(_)) => "invalid_input",
-        Err(AppError::PayloadTooLarge(_)) => "payload_too_large",
-        Err(AppError::TooManyRequests(_)) => "too_many_requests",
-        Err(AppError::ServiceUnavailable(_)) => "service_unavailable",
-        Err(AppError::BadGateway(_)) => "bad_gateway",
-        Err(AppError::GatewayTimeout(_)) => "gateway_timeout",
-        Err(_) => "internal_error",
+fn outcome_label(result: &ExtractDocumentFieldsResult) -> &'static str {
+    let Err(failure) = result else {
+        return "ok";
+    };
+    match failure.error {
+        AppError::Validation(_) => "invalid_input",
+        AppError::PayloadTooLarge(_) => "payload_too_large",
+        AppError::TooManyRequests(_) => "too_many_requests",
+        AppError::ServiceUnavailable(_) => "service_unavailable",
+        AppError::BadGateway(_) => "bad_gateway",
+        AppError::GatewayTimeout(_) => "gateway_timeout",
+        _ => "internal_error",
     }
 }
 
@@ -403,7 +487,15 @@ mod tests {
             self
         }
 
-        async fn execute(&self, file_bytes: &[u8]) -> AppResult<ExtractedDocumentFields> {
+        /// The fields or the error, for tests that do not check the limits.
+        async fn execute_fields(&self, file_bytes: &[u8]) -> AppResult<ExtractedDocumentFields> {
+            self.execute(file_bytes)
+                .await
+                .map(|output| output.fields)
+                .map_err(|failure| failure.error)
+        }
+
+        async fn execute(&self, file_bytes: &[u8]) -> ExtractDocumentFieldsResult {
             let extractor = self
                 .extractor_configured
                 .then(|| self.extractor.clone() as Arc<dyn DocumentExtractor>);
@@ -434,7 +526,7 @@ mod tests {
     async fn given_image_when_execute_then_sends_file_and_returns_fields() {
         let given = GivenFakes::new();
 
-        let fields = given.execute(JPEG_BYTES).await.expect("fields");
+        let fields = given.execute_fields(JPEG_BYTES).await.expect("fields");
 
         assert_eq!(
             given.extractor.received(),
@@ -460,7 +552,7 @@ mod tests {
     async fn given_pdf_with_text_when_execute_then_sends_text_only() {
         let given = GivenFakes::new().with_pdf_reader(FakePdfReader::with_text("Policy text"));
 
-        given.execute(PDF_BYTES).await.expect("fields");
+        given.execute_fields(PDF_BYTES).await.expect("fields");
 
         assert_eq!(
             given.extractor.received(),
@@ -474,7 +566,7 @@ mod tests {
         let given =
             GivenFakes::new().with_pdf_reader(FakePdfReader::scanned(b"%PDF-cut".to_vec(), 5));
 
-        given.execute(PDF_BYTES).await.expect("fields");
+        given.execute_fields(PDF_BYTES).await.expect("fields");
 
         assert_eq!(given.pdf_reader.first_pages_calls(), vec![5]);
         assert_eq!(
@@ -490,7 +582,7 @@ mod tests {
     async fn given_no_extractor_when_execute_then_service_unavailable() {
         let given = GivenFakes::new().without_extractor();
 
-        let result = given.execute(JPEG_BYTES).await;
+        let result = given.execute_fields(JPEG_BYTES).await;
 
         assert!(matches!(result, Err(AppError::ServiceUnavailable(_))));
         assert_eq!(given.used_today().await, 0);
@@ -500,7 +592,7 @@ mod tests {
     async fn given_missing_limits_when_execute_then_service_unavailable() {
         let given = GivenFakes::new().with_limits(None);
 
-        let result = given.execute(JPEG_BYTES).await;
+        let result = given.execute_fields(JPEG_BYTES).await;
 
         assert!(matches!(result, Err(AppError::ServiceUnavailable(_))));
         assert!(given.extractor.received().is_empty());
@@ -510,7 +602,7 @@ mod tests {
     async fn given_empty_file_when_execute_then_validation_and_usage_unchanged() {
         let given = GivenFakes::new();
 
-        let result = given.execute(&[]).await;
+        let result = given.execute_fields(&[]).await;
 
         assert!(matches!(result, Err(AppError::Validation(_))));
         assert_eq!(given.used_today().await, 0);
@@ -525,7 +617,7 @@ mod tests {
         let mut two_megabyte_jpeg = JPEG_BYTES.to_vec();
         two_megabyte_jpeg.resize(2 * 1_048_576, 0);
 
-        let result = given.execute(&two_megabyte_jpeg).await;
+        let result = given.execute_fields(&two_megabyte_jpeg).await;
 
         match result {
             Err(AppError::PayloadTooLarge(message)) => {
@@ -548,7 +640,7 @@ mod tests {
     async fn given_text_file_when_execute_then_unsupported_type_and_usage_unchanged() {
         let given = GivenFakes::new();
 
-        let result = given.execute(b"plain text notes\n").await;
+        let result = given.execute_fields(b"plain text notes\n").await;
 
         match result {
             Err(AppError::Validation(message)) => {
@@ -566,7 +658,7 @@ mod tests {
     async fn given_unreadable_pdf_when_execute_then_cannot_read_and_usage_unchanged() {
         let given = GivenFakes::new().with_pdf_reader(FakePdfReader::unreadable());
 
-        let result = given.execute(PDF_BYTES).await;
+        let result = given.execute_fields(PDF_BYTES).await;
 
         match result {
             Err(AppError::Validation(message)) => assert_eq!(message, "Cannot read this PDF"),
@@ -583,7 +675,7 @@ mod tests {
             ..SEEDED_LIMITS
         }));
 
-        let result = given.execute(JPEG_BYTES).await;
+        let result = given.execute_fields(JPEG_BYTES).await;
 
         match result {
             Err(AppError::TooManyRequests(message)) => {
@@ -600,7 +692,7 @@ mod tests {
     ) {
         let given = GivenFakes::new().with_extractor_result(Err(error.clone()));
 
-        let result = given.execute(JPEG_BYTES).await;
+        let result = given.execute_fields(JPEG_BYTES).await;
 
         let app_error = result.expect_err("extraction error");
         assert!(expected(&app_error), "{error:?} mapped to {app_error:?}");
@@ -649,10 +741,67 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn given_success_when_execute_then_limits_show_one_unit_less() {
+        let given = GivenFakes::new();
+
+        let output = given.execute(JPEG_BYTES).await.expect("output");
+
+        assert_eq!(
+            output.limits,
+            ExtractionLimitsView {
+                limits: SEEDED_LIMITS,
+                remaining_today: SEEDED_LIMITS.daily_limit_per_user - 1,
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn given_limit_reached_when_execute_then_failure_limits_show_zero_left() {
+        let given = GivenFakes::new().with_limits(Some(ExtractionLimits {
+            daily_limit_per_user: 1,
+            ..SEEDED_LIMITS
+        }));
+        given.execute(JPEG_BYTES).await.expect("first call");
+
+        let failure = given.execute(JPEG_BYTES).await.expect_err("limit reached");
+
+        assert!(matches!(failure.error, AppError::TooManyRequests(_)));
+        assert_eq!(failure.limits.map(|view| view.remaining_today), Some(0));
+    }
+
+    #[tokio::test]
+    async fn given_provider_failure_when_execute_then_failure_limits_count_the_unit() {
+        let given = GivenFakes::new().with_extractor_result(Err(
+            DocumentExtractionError::Provider("status 500".to_string()),
+        ));
+
+        let failure = given
+            .execute(JPEG_BYTES)
+            .await
+            .expect_err("provider failure");
+
+        assert!(matches!(failure.error, AppError::BadGateway(_)));
+        assert_eq!(
+            failure.limits.map(|view| view.remaining_today),
+            Some(SEEDED_LIMITS.daily_limit_per_user - 1)
+        );
+    }
+
+    #[tokio::test]
+    async fn given_failure_before_reserve_when_execute_then_failure_has_no_limits() {
+        let given = GivenFakes::new();
+
+        let failure = given.execute(&[]).await.expect_err("empty file");
+
+        assert!(matches!(failure.error, AppError::Validation(_)));
+        assert_eq!(failure.limits, None);
+    }
+
+    #[tokio::test]
     async fn given_blank_result_when_execute_then_all_fields_empty() {
         let given = GivenFakes::new().with_extractor_result(Ok(RawDocumentFields::default()));
 
-        let fields = given.execute(JPEG_BYTES).await.expect("fields");
+        let fields = given.execute_fields(JPEG_BYTES).await.expect("fields");
 
         assert_eq!(
             fields,

@@ -11,8 +11,9 @@ use crate::application::document::extract_document_fields_command::{
 };
 use crate::application::document::get_extraction_limits_query::GetExtractionLimitsQuery;
 use crate::infrastructure::document::document_extraction_api_types::{
-    ExtractedDocumentFieldsDto, ExtractionLimitsDto,
+    ExtractDocumentResponseDto, ExtractedDocumentFieldsDto, ExtractionLimitsDto,
 };
+use crate::infrastructure::document::document_extraction_error::ExtractDocumentError;
 use crate::infrastructure::document::document_state::DocumentState;
 
 const FILE_FIELD_NAME: &str = "file";
@@ -56,17 +57,27 @@ pub async fn get_extraction_limits(
 ///   ExtractDocumentFieldsCommand -> PdfReader : embedded_text / first_pages (PDF only)
 ///   ExtractDocumentFieldsCommand -> ExtractionUsage : reserve
 ///   ExtractDocumentFieldsCommand -> DocumentExtractor : extract (Gemini)
-///   ExtractDocumentFieldsCommand --> extract_document_fields : fields | AppError
-/// extract_document_fields --> Client : 200 ExtractedDocumentFieldsDto
-///                                      | 400 / 413 / 429 / 502 / 503 / 504
+///   ExtractDocumentFieldsCommand --> extract_document_fields : fields + limits
+///                                                             | failure (+ limits after reserve)
+///   alt ok
+///     extract_document_fields --> Client : 200 ExtractDocumentResponseDto { fields, limits }
+///   alt failure after reserve (429 / 502 / 504)
+///     ExtractDocumentError --> Client : ExtractDocumentErrorDto { error, message, limits }
+///   alt failure before reserve (400 / 413 / 503)
+///     ExtractDocumentError --> Client : ExtractDocumentErrorDto { error, message } (no limits)
 /// ```
+///
+/// The limits in the body let the client update its "left today" hint
+/// without a second GET /documents/extract/limits. `ExtractDocumentError`
+/// takes its status, code, and message from `AppError::parts`, so the body
+/// matches the `AppError` body of other routes, with `limits` added.
 pub async fn extract_document_fields(
     AuthUser { user_id, .. }: AuthUser,
     State(DocumentState(document_use_cases)): State<DocumentState>,
     multipart: Multipart,
-) -> ApiResult<ExtractedDocumentFieldsDto> {
+) -> ApiResult<ExtractDocumentResponseDto, ExtractDocumentError> {
     let file_bytes = read_file_part(multipart).await?;
-    let fields = ExtractDocumentFieldsCommand::new(
+    let output = ExtractDocumentFieldsCommand::new(
         ExtractDocumentFieldsInput {
             user_id,
             file_bytes,
@@ -79,7 +90,10 @@ pub async fn extract_document_fields(
     )
     .execute()
     .await?;
-    AppResponse::ok(ExtractedDocumentFieldsDto::from_domain(fields))
+    Ok(AppResponse::ok(ExtractDocumentResponseDto {
+        fields: ExtractedDocumentFieldsDto::from_domain(output.fields),
+        limits: ExtractionLimitsDto::from_view(&output.limits),
+    })?)
 }
 
 /// Returns the bytes of the first part named `file`. Other parts are skipped.
@@ -121,8 +135,8 @@ mod tests {
         FixedExtractionLimits, SEEDED_LIMITS,
     };
     use crate::application::document::extraction_usage::tests::InMemoryExtractionUsage;
-    use crate::domain::document::document_extractor::RawDocumentFields;
     use crate::domain::document::document_extractor::tests::FakeDocumentExtractor;
+    use crate::domain::document::document_extractor::{DocumentExtractionError, RawDocumentFields};
     use crate::domain::document::pdf_reader::tests::FakePdfReader;
 
     use super::*;
@@ -182,21 +196,41 @@ mod tests {
         assert_eq!(body["message"], "Extraction is not configured");
     }
 
-    fn state_with_extractor() -> State<DocumentState> {
-        let raw_fields = RawDocumentFields {
+    fn passport_fields() -> RawDocumentFields {
+        RawDocumentFields {
             title: Some(" Passport ".to_string()),
             content: None,
             tags: vec!["ID".to_string()],
             issued_date: Some("2020-05-01".to_string()),
             expire_date: Some("2030-05-01".to_string()),
-        };
+        }
+    }
+
+    fn state_with(
+        limits: ExtractionLimits,
+        extractor_result: Result<RawDocumentFields, DocumentExtractionError>,
+    ) -> State<DocumentState> {
         State(DocumentState(Arc::new(DocumentUseCases {
             document_repository: Arc::new(DocumentCollection::new()),
-            extraction_limits_reader: Arc::new(FixedExtractionLimits(Some(SEEDED_LIMITS))),
+            extraction_limits_reader: Arc::new(FixedExtractionLimits(Some(limits))),
             extraction_usage: Arc::new(InMemoryExtractionUsage::new()),
-            document_extractor: Some(Arc::new(FakeDocumentExtractor::returning(Ok(raw_fields)))),
+            document_extractor: Some(Arc::new(FakeDocumentExtractor::returning(extractor_result))),
             pdf_reader: Arc::new(FakePdfReader::unreadable()),
         })))
+    }
+
+    fn state_with_extractor() -> State<DocumentState> {
+        state_with(SEEDED_LIMITS, Ok(passport_fields()))
+    }
+
+    fn state_with_extractor_and_limits(limits: ExtractionLimits) -> State<DocumentState> {
+        state_with(limits, Ok(passport_fields()))
+    }
+
+    fn state_with_extractor_result(
+        result: Result<RawDocumentFields, DocumentExtractionError>,
+    ) -> State<DocumentState> {
+        state_with(SEEDED_LIMITS, result)
     }
 
     async fn multipart_with_part(name: &str, content: &[u8]) -> Multipart {
@@ -225,18 +259,63 @@ mod tests {
             .into_response();
 
         assert_eq!(response.status(), StatusCode::OK);
-        let body: ExtractedDocumentFieldsDto =
+        let body: ExtractDocumentResponseDto =
             serde_json::from_value(body_json(response).await).expect("dto");
         assert_eq!(
             body,
-            ExtractedDocumentFieldsDto {
-                title: Some("Passport".to_string()),
-                content: None,
-                tags: vec!["id".to_string()],
-                issued_date: chrono::NaiveDate::from_ymd_opt(2020, 5, 1),
-                expire_date: chrono::NaiveDate::from_ymd_opt(2030, 5, 1),
+            ExtractDocumentResponseDto {
+                fields: ExtractedDocumentFieldsDto {
+                    title: Some("Passport".to_string()),
+                    content: None,
+                    tags: vec!["id".to_string()],
+                    issued_date: chrono::NaiveDate::from_ymd_opt(2020, 5, 1),
+                    expire_date: chrono::NaiveDate::from_ymd_opt(2030, 5, 1),
+                },
+                limits: ExtractionLimitsDto {
+                    daily_limit_per_user: 20,
+                    remaining_today: 19,
+                    max_file_bytes: 10_485_760,
+                    max_pdf_pages: 5,
+                },
             }
         );
+    }
+
+    #[tokio::test]
+    async fn given_limit_reached_when_extract_then_429_body_has_limits_with_zero_left() {
+        let state = state_with_extractor_and_limits(ExtractionLimits {
+            daily_limit_per_user: 0,
+            ..SEEDED_LIMITS
+        });
+        let multipart = multipart_with_part("file", &[0xFF, 0xD8, 0xFF, 0xE0, 0x00]).await;
+
+        let response = extract_document_fields(auth_user(), state, multipart)
+            .await
+            .into_response();
+
+        assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+        let body = body_json(response).await;
+        assert_eq!(body["error"], "too_many_requests");
+        assert_eq!(body["message"], "You have no extractions left today.");
+        assert_eq!(body["limits"]["remaining_today"], 0);
+        assert_eq!(body["limits"]["daily_limit_per_user"], 0);
+    }
+
+    #[tokio::test]
+    async fn given_provider_failure_when_extract_then_502_body_has_limits() {
+        let state = state_with_extractor_result(Err(DocumentExtractionError::Provider(
+            "status 500".to_string(),
+        )));
+        let multipart = multipart_with_part("file", &[0xFF, 0xD8, 0xFF, 0xE0, 0x00]).await;
+
+        let response = extract_document_fields(auth_user(), state, multipart)
+            .await
+            .into_response();
+
+        assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+        let body = body_json(response).await;
+        assert_eq!(body["error"], "bad_gateway");
+        assert_eq!(body["limits"]["remaining_today"], 19);
     }
 
     #[tokio::test]
@@ -250,5 +329,18 @@ mod tests {
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         let body = body_json(response).await;
         assert_eq!(body["message"], "Add a file part named file.");
+        assert!(body.get("limits").is_none());
+    }
+
+    #[tokio::test]
+    async fn given_unsupported_file_when_extract_then_400_without_limits() {
+        let multipart = multipart_with_part("file", b"plain text").await;
+
+        let response = extract_document_fields(auth_user(), state_with_extractor(), multipart)
+            .await
+            .into_response();
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert!(body_json(response).await.get("limits").is_none());
     }
 }
