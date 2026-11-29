@@ -30,13 +30,13 @@ import type {
 import { useColorPalette } from '@/lib/tenant/TenantThemeContext';
 import {
   buildCreateDocumentCommand,
+  extractErrorMessage,
   extractionBannerMessage,
   mergeExtractedFields,
   parseCreatedDocumentResponse,
-  parseErrorLimits,
+  parseExtractErrorBody,
   parseExtractResponse,
   parseExtractionLimits,
-  readApiErrorMessage,
   storageRefFromProtonUpload,
   type DocumentFormInput,
 } from './document-create-form-utils';
@@ -516,11 +516,14 @@ export default function DocumentCreateForm({
     if (!response.ok) {
       // Errors after the daily reserve carry the new limits; earlier errors
       // did not change the count, so the current limits stay.
-      const errorLimits = parseErrorLimits(bodyText);
-      if (errorLimits) {
-        setExtractionLimits(errorLimits);
+      const errorBody = parseExtractErrorBody(bodyText);
+      if (errorBody?.limits) {
+        setExtractionLimits(errorBody.limits);
       }
-      setExtractFeedback({ tone: 'error', message: readApiErrorMessage(bodyText, response.status) });
+      setExtractFeedback({
+        tone: 'error',
+        message: extractErrorMessage(errorBody, response.status),
+      });
       return;
     }
     const extracted = parseExtractResponse(bodyText);
