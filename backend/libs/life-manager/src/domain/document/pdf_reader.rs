@@ -4,6 +4,9 @@ use async_trait::async_trait;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PdfUnreadable;
 
+/// The bytes of one JPEG file.
+pub type JpegBytes = Vec<u8>;
+
 /// Port to read PDFs. It keeps the PDF libraries out of the application layer.
 #[async_trait]
 pub trait PdfReader: Send + Sync {
@@ -17,7 +20,7 @@ pub trait PdfReader: Send + Sync {
         &self,
         bytes: Vec<u8>,
         max_pages: u32,
-    ) -> Result<Vec<Vec<u8>>, PdfUnreadable>;
+    ) -> Result<Vec<JpegBytes>, PdfUnreadable>;
 }
 
 #[cfg(test)]
@@ -30,7 +33,7 @@ pub(crate) mod tests {
     /// values that `page_jpegs` gets.
     pub(crate) struct FakePdfReader {
         embedded_text: Result<Option<String>, PdfUnreadable>,
-        page_jpegs: Result<Vec<Vec<u8>>, PdfUnreadable>,
+        page_jpegs: Result<Vec<JpegBytes>, PdfUnreadable>,
         page_jpegs_calls: Mutex<Vec<u32>>,
     }
 
@@ -39,7 +42,7 @@ pub(crate) mod tests {
             Self::new(Ok(Some(text.to_string())), Err(PdfUnreadable))
         }
 
-        pub(crate) fn scanned(page_jpegs: Vec<Vec<u8>>) -> Self {
+        pub(crate) fn scanned(page_jpegs: Vec<JpegBytes>) -> Self {
             Self::new(Ok(None), Ok(page_jpegs))
         }
 
@@ -54,7 +57,7 @@ pub(crate) mod tests {
 
         fn new(
             embedded_text: Result<Option<String>, PdfUnreadable>,
-            page_jpegs: Result<Vec<Vec<u8>>, PdfUnreadable>,
+            page_jpegs: Result<Vec<JpegBytes>, PdfUnreadable>,
         ) -> Self {
             Self {
                 embedded_text,
@@ -78,7 +81,7 @@ pub(crate) mod tests {
             &self,
             _bytes: Vec<u8>,
             max_pages: u32,
-        ) -> Result<Vec<Vec<u8>>, PdfUnreadable> {
+        ) -> Result<Vec<JpegBytes>, PdfUnreadable> {
             self.page_jpegs_calls
                 .lock()
                 .expect("calls lock")

@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use lopdf::{Document as PdfDocument, ObjectId};
 use pdf_extract::PlainTextOutput;
 
-use crate::domain::document::pdf_reader::{PdfReader, PdfUnreadable};
+use crate::domain::document::pdf_reader::{JpegBytes, PdfReader, PdfUnreadable};
 
 type PdfResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
 
@@ -25,7 +25,7 @@ impl PdfReader for LopdfPdfReader {
         &self,
         bytes: Vec<u8>,
         max_pages: u32,
-    ) -> Result<Vec<Vec<u8>>, PdfUnreadable> {
+    ) -> Result<Vec<JpegBytes>, PdfUnreadable> {
         run_blocking("page_jpegs", move || get_page_jpegs(&bytes, max_pages)).await
     }
 }
@@ -81,7 +81,7 @@ fn get_text_from_pdf(bytes: &[u8]) -> PdfResult<Option<String>> {
 /// stream bytes are the JPEG file, so no image library or rendering is needed.
 /// Other scans (two images on a page, or JBIG2/CCITT/Flate images) are refused:
 /// the extraction provider reads images, not PDF files.
-fn get_page_jpegs(bytes: &[u8], max_pages: u32) -> PdfResult<Vec<Vec<u8>>> {
+fn get_page_jpegs(bytes: &[u8], max_pages: u32) -> PdfResult<Vec<JpegBytes>> {
     let document = load_unencrypted(bytes)?;
     let page_jpegs = document
         .get_pages()
@@ -99,7 +99,7 @@ fn get_single_page_jpeg(
     document: &PdfDocument,
     page_number: u32,
     page_id: ObjectId,
-) -> PdfResult<Vec<u8>> {
+) -> PdfResult<JpegBytes> {
     let images = document.get_page_images(page_id)?;
     let [image] = images.as_slice() else {
         return Err(format!("page {page_number} has {} images, not 1", images.len()).into());
@@ -144,7 +144,7 @@ pub(crate) mod tests {
         vec![image_stream("DCTDecode", jpeg_bytes(page_marker))]
     }
 
-    fn jpeg_bytes(page_marker: u8) -> Vec<u8> {
+    fn jpeg_bytes(page_marker: u8) -> JpegBytes {
         vec![0xFF, 0xD8, 0xFF, 0xE0, page_marker, 0xFF, 0xD9]
     }
 
