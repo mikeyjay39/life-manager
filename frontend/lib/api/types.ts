@@ -24,6 +24,11 @@ export type {
   VerifyEmailResponse,
 } from './generated';
 
+export type { ExtractDocumentErrorDto } from './generated/life-manager/ExtractDocumentErrorDto';
+export type { ExtractDocumentResponseDto } from './generated/life-manager/ExtractDocumentResponseDto';
+export type { ExtractedDocumentFieldsDto } from './generated/life-manager/ExtractedDocumentFieldsDto';
+export type { ExtractionLimitsDto } from './generated/life-manager/ExtractionLimitsDto';
+
 export type { CreateHealthReadingCommand } from './generated/life-manager/CreateHealthReadingCommand';
 export type { GetHealthReadingsQueryParams } from './generated/life-manager/GetHealthReadingsQueryParams';
 export type { HealthReadingDto } from './generated/life-manager/HealthReadingDto';

@@ -46,7 +46,7 @@ The script runs `git-crypt unlock`. Then it sets the git-crypt filters to read t
 
 ## Docker Compose profiles and ports
 
-Root-level **`docker-compose.yml`** groups services under Compose **profiles** (**`dev`**, **`docker-dev`**, **`prod`**, **`test`**, optional **`tesseract`**). **`build_and_start_app.sh`** (and **`backend/start_backend.sh`**) pass **`--profile <profile>`** and **`--env-file .<profile>.env`** ( **`docker-dev`** uses **`.dev.env`** ) so variables like **`APP_PORT`** and **`TESSERACT_PORT`** apply consistently. The **`tesseract`** OCR sidecar is **not** included in **`dev`** / **`docker-dev`** / **`prod`** / **`test`** by default; enable it with **`--profile tesseract`** (and **`TESSERACT_ENABLED=true`**, or **`start_backend.sh --with-tesseract`**).
+Root-level **`docker-compose.yml`** groups services under Compose **profiles** (**`dev`**, **`docker-dev`**, **`prod`**, **`test`**). **`build_and_start_app.sh`** (and **`backend/start_backend.sh`**) pass **`--profile <profile>`** and **`--env-file .<profile>.env`** ( **`docker-dev`** uses **`.dev.env`** ) so variables like **`APP_PORT`** apply consistently.
 
 | Profile | Compose services | Typical host ports (see env / Compose defaults) |
 |---------|------------------|--------------------------------------------------|
@@ -54,8 +54,6 @@ Root-level **`docker-compose.yml`** groups services under Compose **profiles** (
 | **dev** | *(none via `build_and_start_app.sh`)* | Backend on host **`APP_PORT`** via **`cargo run`**; host Expo on **`FRONTEND_PORT`**. Defaults **3000** / **8080**. Parallel worktrees: **`scripts/allocate-dev-ports.sh`** writes **`.env.tilt.ports`** (`3000+N` / `8080+N`) so stacks do not collide. |
 | **docker-dev** | `life_manager_dev`, `frontend_dev`, `alloy` | **`APP_PORT`** → **`life_manager_dev`** (default **3000**); **`FRONTEND_PORT`** → **`frontend_dev`** / Expo (default **8080**) |
 | **test** | *(none)* | **`start_backend.sh`** skips **`docker compose`** for this profile |
-
-**Optional OCR:** add **`--profile tesseract`** so the **`tesseract`** service runs; set **`TESSERACT_ENABLED=true`** (sample env files default **`false`**, which selects **`NoOpDocumentTextReader`** in the backend—embedded PDF text still works; remote OCR does not). Example: **`docker compose --env-file .prod.env --profile prod --profile tesseract up -d`**.
 
 Orchestration summary: see **[`README.md`](../README.md)** (`build_and_start_app.sh`, containers vs host processes, and **prod** gateway entry). Grafana Cloud log shipping (**`alloy`**): **[`README.md` — Grafana Cloud logs](../README.md#grafana-cloud-logs-prod-and-docker-dev)**. Architecture diagrams: **[`architecture.md`](architecture.md)**.
 
@@ -183,7 +181,7 @@ Agents do not create Resend accounts or change DNS. A human does these steps bef
 3. **Verify DNS in Resend** after propagation. **Status (2026-11-10):** Resend marks `life-manager.jeszenka.com` as verified. Re-check in Resend if you change DNS later.
 4. Set `EMAIL_FROM` (address on that domain), `RESEND_API_KEY`, and `EMAIL_PROVIDER=resend` in git-crypt `.prod.env` (and `.dev.env` when you want real sends from a local stack). Human already set encrypted env for this delivery.
 5. Set `APP_PUBLIC_BASE_URL=https://life-manager.jeszenka.com` for prod so verify and reset links hit the public app.
-6. After pull, apply both migration sets when you use the Diesel CLI (agents do not). From `backend/`: `diesel migration run`, then `cd libs/auth && diesel migration run --config-file diesel.toml`. See [README.md](../README.md). The server also applies both sets on startup for each tenant pool, so a restart after deploy is enough for Resend readiness when you do not run Diesel by hand.
+6. After pull, apply both migration sets when you use the Diesel CLI. Agents regenerate `schema.rs` only from a throwaway DB; the human applies migrations to real databases. From `backend/`: `diesel migration run`, then `cd libs/auth && diesel migration run --config-file diesel.toml`. See [README.md](../README.md). The server also applies both sets on startup for each tenant pool, so a restart after deploy is enough for Resend readiness when you do not run Diesel by hand.
 
 ### Ops escape hatch (SQLite activation)
 
@@ -202,6 +200,80 @@ sqlite3 ./data/dev-test.db \
 **Tenant theme overrides:** add or edit the optional `theme` block in `tenants/<id>/meta.ts` (e.g. `light: { tint: '#336699' }`). Reload the web app or restart Expo to pick up meta changes. Combine with `?tenant=<id>` when testing multiple tenants on localhost.
 
 See `frontend/AGENTS.md` for layout conventions (`tenants/<id>/` vs shared code) and theme hooks.
+
+## Change document extraction limits (owner only)
+
+The backend reads the document extraction limits from the single row in `document_extraction_limits` (`id = 1`). It reads the row on each request. A change applies on the next request, with no rebuild or restart. The migration seeds these values: 20 units each user each day, 10485760 bytes (10 MB), and 5 PDF pages.
+
+| Column | Meaning |
+|--------|---------|
+| `daily_limit_per_user` | Extraction units that one user can use on one UTC date. `0` is a kill switch: it blocks all extraction. |
+| `max_file_bytes` | Largest file that extraction accepts, in bytes. Must be more than 0. |
+| `max_pdf_pages` | Largest number of PDF pages that extraction accepts. Must be more than 0. |
+| `updated_at` | Time of the last change. Set it when you change a value. |
+
+Per-user usage is in `document_extraction_usage` (`user_id`, `usage_date` as `YYYY-MM-DD` UTC, `count`). A new UTC date starts a new count. When you lower the limit below a count, `remaining_today` is 0 for that user.
+
+Only the owner changes the limits. Agents must not run this SQL. Use the database of the profile that you change (example: dev DB from `.dev.env`):
+
+```bash
+sqlite3 ./data/dev-test.db \
+  "UPDATE document_extraction_limits SET daily_limit_per_user = 30, updated_at = CURRENT_TIMESTAMP WHERE id = 1;"
+```
+
+If the row is missing, `GET /documents/extract/limits` returns 503 "Extraction is not configured" and the backend writes an error log line. To restore the seed values, insert the row again:
+
+```bash
+sqlite3 ./data/dev-test.db \
+  "INSERT INTO document_extraction_limits (id, daily_limit_per_user, max_file_bytes, max_pdf_pages, updated_at) VALUES (1, 20, 10485760, 5, CURRENT_TIMESTAMP);"
+```
+
+## Extract From File workflow
+
+The **Extract From File** button on `DocumentCreateForm` reads an image or PDF and fills the empty form fields. It works in create mode and draft mode, on web and native, with or without Proton. The extract file is not the attached file, and the backend does not store it. The user checks the fields and then submits the form with the normal create flow.
+
+### Sequence
+
+```mermaid
+sequenceDiagram
+  participant User
+  participant Form as DocumentCreateForm
+  participant Backend as life-manager API
+  participant DB as SQLite
+  participant Gemini as Google Gemini API
+
+  Form->>Backend: GET /documents/extract/limits (on mount)
+  Backend->>DB: read limits row + today's usage
+  Backend-->>Form: ExtractionLimitsDto
+  User->>Form: Extract From File (image or PDF)
+  Form->>Form: check max_file_bytes, remaining_today
+  Form->>Backend: POST /documents/extract (multipart file)
+  Backend->>Backend: validate type and size
+  Backend->>Backend: prepare source (PDF text, or PDF cut to max_pdf_pages)
+  Backend->>DB: reserve one daily unit (429 when none left)
+  Note over Backend,Gemini: File bytes or PDF text leave the Proton boundary
+  Backend->>Gemini: generateContent (HTTPS)
+  Gemini-->>Backend: JSON fields
+  Backend->>Backend: normalize fields
+  Backend-->>Form: ExtractDocumentResponseDto { fields, limits }
+  Form->>Form: mergeExtractedFields (fill empty fields only)
+  Form->>Form: update remaining_today from limits (no second GET)
+  User->>Form: Submit
+  Form->>Backend: normal create flow (POST /documents or /documents/json)
+```
+
+### Privacy (Proton boundary)
+
+- The extract file (or the text of a PDF) leaves the Proton boundary. The backend sends it to Google Gemini.
+- On the Gemini free tier, Google can use the content to train its models. Do not extract a file that you do not want Google to see.
+- The backend does not store the extract file or the extracted text. It does not log them.
+- The attached file of the Document still follows the [Proton upload workflow](#upload-workflow) on web.
+
+### Limits
+
+The form sends `GET /documents/extract/limits` on mount only. After an extraction, it takes the limits from the POST body. Errors after the reserve (429, 502, 504) also contain `limits`.
+
+The daily units, the file size limit, and the PDF page limit are in the database. Only the owner changes them. See [Change document extraction limits (owner only)](#change-document-extraction-limits-owner-only). API statuses: [agents/api.md](agents/api.md).
 
 ## Proton Drive (experimental, web only)
 
