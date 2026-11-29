@@ -1,28 +1,22 @@
 use auth::AuthUser;
-use axum::Json;
-use axum::body::{Body, to_bytes};
 use axum::extract::multipart::MultipartError;
 use axum::extract::{Multipart, State};
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
 use backend_utils::app_result::ApiResult;
 use backend_utils::{AppError, AppResponse};
 use chrono::Utc;
-use serde_json::Value;
 
 use crate::application::document::extract_document_fields_command::{
-    ExtractDocumentFieldsCommand, ExtractDocumentFieldsFailure, ExtractDocumentFieldsInput,
+    ExtractDocumentFieldsCommand, ExtractDocumentFieldsInput,
 };
-use crate::application::document::get_extraction_limits_query::{
-    ExtractionLimitsView, GetExtractionLimitsQuery,
-};
+use crate::application::document::get_extraction_limits_query::GetExtractionLimitsQuery;
 use crate::infrastructure::document::document_extraction_api_types::{
     ExtractDocumentResponseDto, ExtractedDocumentFieldsDto, ExtractionLimitsDto,
 };
+use crate::infrastructure::document::document_extraction_error::ExtractDocumentError;
 use crate::infrastructure::document::document_state::DocumentState;
 
 const FILE_FIELD_NAME: &str = "file";
-const LIMITS_FIELD_NAME: &str = "limits";
 
 /// Returns the extraction limits and the units the user has left today (UTC).
 /// The limits are read from the database on each request.
@@ -68,23 +62,22 @@ pub async fn get_extraction_limits(
 ///   alt ok
 ///     extract_document_fields --> Client : 200 ExtractDocumentResponseDto { fields, limits }
 ///   alt failure after reserve (429 / 502 / 504)
-///     extract_document_fields --> Client : AppError body + "limits": ExtractionLimitsDto
+///     ExtractDocumentError --> Client : ExtractDocumentErrorDto { error, message, limits }
 ///   alt failure before reserve (400 / 413 / 503)
-///     extract_document_fields --> Client : AppError body (no limits; count unchanged)
+///     ExtractDocumentError --> Client : ExtractDocumentErrorDto { error, message } (no limits)
 /// ```
 ///
 /// The limits in the body let the client update its "left today" hint
-/// without a second GET /documents/extract/limits.
+/// without a second GET /documents/extract/limits. `ExtractDocumentError`
+/// takes its status, code, and message from `AppError::parts`, so the body
+/// matches the `AppError` body of other routes, with `limits` added.
 pub async fn extract_document_fields(
     AuthUser { user_id, .. }: AuthUser,
     State(DocumentState(document_use_cases)): State<DocumentState>,
     multipart: Multipart,
-) -> Response {
-    let file_bytes = match read_file_part(multipart).await {
-        Ok(file_bytes) => file_bytes,
-        Err(error) => return error.into_response(),
-    };
-    let result = ExtractDocumentFieldsCommand::new(
+) -> Result<AppResponse<ExtractDocumentResponseDto>, ExtractDocumentError> {
+    let file_bytes = read_file_part(multipart).await?;
+    let output = ExtractDocumentFieldsCommand::new(
         ExtractDocumentFieldsInput {
             user_id,
             file_bytes,
@@ -96,47 +89,12 @@ pub async fn extract_document_fields(
         document_use_cases.pdf_reader.clone(),
     )
     .execute()
-    .await;
-    match result {
-        Ok(output) => Json(ExtractDocumentResponseDto {
-            fields: ExtractedDocumentFieldsDto::from_domain(output.fields),
-            limits: ExtractionLimitsDto::from_view(&output.limits),
-        })
-        .into_response(),
-        Err(failure) => failure_response(failure).await,
-    }
-}
-
-/// The usual `AppError` response. When the failure knows the limits, its JSON
-/// body also gets a `limits` field. Only this endpoint does this, so
-/// `AppError` stays the same for every other route.
-async fn failure_response(failure: ExtractDocumentFieldsFailure) -> Response {
-    let ExtractDocumentFieldsFailure { error, limits } = failure;
-    let response = error.into_response();
-    let Some(limits) = limits else {
-        return response;
-    };
-    let (parts, body) = response.into_parts();
-    match add_limits_to_body(body, &limits).await {
-        Ok(body_json) => (parts.status, Json(body_json)).into_response(),
-        Err(err) => {
-            tracing::error!("Cannot add limits to the extraction error body: {err:?}");
-            StatusCode::INTERNAL_SERVER_ERROR.into_response()
-        }
-    }
-}
-
-async fn add_limits_to_body(body: Body, limits: &ExtractionLimitsView) -> anyhow::Result<Value> {
-    let bytes = to_bytes(body, usize::MAX).await?;
-    let mut body_json: Value = serde_json::from_slice(&bytes)?;
-    let object = body_json
-        .as_object_mut()
-        .ok_or_else(|| anyhow::anyhow!("the error body is not a JSON object"))?;
-    object.insert(
-        LIMITS_FIELD_NAME.to_string(),
-        serde_json::to_value(ExtractionLimitsDto::from_view(limits))?,
-    );
-    Ok(body_json)
+    .await?;
+    AppResponse::ok(ExtractDocumentResponseDto {
+        fields: ExtractedDocumentFieldsDto::from_domain(output.fields),
+        limits: ExtractionLimitsDto::from_view(&output.limits),
+    })
+    .map_err(ExtractDocumentError::from)
 }
 
 /// Returns the bytes of the first part named `file`. Other parts are skipped.
@@ -165,7 +123,7 @@ fn map_multipart_error(error: MultipartError) -> AppError {
 mod tests {
     use std::sync::Arc;
 
-    use axum::body::Body;
+    use axum::body::{Body, to_bytes};
     use axum::extract::FromRequest;
     use axum::http::Request;
     use axum::response::IntoResponse;
@@ -332,7 +290,9 @@ mod tests {
         });
         let multipart = multipart_with_part("file", &[0xFF, 0xD8, 0xFF, 0xE0, 0x00]).await;
 
-        let response = extract_document_fields(auth_user(), state, multipart).await;
+        let response = extract_document_fields(auth_user(), state, multipart)
+            .await
+            .into_response();
 
         assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
         let body = body_json(response).await;
@@ -349,7 +309,9 @@ mod tests {
         )));
         let multipart = multipart_with_part("file", &[0xFF, 0xD8, 0xFF, 0xE0, 0x00]).await;
 
-        let response = extract_document_fields(auth_user(), state, multipart).await;
+        let response = extract_document_fields(auth_user(), state, multipart)
+            .await
+            .into_response();
 
         assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
         let body = body_json(response).await;
@@ -375,8 +337,9 @@ mod tests {
     async fn given_unsupported_file_when_extract_then_400_without_limits() {
         let multipart = multipart_with_part("file", b"plain text").await;
 
-        let response =
-            extract_document_fields(auth_user(), state_with_extractor(), multipart).await;
+        let response = extract_document_fields(auth_user(), state_with_extractor(), multipart)
+            .await
+            .into_response();
 
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         assert!(body_json(response).await.get("limits").is_none());
