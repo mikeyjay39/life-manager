@@ -10,6 +10,7 @@ use crate::application::document::extract_document_fields_command::{
     ExtractDocumentFieldsCommand, ExtractDocumentFieldsInput,
 };
 use crate::application::document::get_extraction_limits_query::GetExtractionLimitsQuery;
+use crate::domain::document::file_bytes::FileBytes;
 use crate::infrastructure::document::document_extraction_api_types::{
     ExtractDocumentResponseDto, ExtractedDocumentFieldsDto, ExtractionLimitsDto,
 };
@@ -54,9 +55,9 @@ pub async fn get_extraction_limits(
 ///     extract_document_fields --> Client : 400 (413 when the body is too large)
 /// extract_document_fields -> ExtractDocumentFieldsCommand : execute(user_id, bytes, UTC today)
 ///   ExtractDocumentFieldsCommand -> ExtractionLimitsReader : load
-///   ExtractDocumentFieldsCommand -> PdfReader : embedded_text / first_pages (PDF only)
+///   ExtractDocumentFieldsCommand -> PdfReader : embedded_text / page_jpegs (PDF only)
 ///   ExtractDocumentFieldsCommand -> ExtractionUsage : reserve
-///   ExtractDocumentFieldsCommand -> DocumentExtractor : extract (Gemini)
+///   ExtractDocumentFieldsCommand -> DocumentExtractor : extract (Cloudflare Workers AI)
 ///   ExtractDocumentFieldsCommand --> extract_document_fields : fields + limits
 ///                                                             | failure (+ limits after reserve)
 ///   alt ok
@@ -97,7 +98,7 @@ pub async fn extract_document_fields(
 }
 
 /// Returns the bytes of the first part named `file`. Other parts are skipped.
-async fn read_file_part(mut multipart: Multipart) -> Result<Vec<u8>, AppError> {
+async fn read_file_part(mut multipart: Multipart) -> Result<FileBytes, AppError> {
     while let Some(field) = multipart.next_field().await.map_err(map_multipart_error)? {
         if field.name() != Some(FILE_FIELD_NAME) {
             continue;

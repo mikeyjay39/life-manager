@@ -1,20 +1,20 @@
 /// File types that the extract endpoint accepts. The type comes from the
 /// file's magic number, not from the file name or the client's content type.
+/// HEIC/HEIF is not here: the extraction provider cannot read it (#316).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExtractionMediaType {
     Png,
     Jpeg,
     Webp,
-    Heic,
-    Heif,
     Pdf,
 }
 
+use crate::domain::document::file_bytes::{JPEG_SIGNATURE, PDF_SIGNATURE};
+
 const PNG_SIGNATURE: &[u8] = &[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
-const JPEG_SIGNATURE: &[u8] = &[0xFF, 0xD8, 0xFF];
-const PDF_SIGNATURE: &[u8] = b"%PDF-";
-const HEIC_BRANDS: [&[u8]; 6] = [b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis"];
-const HEIF_BRANDS: [&[u8]; 2] = [b"mif1", b"msf1"];
+const HEIF_BRANDS: [&[u8]; 8] = [
+    b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1",
+];
 
 impl ExtractionMediaType {
     pub fn mime_type(&self) -> &'static str {
@@ -22,8 +22,6 @@ impl ExtractionMediaType {
             ExtractionMediaType::Png => "image/png",
             ExtractionMediaType::Jpeg => "image/jpeg",
             ExtractionMediaType::Webp => "image/webp",
-            ExtractionMediaType::Heic => "image/heic",
-            ExtractionMediaType::Heif => "image/heif",
             ExtractionMediaType::Pdf => "application/pdf",
         }
     }
@@ -42,24 +40,20 @@ impl ExtractionMediaType {
         if bytes.get(0..4) == Some(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
             return Some(ExtractionMediaType::Webp);
         }
-        detect_iso_bmff(bytes)
+        None
     }
 }
 
-/// HEIC and HEIF use the ISO base media file format: an `ftyp` box at byte 4
-/// with the major brand at bytes 8..12.
-fn detect_iso_bmff(bytes: &[u8]) -> Option<ExtractionMediaType> {
+/// True for a HEIC or HEIF image, so the caller can say that this type is
+/// not supported. These files use the ISO base media file format: an `ftyp`
+/// box at byte 4 with the major brand at bytes 8..12.
+pub fn is_heif(bytes: &[u8]) -> bool {
     if bytes.get(4..8) != Some(b"ftyp") {
-        return None;
+        return false;
     }
-    let brand = bytes.get(8..12)?;
-    if HEIC_BRANDS.contains(&brand) {
-        return Some(ExtractionMediaType::Heic);
-    }
-    if HEIF_BRANDS.contains(&brand) {
-        return Some(ExtractionMediaType::Heif);
-    }
-    None
+    bytes
+        .get(8..12)
+        .is_some_and(|brand| HEIF_BRANDS.contains(&brand))
 }
 
 #[cfg(test)]
@@ -110,28 +104,25 @@ mod tests {
     }
 
     #[test]
-    fn given_heic_brands_when_detect_then_heic() {
-        for brand in [b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis"] {
-            assert_eq!(
-                ExtractionMediaType::detect(&iso_bmff(brand)),
-                Some(ExtractionMediaType::Heic)
-            );
+    fn given_heic_and_heif_brands_when_detect_then_none_and_is_heif() {
+        for brand in [
+            b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1",
+        ] {
+            let bytes = iso_bmff(brand);
+            assert_eq!(ExtractionMediaType::detect(&bytes), None);
+            assert!(is_heif(&bytes), "brand {brand:?}");
         }
     }
 
     #[test]
-    fn given_heif_brands_when_detect_then_heif() {
-        for brand in [b"mif1", b"msf1"] {
-            assert_eq!(
-                ExtractionMediaType::detect(&iso_bmff(brand)),
-                Some(ExtractionMediaType::Heif)
-            );
-        }
+    fn given_other_iso_bmff_brand_when_is_heif_then_false() {
+        assert!(!is_heif(&iso_bmff(b"mp42")));
     }
 
     #[test]
-    fn given_other_iso_bmff_brand_when_detect_then_none() {
-        assert_eq!(ExtractionMediaType::detect(&iso_bmff(b"mp42")), None);
+    fn given_short_or_jpeg_input_when_is_heif_then_false() {
+        assert!(!is_heif(&[0x00, 0x00, 0x00, 0x18, b'f', b't']));
+        assert!(!is_heif(&[0xFF, 0xD8, 0xFF, 0xE0, 0x00]));
     }
 
     #[test]
@@ -154,8 +145,6 @@ mod tests {
         assert_eq!(ExtractionMediaType::Png.mime_type(), "image/png");
         assert_eq!(ExtractionMediaType::Jpeg.mime_type(), "image/jpeg");
         assert_eq!(ExtractionMediaType::Webp.mime_type(), "image/webp");
-        assert_eq!(ExtractionMediaType::Heic.mime_type(), "image/heic");
-        assert_eq!(ExtractionMediaType::Heif.mime_type(), "image/heif");
         assert_eq!(ExtractionMediaType::Pdf.mime_type(), "application/pdf");
     }
 }

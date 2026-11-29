@@ -72,7 +72,7 @@ Prefer these over copy-paste locals in new scenarios.
 | Documents | `documents/documents-happy-path.spec.ts` | Open + edit seeded doc (#255) |
 | Car | `car/happy-path.spec.ts` | Create, maintenance, edit, deactivate, delete (#257) |
 | Car Document links | `car/document-links.spec.ts` | Create-from-Car insurance, registration and receipt; pick an existing Document (epic #298). Shared Car helpers: `car/ui.ts` |
-| Documents live extract | `documents/extract-from-file-live.spec.ts` | Real Gemini API, one request each run (#330). Needs `GEMINI_API_KEY`; skipped locally without it, fails in CI without it. It also checks the extractions-left hint (20 → 19). The 19 comes from the POST body, with no extra Gemini request and no limits GET after the extract (#333). Fixture: [`fixtures/README.md`](fixtures/README.md) |
+| Documents live extract | `documents/extract-from-file-live.spec.ts` | Real Cloudflare Workers AI, one request each run (#330, #316). Needs `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`; skipped locally without them, fails in CI without them. It also checks the extractions-left hint (20 → 19). The 19 comes from the POST body, with no extra provider request and no limits GET after the extract (#333). Fixture: [`fixtures/README.md`](fixtures/README.md) |
 
 Playwright `testMatch` includes `tests/**`, `health/**`, `documents/**`, and `car/**`.
 
@@ -82,21 +82,23 @@ Agent overview: [docs/agents/testing.md](../docs/agents/testing.md). Live branch
 
 `documents/extract-from-file-live.spec.ts` is the only spec that calls
 `POST /documents/extract`. Do not add the call to other specs. It sends one
-real Gemini request for each run, and it has `retries: 0`. It reads `limits`
+real Cloudflare Workers AI request for each run, and it has `retries: 0`. It reads `limits`
 from the POST body `{ fields, limits }`. It checks that the form hint shows
 that count, and that the page sends no `GET /documents/extract/limits` after
 the extract.
 
 ```bash
-export GEMINI_API_KEY=<your dev key>   # generate-env.sh writes it to .e2e.env
+export CLOUDFLARE_ACCOUNT_ID=<your account id>   # generate-env.sh writes both to .e2e.env
+export CLOUDFLARE_API_TOKEN=<your dev token>
 ./run-e2e.sh documents/extract-from-file-live.spec.ts
 ```
 
-With manual steps, export the key before `bash scripts/up.sh`. `GEMINI_MODEL`
-defaults to `gemini-3.5-flash-lite`. Each run uses one request of the daily
-free-tier quota. A "Gemini quota" failure (HTTP 429) means that the quota is
-used up. Do not run the test again until the quota resets. In CI, the key
-comes from the GitHub Actions secret `GEMINI_API_KEY`.
+With manual steps, export both before `bash scripts/up.sh`. An empty
+`CLOUDFLARE_AI_MODEL` means the backend default. Each run uses about 7 of the
+10,000 free neurons a day. A "Cloudflare quota" failure (HTTP 429) means that
+the neurons are used up. Do not run the test again until they reset (00:00
+UTC). In CI, the values come from the GitHub Actions secrets
+`CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`.
 
 The test reads the usage count with a read-only SELECT (`helpers/db.ts`).
 It reads `E2E_DB_PATH` on the host first. When that file is missing (the

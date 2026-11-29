@@ -28,29 +28,34 @@ use crate::common::setup::{build_auth_header, run_test_with_test_profile_and_db_
 const EXTRACT_URL: &str = "/life-manager/api/v1/documents/extract";
 const LIMITS_URL: &str = "/life-manager/api/v1/documents/extract/limits";
 const DOCUMENTS_URL: &str = "/life-manager/api/v1/documents";
-const GEMINI_PATH: &str = "/v1beta/models/test-model:generateContent";
-const TEST_API_KEY: &str = "test-key";
+const CLOUDFLARE_PATH: &str = "/accounts/test-account/ai/run/@cf/test/model";
+const TEST_API_TOKEN: &str = "test-token";
 const HELLO_WORLD_PDF: &[u8] = include_bytes!("resources/hello_world.pdf");
 const EXTRACTED_CONTENT: &str = "Summary of the car insurance policy";
 
-/// Points the app at the stub Gemini server. The app reads these variables
+/// Points the app at the stub Cloudflare server. The app reads these variables
 /// when it builds its state, so call this before the server starts.
-fn enable_gemini(gemini: &MockServer) {
+fn enable_cloudflare(cloudflare: &MockServer) {
     unsafe {
-        set_var("GEMINI_API_KEY", TEST_API_KEY);
-        set_var("GEMINI_MODEL", "test-model");
-        set_var("GEMINI_API_BASE_URL", gemini.uri());
+        set_var("CLOUDFLARE_ACCOUNT_ID", "test-account");
+        set_var("CLOUDFLARE_API_TOKEN", TEST_API_TOKEN);
+        set_var("CLOUDFLARE_AI_MODEL", "@cf/test/model");
+        set_var("CLOUDFLARE_API_BASE_URL", cloudflare.uri());
     }
 }
 
-fn disable_gemini() {
+fn disable_cloudflare() {
     unsafe {
-        remove_var("GEMINI_API_KEY");
+        remove_var("CLOUDFLARE_API_TOKEN");
     }
 }
 
-fn gemini_body(fields_text: &str) -> Value {
-    json!({ "candidates": [{ "content": { "parts": [{ "text": fields_text }] } }] })
+fn cloudflare_body(fields_text: &str) -> Value {
+    json!({
+        "result": { "choices": [{ "message": { "role": "assistant", "content": fields_text } }] },
+        "success": true,
+        "errors": [],
+    })
 }
 
 fn valid_fields_text() -> String {
@@ -64,25 +69,28 @@ fn valid_fields_text() -> String {
     .to_string()
 }
 
-async fn mount_gemini(gemini: &MockServer, response: ResponseTemplate) {
+async fn mount_cloudflare(cloudflare: &MockServer, response: ResponseTemplate) {
     Mock::given(method("POST"))
-        .and(path(GEMINI_PATH))
-        .and(header("x-goog-api-key", TEST_API_KEY))
+        .and(path(CLOUDFLARE_PATH))
+        .and(header(
+            "Authorization",
+            format!("Bearer {TEST_API_TOKEN}").as_str(),
+        ))
         .respond_with(response)
-        .mount(gemini)
+        .mount(cloudflare)
         .await;
 }
 
-async fn mount_valid_gemini(gemini: &MockServer) {
-    mount_gemini(
-        gemini,
-        ResponseTemplate::new(200).set_body_json(gemini_body(&valid_fields_text())),
+async fn mount_valid_cloudflare(cloudflare: &MockServer) {
+    mount_cloudflare(
+        cloudflare,
+        ResponseTemplate::new(200).set_body_json(cloudflare_body(&valid_fields_text())),
     )
     .await;
 }
 
-async fn received_bodies(gemini: &MockServer) -> Vec<Value> {
-    gemini
+async fn received_bodies(cloudflare: &MockServer) -> Vec<Value> {
+    cloudflare
         .received_requests()
         .await
         .expect("request recording is on")
@@ -91,8 +99,27 @@ async fn received_bodies(gemini: &MockServer) -> Vec<Value> {
         .collect()
 }
 
-fn source_part(body: &Value) -> &Value {
-    &body["contents"][0]["parts"][1]
+/// The message parts after the prompt: the document text or the images.
+fn source_parts(body: &Value) -> &[Value] {
+    &body["messages"][0]["content"]
+        .as_array()
+        .expect("content parts")[1..]
+}
+
+/// Decodes the bytes of each `image_url` data URL part, and checks its media type.
+fn image_part_bytes(body: &Value, mime_type: &str) -> Vec<Vec<u8>> {
+    let prefix = format!("data:{mime_type};base64,");
+    source_parts(body)
+        .iter()
+        .map(|part| {
+            assert_eq!(part["type"], "image_url");
+            let url = part["image_url"]["url"].as_str().expect("image url");
+            let data = url
+                .strip_prefix(&prefix)
+                .expect("data url of the media type");
+            BASE64_STANDARD.decode(data).expect("valid base64")
+        })
+        .collect()
 }
 
 async fn post_extract(server: &TestServer, auth_header: &str, form: Form) -> reqwest::Response {
@@ -175,19 +202,41 @@ fn jpeg_bytes() -> Vec<u8> {
     bytes
 }
 
-/// Builds a PDF with `pages` empty pages and no text, like a scan with no OCR layer.
-fn build_blank_pdf(pages: u32) -> Vec<u8> {
+fn page_jpeg(page_number: u32) -> Vec<u8> {
+    let marker = u8::try_from(page_number).expect("small page number");
+    vec![0xFF, 0xD8, 0xFF, 0xE0, marker, 0xFF, 0xD9]
+}
+
+/// Builds a scanned PDF with no text. Each page is one JPEG image
+/// (`page_jpeg(n)`), or has no image when `with_images` is false.
+fn build_scanned_pdf(pages: u32, with_images: bool) -> Vec<u8> {
     let mut document = PdfDocument::with_version("1.5");
     let pages_id = document.new_object_id();
-    let kids: Vec<Object> = (0..pages)
-        .map(|_| {
+    let kids: Vec<Object> = (1..=pages)
+        .map(|page_number| {
+            let mut xobjects = lopdf::Dictionary::new();
+            if with_images {
+                let image_id = document.add_object(Stream::new(
+                    dictionary! {
+                        "Type" => "XObject",
+                        "Subtype" => "Image",
+                        "Width" => 1,
+                        "Height" => 1,
+                        "ColorSpace" => "DeviceRGB",
+                        "BitsPerComponent" => 8,
+                        "Filter" => "DCTDecode",
+                    },
+                    page_jpeg(page_number),
+                ));
+                xobjects.set("Im0", image_id);
+            }
             let content_id = document.add_object(Stream::new(dictionary! {}, Vec::new()));
             document
                 .add_object(dictionary! {
                     "Type" => "Page",
                     "Parent" => pages_id,
                     "Contents" => content_id,
-                    "Resources" => dictionary! {},
+                    "Resources" => dictionary! { "XObject" => xobjects },
                     "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
                 })
                 .into()
@@ -207,7 +256,7 @@ fn build_blank_pdf(pages: u32) -> Vec<u8> {
     });
     document.trailer.set("Root", catalog_id);
     let mut bytes = Vec::new();
-    document.save_to(&mut bytes).expect("save blank pdf");
+    document.save_to(&mut bytes).expect("save scanned pdf");
     bytes
 }
 
@@ -217,9 +266,9 @@ fn build_blank_pdf(pages: u32) -> Vec<u8> {
 async fn given_jpeg_when_extract_then_200_with_fields_and_no_document_stored() {
     let logs = CapturedLogs::default();
     let _subscriber_guard = logs.capture(tracing::Level::INFO);
-    let gemini = MockServer::start().await;
-    mount_valid_gemini(&gemini).await;
-    enable_gemini(&gemini);
+    let cloudflare = MockServer::start().await;
+    mount_valid_cloudflare(&cloudflare).await;
+    enable_cloudflare(&cloudflare);
 
     run_with_limits(None, |server: TestServer| async move {
         let auth_header = build_auth_header(&server).await;
@@ -242,11 +291,11 @@ async fn given_jpeg_when_extract_then_200_with_fields_and_no_document_stored() {
         );
         assert!(list_documents(&server, &auth_header).await.is_empty());
         assert_eq!(remaining_today(&server, &auth_header).await, 19);
-        let bodies = received_bodies(&gemini).await;
+        let bodies = received_bodies(&cloudflare).await;
         assert_eq!(bodies.len(), 1);
         assert_eq!(
-            source_part(&bodies[0])["inline_data"]["mime_type"],
-            "image/jpeg"
+            image_part_bytes(&bodies[0], "image/jpeg"),
+            vec![jpeg_bytes()]
         );
     })
     .await;
@@ -260,15 +309,15 @@ async fn given_jpeg_when_extract_then_200_with_fields_and_no_document_stored() {
         "user_id=",
         "media_type=\"image/jpeg\"",
         "size_bytes=1024",
-        "path=\"file\"",
+        "path=\"image\"",
         "latency_ms=",
         "status=\"ok\"",
     ] {
         assert!(line.contains(field), "log line {line:?} has no {field}");
     }
     assert!(
-        !log_text.contains(TEST_API_KEY),
-        "logs must not hold the API key"
+        !log_text.contains(TEST_API_TOKEN),
+        "logs must not hold the API token"
     );
     assert!(
         !log_text.contains(EXTRACTED_CONTENT),
@@ -279,10 +328,10 @@ async fn given_jpeg_when_extract_then_200_with_fields_and_no_document_stored() {
 #[tokio::test]
 #[serial]
 #[traced_test]
-async fn given_pdf_with_text_when_extract_then_gemini_gets_text_and_no_inline_data() {
-    let gemini = MockServer::start().await;
-    mount_valid_gemini(&gemini).await;
-    enable_gemini(&gemini);
+async fn given_pdf_with_text_when_extract_then_cloudflare_gets_text_and_no_image() {
+    let cloudflare = MockServer::start().await;
+    mount_valid_cloudflare(&cloudflare).await;
+    enable_cloudflare(&cloudflare);
 
     run_with_limits(None, |server: TestServer| async move {
         let auth_header = build_auth_header(&server).await;
@@ -290,11 +339,13 @@ async fn given_pdf_with_text_when_extract_then_gemini_gets_text_and_no_inline_da
         let response = post_file(&server, &auth_header, HELLO_WORLD_PDF.to_vec()).await;
 
         assert_eq!(response.status(), StatusCode::OK);
-        let bodies = received_bodies(&gemini).await;
+        let bodies = received_bodies(&cloudflare).await;
         assert_eq!(bodies.len(), 1);
         let body_text = bodies[0].to_string();
-        assert!(!body_text.contains("inline_data"), "no inline_data part");
-        let text_part = source_part(&bodies[0])["text"].as_str().expect("text part");
+        assert!(!body_text.contains("image_url"), "no image part");
+        let text_part = source_parts(&bodies[0])[0]["text"]
+            .as_str()
+            .expect("text part");
         assert!(text_part.starts_with("Document text:\n"));
         assert!(text_part.to_lowercase().contains("hello"), "{text_part:?}");
     })
@@ -304,28 +355,27 @@ async fn given_pdf_with_text_when_extract_then_gemini_gets_text_and_no_inline_da
 #[tokio::test]
 #[serial]
 #[traced_test]
-async fn given_scanned_12_page_pdf_when_extract_then_gemini_gets_5_page_pdf() {
-    let gemini = MockServer::start().await;
-    mount_valid_gemini(&gemini).await;
-    enable_gemini(&gemini);
+async fn given_scanned_12_page_pdf_when_extract_then_cloudflare_gets_first_5_page_jpegs() {
+    let cloudflare = MockServer::start().await;
+    mount_valid_cloudflare(&cloudflare).await;
+    enable_cloudflare(&cloudflare);
 
     run_with_limits(
         Some("UPDATE document_extraction_limits SET max_pdf_pages = 5 WHERE id = 1"),
         |server: TestServer| async move {
             let auth_header = build_auth_header(&server).await;
 
-            let response = post_file(&server, &auth_header, build_blank_pdf(12)).await;
+            let response = post_file(&server, &auth_header, build_scanned_pdf(12, true)).await;
 
             assert_eq!(response.status(), StatusCode::OK);
-            let bodies = received_bodies(&gemini).await;
+            let bodies = received_bodies(&cloudflare).await;
             assert_eq!(bodies.len(), 1);
-            let inline_data = &source_part(&bodies[0])["inline_data"];
-            assert_eq!(inline_data["mime_type"], "application/pdf");
-            let pdf_bytes = BASE64_STANDARD
-                .decode(inline_data["data"].as_str().expect("base64 data"))
-                .expect("valid base64");
-            let pdf = PdfDocument::load_mem(&pdf_bytes).expect("valid pdf");
-            assert_eq!(pdf.get_pages().len(), 5);
+            assert!(
+                !bodies[0].to_string().contains("application/pdf"),
+                "a PDF file must never go to the provider"
+            );
+            let expected: Vec<Vec<u8>> = (1..=5).map(page_jpeg).collect();
+            assert_eq!(image_part_bytes(&bodies[0], "image/jpeg"), expected);
         },
     )
     .await;
@@ -335,9 +385,9 @@ async fn given_scanned_12_page_pdf_when_extract_then_gemini_gets_5_page_pdf() {
 #[serial]
 #[traced_test]
 async fn given_1_mb_limit_when_2_mb_image_then_413_and_usage_unchanged() {
-    let gemini = MockServer::start().await;
-    mount_valid_gemini(&gemini).await;
-    enable_gemini(&gemini);
+    let cloudflare = MockServer::start().await;
+    mount_valid_cloudflare(&cloudflare).await;
+    enable_cloudflare(&cloudflare);
 
     run_with_limits(
         Some("UPDATE document_extraction_limits SET max_file_bytes = 1048576 WHERE id = 1"),
@@ -356,7 +406,7 @@ async fn given_1_mb_limit_when_2_mb_image_then_413_and_usage_unchanged() {
             .await;
             assert!(body.get("limits").is_none(), "413 must not carry limits");
             assert_eq!(remaining_today(&server, &auth_header).await, 20);
-            assert!(received_bodies(&gemini).await.is_empty());
+            assert!(received_bodies(&cloudflare).await.is_empty());
         },
     )
     .await;
@@ -365,10 +415,10 @@ async fn given_1_mb_limit_when_2_mb_image_then_413_and_usage_unchanged() {
 #[tokio::test]
 #[serial]
 #[traced_test]
-async fn given_all_units_used_when_extract_then_429_and_gemini_not_called_again() {
-    let gemini = MockServer::start().await;
-    mount_valid_gemini(&gemini).await;
-    enable_gemini(&gemini);
+async fn given_all_units_used_when_extract_then_429_and_cloudflare_not_called_again() {
+    let cloudflare = MockServer::start().await;
+    mount_valid_cloudflare(&cloudflare).await;
+    enable_cloudflare(&cloudflare);
 
     run_with_limits(
         Some("UPDATE document_extraction_limits SET daily_limit_per_user = 1 WHERE id = 1"),
@@ -387,7 +437,7 @@ async fn given_all_units_used_when_extract_then_429_and_gemini_not_called_again(
             .await;
             assert_eq!(body["limits"]["remaining_today"], 0);
             assert_eq!(body["limits"]["daily_limit_per_user"], 1);
-            assert_eq!(received_bodies(&gemini).await.len(), 1);
+            assert_eq!(received_bodies(&cloudflare).await.len(), 1);
         },
     )
     .await;
@@ -396,10 +446,10 @@ async fn given_all_units_used_when_extract_then_429_and_gemini_not_called_again(
 #[tokio::test]
 #[serial]
 #[traced_test]
-async fn given_gemini_returns_429_when_extract_then_429_shared_quota_and_unit_counted() {
-    let gemini = MockServer::start().await;
-    mount_gemini(&gemini, ResponseTemplate::new(429)).await;
-    enable_gemini(&gemini);
+async fn given_cloudflare_returns_429_when_extract_then_429_shared_quota_and_unit_counted() {
+    let cloudflare = MockServer::start().await;
+    mount_cloudflare(&cloudflare, ResponseTemplate::new(429)).await;
+    enable_cloudflare(&cloudflare);
 
     run_with_limits(None, |server: TestServer| async move {
         let auth_header = build_auth_header(&server).await;
@@ -421,10 +471,10 @@ async fn given_gemini_returns_429_when_extract_then_429_shared_quota_and_unit_co
 #[tokio::test]
 #[serial]
 #[traced_test]
-async fn given_gemini_returns_500_when_extract_then_502_and_unit_counted() {
-    let gemini = MockServer::start().await;
-    mount_gemini(&gemini, ResponseTemplate::new(500)).await;
-    enable_gemini(&gemini);
+async fn given_cloudflare_returns_500_when_extract_then_502_and_unit_counted() {
+    let cloudflare = MockServer::start().await;
+    mount_cloudflare(&cloudflare, ResponseTemplate::new(500)).await;
+    enable_cloudflare(&cloudflare);
 
     run_with_limits(None, |server: TestServer| async move {
         let auth_header = build_auth_header(&server).await;
@@ -447,14 +497,14 @@ async fn given_gemini_returns_500_when_extract_then_502_and_unit_counted() {
 #[tokio::test]
 #[serial]
 #[traced_test]
-async fn given_gemini_text_not_json_when_extract_then_502_and_unit_counted() {
-    let gemini = MockServer::start().await;
-    mount_gemini(
-        &gemini,
-        ResponseTemplate::new(200).set_body_json(gemini_body("not json")),
+async fn given_cloudflare_text_not_json_when_extract_then_502_and_unit_counted() {
+    let cloudflare = MockServer::start().await;
+    mount_cloudflare(
+        &cloudflare,
+        ResponseTemplate::new(200).set_body_json(cloudflare_body("not json")),
     )
     .await;
-    enable_gemini(&gemini);
+    enable_cloudflare(&cloudflare);
 
     run_with_limits(None, |server: TestServer| async move {
         let auth_header = build_auth_header(&server).await;
@@ -475,8 +525,8 @@ async fn given_gemini_text_not_json_when_extract_then_502_and_unit_counted() {
 #[tokio::test]
 #[serial]
 #[traced_test]
-async fn given_no_gemini_api_key_when_extract_then_503() {
-    disable_gemini();
+async fn given_no_cloudflare_api_token_when_extract_then_503() {
+    disable_cloudflare();
 
     run_with_limits(None, |server: TestServer| async move {
         let auth_header = build_auth_header(&server).await;
@@ -498,9 +548,9 @@ async fn given_no_gemini_api_key_when_extract_then_503() {
 #[serial]
 #[traced_test]
 async fn given_bad_uploads_when_extract_then_400_and_usage_unchanged() {
-    let gemini = MockServer::start().await;
-    mount_valid_gemini(&gemini).await;
-    enable_gemini(&gemini);
+    let cloudflare = MockServer::start().await;
+    mount_valid_cloudflare(&cloudflare).await;
+    enable_cloudflare(&cloudflare);
 
     run_with_limits(None, |server: TestServer| async move {
         let auth_header = build_auth_header(&server).await;
@@ -521,18 +571,31 @@ async fn given_bad_uploads_when_extract_then_400_and_usage_unchanged() {
         assert_error(
             post_file(&server, &auth_header, b"plain text notes\n".to_vec()).await,
             StatusCode::BAD_REQUEST,
-            "Unsupported file type. Use PNG, JPEG, WebP, HEIC, or PDF.",
+            "Unsupported file type. Use PNG, JPEG, WebP, or PDF.",
+        )
+        .await;
+        let heic = b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00".to_vec();
+        assert_error(
+            post_file(&server, &auth_header, heic).await,
+            StatusCode::BAD_REQUEST,
+            "HEIC photos are not supported. Use JPEG or PNG.",
         )
         .await;
         assert_error(
             post_file(&server, &auth_header, b"%PDF-1.7\nnot a real pdf".to_vec()).await,
             StatusCode::BAD_REQUEST,
-            "Cannot read this PDF",
+            "Cannot read this PDF. Upload a photo of the page instead.",
+        )
+        .await;
+        assert_error(
+            post_file(&server, &auth_header, build_scanned_pdf(2, false)).await,
+            StatusCode::BAD_REQUEST,
+            "Cannot read this PDF. Upload a photo of the page instead.",
         )
         .await;
 
         assert_eq!(remaining_today(&server, &auth_header).await, 20);
-        assert!(received_bodies(&gemini).await.is_empty());
+        assert!(received_bodies(&cloudflare).await.is_empty());
     })
     .await;
 }

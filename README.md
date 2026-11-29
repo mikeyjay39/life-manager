@@ -117,17 +117,18 @@ cd backend && cargo run
 
 Uses `APP_PORT` from your environment (see `.dev.env` at the repo root for profile defaults, or `backend/.env` for bare `cargo run`).
 
-### Document extraction (Gemini)
+### Document extraction (Cloudflare Workers AI)
 
-`POST /life-manager/api/v1/documents/extract` reads Document form fields through Gemini (see [docs/agents/api.md](docs/agents/api.md)). The backend reads these variables at startup:
+`POST /life-manager/api/v1/documents/extract` reads Document form fields through Cloudflare Workers AI (see [docs/agents/api.md](docs/agents/api.md)). Workers AI does not train on the content and does not keep it (#316). The backend reads these variables at startup:
 
 | Variable | Default | Use |
 |----------|---------|-----|
-| `GEMINI_API_KEY` | not set | API key. When it is not set or blank, extraction is off and the endpoint returns 503. Keep it in the git-crypt env files only. The docker-dev e2e stack reads it from the environment (CI: Actions secret `GEMINI_API_KEY`). The backend never logs it. |
-| `GEMINI_MODEL` | `gemini-2.5-flash-lite` | Gemini model id. |
-| `GEMINI_API_BASE_URL` | `https://generativelanguage.googleapis.com` | API base URL. Integration tests set it to a wiremock server. |
+| `CLOUDFLARE_ACCOUNT_ID` | not set | Cloudflare account ID (32 hex characters). |
+| `CLOUDFLARE_API_TOKEN` | not set | API token from the "Workers AI" token template. When it or the account ID is not set or blank, extraction is off and the endpoint returns 503. Keep it in the git-crypt env files only. The docker-dev e2e stack reads both from the environment (CI: Actions secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`). The backend never logs the token. |
+| `CLOUDFLARE_AI_MODEL` | `@cf/google/gemma-4-26b-a4b-it` | Workers AI model id. The model must accept images and `response_format` `json_schema`. |
+| `CLOUDFLARE_API_BASE_URL` | `https://api.cloudflare.com/client/v4` | API base URL. Integration tests set it to a wiremock server. |
 
-The prod key is in the git-crypt `.prod.env` file. The owner manages it. The extract file leaves the Proton boundary and goes to Google. See [Extract From File workflow](docs/development_faq.md#extract-from-file-workflow).
+The prod token is in the git-crypt `.prod.env` file. The owner manages it. Do not turn on AI Gateway logging or caching for this account: they store content. The extract file leaves the Proton boundary and goes to Cloudflare. See [Extract From File workflow](docs/development_faq.md#extract-from-file-workflow).
 
 ## Example API calls
 
