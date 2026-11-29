@@ -34,9 +34,17 @@ struct ErrorResponse {
     message: String,
 }
 
-impl IntoResponse for AppError {
-    fn into_response(self) -> Response {
-        let (status, error_type, message) = match self {
+impl AppError {
+    pub fn internal_err_from_msg(msg: &str) -> Self {
+        AppError::Internal(anyhow::Error::msg(msg.to_string()))
+    }
+
+    /// The HTTP status, the error code, and the client message of this error.
+    /// `Internal` logs its cause here and gives a generic message, so the
+    /// cause never reaches the client. Endpoints that add fields to the
+    /// error body use this to keep the same status, code, and message.
+    pub fn parts(self) -> (StatusCode, &'static str, String) {
+        match self {
             AppError::NotFound => (StatusCode::NOT_FOUND, "not_found", self.to_string()),
             AppError::Validation(msg) => (StatusCode::BAD_REQUEST, "validation_error", msg),
             AppError::Internal(_) => {
@@ -59,7 +67,13 @@ impl IntoResponse for AppError {
             }
             AppError::BadGateway(msg) => (StatusCode::BAD_GATEWAY, "bad_gateway", msg),
             AppError::GatewayTimeout(msg) => (StatusCode::GATEWAY_TIMEOUT, "gateway_timeout", msg),
-        };
+        }
+    }
+}
+
+impl IntoResponse for AppError {
+    fn into_response(self) -> Response {
+        let (status, error_type, message) = self.parts();
         let body = ErrorResponse {
             error: error_type.to_string(),
             message,
@@ -71,12 +85,6 @@ impl IntoResponse for AppError {
 impl From<Box<dyn std::error::Error>> for AppError {
     fn from(err: Box<dyn std::error::Error>) -> Self {
         AppError::Internal(anyhow::Error::msg(err.to_string()))
-    }
-}
-
-impl AppError {
-    pub fn internal_err_from_msg(msg: &str) -> Self {
-        AppError::Internal(anyhow::Error::msg(msg.to_string()))
     }
 }
 
@@ -97,6 +105,34 @@ mod tests {
             .await
             .expect("failed to read response body");
         serde_json::from_slice(&bytes).expect("response body should be JSON")
+    }
+
+    #[test]
+    fn given_errors_when_parts_then_status_code_and_message() {
+        assert_eq!(
+            AppError::TooManyRequests("details".to_string()).parts(),
+            (
+                StatusCode::TOO_MANY_REQUESTS,
+                "too_many_requests",
+                "details".to_string()
+            )
+        );
+        assert_eq!(
+            AppError::NotFound.parts(),
+            (
+                StatusCode::NOT_FOUND,
+                "not_found",
+                "Resource not found".to_string()
+            )
+        );
+        assert_eq!(
+            AppError::Internal(anyhow::anyhow!("database password leaked")).parts(),
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal_error",
+                "An internal error occurred".to_string()
+            )
+        );
     }
 
     #[tokio::test]
