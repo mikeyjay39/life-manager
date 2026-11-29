@@ -2,6 +2,7 @@ import type {
   CreateDocumentCommand,
   DocumentDto,
   DocumentStorageRefDto,
+  ExtractDocumentErrorDto,
   ExtractDocumentResponseDto,
   ExtractedDocumentFieldsDto,
   ExtractionLimitsDto,
@@ -314,11 +315,13 @@ function parseJsonObject(bodyText: string): Record<string, unknown> | null {
   }
 }
 
-/** Reads the backend `{ message }` error body, else a status fallback. */
-export function readApiErrorMessage(bodyText: string, status: number): string {
-  const message = parseJsonObject(bodyText)?.message;
-  if (typeof message === 'string' && message.trim() !== '') {
-    return message;
+/** The backend message of an extract error body, else a status fallback. */
+export function extractErrorMessage(
+  body: ExtractDocumentErrorDto | null,
+  status: number
+): string {
+  if (body && body.message.trim() !== '') {
+    return body.message;
   }
   return `Extraction failed (status ${status}).`;
 }
@@ -347,11 +350,21 @@ export function parseExtractionLimits(bodyText: string): ExtractionLimitsDto | n
 }
 
 /**
- * Reads the `limits` field of a POST /documents/extract error body. Only
- * errors after the daily reserve carry it; others give null.
+ * Parses a POST /documents/extract error body. Null when `error` or
+ * `message` is not a string. Only errors after the daily reserve carry
+ * `limits`; an incomplete `limits` object is dropped.
  */
-export function parseErrorLimits(bodyText: string): ExtractionLimitsDto | null {
-  return readExtractionLimits(parseJsonObject(bodyText)?.limits);
+export function parseExtractErrorBody(bodyText: string): ExtractDocumentErrorDto | null {
+  const raw = parseJsonObject(bodyText);
+  if (!raw || typeof raw.error !== 'string' || typeof raw.message !== 'string') {
+    return null;
+  }
+  const limits = readExtractionLimits(raw.limits);
+  return {
+    error: raw.error,
+    message: raw.message,
+    ...(limits ? { limits } : {}),
+  };
 }
 
 function stringOrNull(value: unknown): string | null {

@@ -934,12 +934,12 @@ describe('DocumentCreateForm extract from file', () => {
   });
 
   it.each([
-    [413, 'File is too large for extraction.'],
-    [429, 'No extractions left today.'],
-    [503, 'Extraction is not available now.'],
-  ])('given the backend returns %i then the banner shows its message and values stay', async (status, message) => {
+    [413, 'payload_too_large', 'File is too large for extraction.'],
+    [429, 'too_many_requests', 'No extractions left today.'],
+    [503, 'service_unavailable', 'Extraction is not available now.'],
+  ])('given the backend returns %i then the banner shows its message and values stay', async (status, error, message) => {
     // Given the backend rejects the extraction
-    mockApiRoutes({ extract: () => jsonResponse({ message }, status) });
+    mockApiRoutes({ extract: () => jsonResponse({ error, message }, status) });
     renderDocumentCreateForm();
     await waitForLimitsLoaded();
     fireEvent.changeText(screen.getByPlaceholderText('Document title'), 'My policy');
@@ -1032,7 +1032,7 @@ describe('DocumentCreateForm extract from file', () => {
     // Given an auth context with a 401 handler
     const handleUnauthorized = vi.fn();
     mockUseAuth.mockReturnValue(defaultAuth({ handleUnauthorized }));
-    mockApiRoutes({ extract: () => jsonResponse({ message: 'Unauthorized' }, 401) });
+    mockApiRoutes({ extract: () => jsonResponse({ error: 'unauthorized', message: 'Unauthorized' }, 401) });
     renderDocumentCreateForm();
     pickerReturns(jpegAsset());
     // When the user extracts
