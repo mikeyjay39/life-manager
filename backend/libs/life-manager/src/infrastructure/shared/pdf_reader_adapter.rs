@@ -6,27 +6,27 @@ use async_trait::async_trait;
 use lopdf::{Document as PdfDocument, ObjectId};
 use pdf_extract::PlainTextOutput;
 
-use crate::domain::document::pdf_reader::{JpegBytes, PdfReader, PdfUnreadable};
+use crate::domain::document::file_bytes::{JpegBytes, PdfBytes};
+use crate::domain::document::pdf_reader::{PdfReader, PdfUnreadable};
 
 type PdfResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
 
-const JPEG_SIGNATURE: &[u8] = &[0xFF, 0xD8, 0xFF];
 const JPEG_FILTER: &str = "DCTDecode";
 
 pub struct LopdfPdfReader;
 
 #[async_trait]
 impl PdfReader for LopdfPdfReader {
-    async fn embedded_text(&self, bytes: Vec<u8>) -> Result<Option<String>, PdfUnreadable> {
-        run_blocking("embedded_text", move || get_text_from_pdf(&bytes)).await
+    async fn embedded_text(&self, pdf: PdfBytes) -> Result<Option<String>, PdfUnreadable> {
+        run_blocking("embedded_text", move || get_text_from_pdf(&pdf)).await
     }
 
     async fn page_jpegs(
         &self,
-        bytes: Vec<u8>,
+        pdf: PdfBytes,
         max_pages: u32,
     ) -> Result<Vec<JpegBytes>, PdfUnreadable> {
-        run_blocking("page_jpegs", move || get_page_jpegs(&bytes, max_pages)).await
+        run_blocking("page_jpegs", move || get_page_jpegs(&pdf, max_pages)).await
     }
 }
 
@@ -52,8 +52,8 @@ where
 
 /// Loads the PDF and refuses an encrypted one: the extract endpoint cannot
 /// send its pages or text without the password.
-fn load_unencrypted(bytes: &[u8]) -> PdfResult<PdfDocument> {
-    let document = PdfDocument::load_mem(bytes)?;
+fn load_unencrypted(pdf: &PdfBytes) -> PdfResult<PdfDocument> {
+    let document = PdfDocument::load_mem(pdf.as_bytes())?;
     if document.is_encrypted() {
         return Err("the PDF is encrypted".into());
     }
@@ -63,8 +63,8 @@ fn load_unencrypted(bytes: &[u8]) -> PdfResult<PdfDocument> {
 /// Returns the embedded text, or `None` when the PDF has no text (a scan).
 ///
 /// Logs only the text length: document text can contain personal data.
-fn get_text_from_pdf(bytes: &[u8]) -> PdfResult<Option<String>> {
-    let document = load_unencrypted(bytes)?;
+fn get_text_from_pdf(pdf: &PdfBytes) -> PdfResult<Option<String>> {
+    let document = load_unencrypted(pdf)?;
     let mut text = String::new();
     pdf_extract::output_doc(&document, &mut PlainTextOutput::new(&mut text))?;
     if text.trim().is_empty() {
@@ -81,8 +81,8 @@ fn get_text_from_pdf(bytes: &[u8]) -> PdfResult<Option<String>> {
 /// stream bytes are the JPEG file, so no image library or rendering is needed.
 /// Other scans (two images on a page, or JBIG2/CCITT/Flate images) are refused:
 /// the extraction provider reads images, not PDF files.
-fn get_page_jpegs(bytes: &[u8], max_pages: u32) -> PdfResult<Vec<JpegBytes>> {
-    let document = load_unencrypted(bytes)?;
+fn get_page_jpegs(pdf: &PdfBytes, max_pages: u32) -> PdfResult<Vec<JpegBytes>> {
+    let document = load_unencrypted(pdf)?;
     let page_jpegs = document
         .get_pages()
         .into_iter()
@@ -104,16 +104,18 @@ fn get_single_page_jpeg(
     let [image] = images.as_slice() else {
         return Err(format!("page {page_number} has {} images, not 1", images.len()).into());
     };
-    let is_jpeg_stream =
-        matches!(image.filters.as_deref(), Some([filter]) if filter == JPEG_FILTER);
-    if !is_jpeg_stream || !image.content.starts_with(JPEG_SIGNATURE) {
-        return Err(format!(
+    let not_a_jpeg = || {
+        format!(
             "page {page_number} image is not a JPEG (filters {:?})",
             image.filters
         )
-        .into());
+    };
+    let is_jpeg_stream =
+        matches!(image.filters.as_deref(), Some([filter]) if filter == JPEG_FILTER);
+    if !is_jpeg_stream {
+        return Err(not_a_jpeg().into());
     }
-    Ok(image.content.to_vec())
+    JpegBytes::try_from(image.content.to_vec()).map_err(|_| not_a_jpeg().into())
 }
 
 #[cfg(test)]
@@ -121,6 +123,7 @@ pub(crate) mod tests {
     use lopdf::{Object, Stream, dictionary};
 
     use super::*;
+    use crate::domain::document::file_bytes::FileBytes;
 
     const HELLO_WORLD_PDF: &[u8] = include_bytes!("../../../../../tests/resources/hello_world.pdf");
 
@@ -144,8 +147,16 @@ pub(crate) mod tests {
         vec![image_stream("DCTDecode", jpeg_bytes(page_marker))]
     }
 
-    fn jpeg_bytes(page_marker: u8) -> JpegBytes {
+    fn jpeg_bytes(page_marker: u8) -> FileBytes {
         vec![0xFF, 0xD8, 0xFF, 0xE0, page_marker, 0xFF, 0xD9]
+    }
+
+    fn jpeg(page_marker: u8) -> JpegBytes {
+        JpegBytes::try_from(jpeg_bytes(page_marker)).expect("jpeg")
+    }
+
+    fn pdf(bytes: FileBytes) -> PdfBytes {
+        PdfBytes::try_from(bytes).expect("pdf signature")
     }
 
     fn image_stream(filter: &str, content: Vec<u8>) -> Stream {
@@ -223,7 +234,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn given_hello_world_pdf_when_embedded_text_then_returns_text() {
         let text = LopdfPdfReader
-            .embedded_text(HELLO_WORLD_PDF.to_vec())
+            .embedded_text(pdf(HELLO_WORLD_PDF.to_vec()))
             .await
             .expect("readable")
             .expect("has text");
@@ -234,7 +245,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn given_blank_pdf_when_embedded_text_then_none() {
         let text = LopdfPdfReader
-            .embedded_text(build_blank_pdf(12))
+            .embedded_text(pdf(build_blank_pdf(12)))
             .await
             .expect("readable");
 
@@ -245,31 +256,31 @@ pub(crate) mod tests {
     async fn given_scanned_pdf_when_embedded_text_then_none() {
         let scan = build_scanned_pdf(vec![jpeg_page(1)]);
 
-        assert_eq!(LopdfPdfReader.embedded_text(scan).await, Ok(None));
+        assert_eq!(LopdfPdfReader.embedded_text(pdf(scan)).await, Ok(None));
     }
 
     #[tokio::test]
     async fn given_one_jpeg_page_when_page_jpegs_then_returns_the_jpeg_bytes() {
         let scan = build_scanned_pdf(vec![jpeg_page(1)]);
 
-        let page_jpegs = LopdfPdfReader.page_jpegs(scan, 5).await;
+        let page_jpegs = LopdfPdfReader.page_jpegs(pdf(scan), 5).await;
 
-        assert_eq!(page_jpegs, Ok(vec![jpeg_bytes(1)]));
+        assert_eq!(page_jpegs, Ok(vec![jpeg(1)]));
     }
 
     #[tokio::test]
     async fn given_3_jpeg_pages_when_page_jpegs_2_then_first_2_in_page_order() {
         let scan = build_scanned_pdf(vec![jpeg_page(1), jpeg_page(2), jpeg_page(3)]);
 
-        let page_jpegs = LopdfPdfReader.page_jpegs(scan, 2).await;
+        let page_jpegs = LopdfPdfReader.page_jpegs(pdf(scan), 2).await;
 
-        assert_eq!(page_jpegs, Ok(vec![jpeg_bytes(1), jpeg_bytes(2)]));
+        assert_eq!(page_jpegs, Ok(vec![jpeg(1), jpeg(2)]));
     }
 
     #[tokio::test]
     async fn given_page_without_image_when_page_jpegs_then_unreadable() {
         assert_eq!(
-            LopdfPdfReader.page_jpegs(build_blank_pdf(2), 5).await,
+            LopdfPdfReader.page_jpegs(pdf(build_blank_pdf(2)), 5).await,
             Err(PdfUnreadable)
         );
     }
@@ -281,7 +292,10 @@ pub(crate) mod tests {
             vec![image_stream("FlateDecode", vec![0x78, 0x9C, 0x03, 0x00])],
         ]);
 
-        assert_eq!(LopdfPdfReader.page_jpegs(scan, 5).await, Err(PdfUnreadable));
+        assert_eq!(
+            LopdfPdfReader.page_jpegs(pdf(scan), 5).await,
+            Err(PdfUnreadable)
+        );
     }
 
     #[tokio::test]
@@ -292,12 +306,15 @@ pub(crate) mod tests {
         ];
         let scan = build_scanned_pdf(vec![two_images]);
 
-        assert_eq!(LopdfPdfReader.page_jpegs(scan, 5).await, Err(PdfUnreadable));
+        assert_eq!(
+            LopdfPdfReader.page_jpegs(pdf(scan), 5).await,
+            Err(PdfUnreadable)
+        );
     }
 
     #[tokio::test]
     async fn given_garbage_with_pdf_prefix_when_read_then_unreadable() {
-        let garbage = b"%PDF-1.7\nthis is not a pdf body".to_vec();
+        let garbage = pdf(b"%PDF-1.7\nthis is not a pdf body".to_vec());
 
         assert_eq!(
             LopdfPdfReader.embedded_text(garbage.clone()).await,
@@ -311,7 +328,7 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn given_encrypted_pdf_when_read_then_unreadable() {
-        let encrypted = build_encrypted_pdf();
+        let encrypted = pdf(build_encrypted_pdf());
 
         assert_eq!(
             LopdfPdfReader.embedded_text(encrypted.clone()).await,

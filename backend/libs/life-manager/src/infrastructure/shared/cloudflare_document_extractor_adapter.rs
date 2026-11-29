@@ -238,6 +238,7 @@ fn map_error_status(status: u16, envelope: Option<&Value>) -> DocumentExtraction
 mod tests {
     use std::sync::Mutex;
 
+    use crate::domain::document::file_bytes::FileBytes;
     use crate::domain::document::media_type::ExtractionMediaType;
 
     use super::*;
@@ -334,7 +335,7 @@ mod tests {
             .await
     }
 
-    fn jpeg_image(bytes: Vec<u8>) -> SourceImage {
+    fn jpeg_image(bytes: FileBytes) -> SourceImage {
         SourceImage {
             bytes,
             media_type: ExtractionMediaType::Jpeg,

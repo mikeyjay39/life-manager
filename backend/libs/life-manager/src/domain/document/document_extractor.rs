@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use chrono::NaiveDate;
 use serde::Deserialize;
 
+use crate::domain::document::file_bytes::{FileBytes, JpegBytes};
 use crate::domain::document::media_type::ExtractionMediaType;
 
 /// What the extractor reads: the embedded text of a PDF, or images. An image
@@ -15,8 +16,17 @@ pub enum ExtractionSource {
 /// One image for the extractor. `media_type` is never `Pdf`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SourceImage {
-    pub bytes: Vec<u8>,
+    pub bytes: FileBytes,
     pub media_type: ExtractionMediaType,
+}
+
+impl From<JpegBytes> for SourceImage {
+    fn from(jpeg: JpegBytes) -> Self {
+        Self {
+            bytes: jpeg.into_bytes(),
+            media_type: ExtractionMediaType::Jpeg,
+        }
+    }
 }
 
 /// Fields as the provider returns them, before normalization.

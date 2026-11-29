@@ -14,6 +14,7 @@ use crate::domain::document::document_extractor::{
     DocumentExtractionError, DocumentExtractor, ExtractedDocumentFields, ExtractionSource,
     RawDocumentFields, SourceImage,
 };
+use crate::domain::document::file_bytes::{FileBytes, PdfBytes};
 use crate::domain::document::media_type::{ExtractionMediaType, is_heif};
 use crate::domain::document::normalize_tag_names;
 use crate::domain::document::pdf_reader::{PdfReader, PdfUnreadable};
@@ -25,7 +26,7 @@ const DATE_FORMAT: &str = "%Y-%m-%d";
 
 pub struct ExtractDocumentFieldsInput {
     pub user_id: Uuid,
-    pub file_bytes: Vec<u8>,
+    pub file_bytes: FileBytes,
     /// UTC date of the request. The daily unit count uses this date.
     pub today: NaiveDate,
 }
@@ -255,18 +256,22 @@ fn detect_media_type(bytes: &[u8]) -> AppResult<ExtractionMediaType> {
 
 async fn prepare_source(
     pdf_reader: &dyn PdfReader,
-    bytes: Vec<u8>,
+    bytes: FileBytes,
     media_type: ExtractionMediaType,
     limits: &ExtractionLimits,
 ) -> AppResult<PreparedSource> {
-    if media_type != ExtractionMediaType::Pdf {
-        return Ok(PreparedSource {
-            source: ExtractionSource::Images(vec![SourceImage { bytes, media_type }]),
-            path: "image",
-            page_count: None,
-        });
-    }
-    prepare_pdf_source(pdf_reader, bytes, limits.max_pdf_pages)
+    let pdf = match PdfBytes::try_from(bytes) {
+        Ok(pdf) => pdf,
+        // `detect_media_type` refused other types, so bytes that are not a PDF are an image.
+        Err(bytes) => {
+            return Ok(PreparedSource {
+                source: ExtractionSource::Images(vec![SourceImage { bytes, media_type }]),
+                path: "image",
+                page_count: None,
+            });
+        }
+    };
+    prepare_pdf_source(pdf_reader, pdf, limits.max_pdf_pages)
         .await
         .map_err(|PdfUnreadable| {
             AppError::Validation(
@@ -280,25 +285,19 @@ async fn prepare_source(
 /// read a PDF file.
 async fn prepare_pdf_source(
     pdf_reader: &dyn PdfReader,
-    bytes: Vec<u8>,
+    pdf: PdfBytes,
     max_pages: u32,
 ) -> Result<PreparedSource, PdfUnreadable> {
-    if let Some(text) = pdf_reader.embedded_text(bytes.clone()).await? {
+    if let Some(text) = pdf_reader.embedded_text(pdf.clone()).await? {
         return Ok(PreparedSource {
             source: ExtractionSource::Text(text),
             path: "text",
             page_count: None,
         });
     }
-    let page_jpegs = pdf_reader.page_jpegs(bytes, max_pages).await?;
+    let page_jpegs = pdf_reader.page_jpegs(pdf, max_pages).await?;
     let page_count = u32::try_from(page_jpegs.len()).map_err(|_| PdfUnreadable)?;
-    let images = page_jpegs
-        .into_iter()
-        .map(|bytes| SourceImage {
-            bytes,
-            media_type: ExtractionMediaType::Jpeg,
-        })
-        .collect();
+    let images = page_jpegs.into_iter().map(SourceImage::from).collect();
     Ok(PreparedSource {
         source: ExtractionSource::Images(images),
         path: "scan",
@@ -439,6 +438,7 @@ mod tests {
     };
     use crate::application::document::extraction_usage::tests::InMemoryExtractionUsage;
     use crate::domain::document::document_extractor::tests::FakeDocumentExtractor;
+    use crate::domain::document::file_bytes::JpegBytes;
     use crate::domain::document::pdf_reader::tests::FakePdfReader;
 
     use super::*;
@@ -581,8 +581,8 @@ mod tests {
 
     #[tokio::test]
     async fn given_scanned_pdf_when_execute_then_sends_page_jpegs_as_images() {
-        let page_one = vec![0xFF, 0xD8, 0xFF, 0x01];
-        let page_two = vec![0xFF, 0xD8, 0xFF, 0x02];
+        let page_one = JpegBytes::try_from(vec![0xFF, 0xD8, 0xFF, 0x01]).expect("jpeg");
+        let page_two = JpegBytes::try_from(vec![0xFF, 0xD8, 0xFF, 0x02]).expect("jpeg");
         let given = GivenFakes::new().with_pdf_reader(FakePdfReader::scanned(vec![
             page_one.clone(),
             page_two.clone(),
@@ -594,15 +594,11 @@ mod tests {
             given.pdf_reader.page_jpegs_calls(),
             vec![SEEDED_LIMITS.max_pdf_pages]
         );
-        let jpeg = |bytes| SourceImage {
-            bytes,
-            media_type: ExtractionMediaType::Jpeg,
-        };
         assert_eq!(
             given.extractor.received(),
             vec![ExtractionSource::Images(vec![
-                jpeg(page_one),
-                jpeg(page_two)
+                SourceImage::from(page_one),
+                SourceImage::from(page_two)
             ])]
         );
     }

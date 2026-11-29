@@ -9,9 +9,9 @@ pub enum ExtractionMediaType {
     Pdf,
 }
 
+use crate::domain::document::file_bytes::{JPEG_SIGNATURE, PDF_SIGNATURE};
+
 const PNG_SIGNATURE: &[u8] = &[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
-const JPEG_SIGNATURE: &[u8] = &[0xFF, 0xD8, 0xFF];
-const PDF_SIGNATURE: &[u8] = b"%PDF-";
 const HEIF_BRANDS: [&[u8]; 8] = [
     b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1",
 ];

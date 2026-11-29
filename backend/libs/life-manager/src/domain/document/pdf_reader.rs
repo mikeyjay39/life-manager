@@ -1,24 +1,23 @@
 use async_trait::async_trait;
 
+use crate::domain::document::file_bytes::{JpegBytes, PdfBytes};
+
 /// The PDF is damaged, encrypted, or the reader failed on it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PdfUnreadable;
-
-/// The bytes of one JPEG file.
-pub type JpegBytes = Vec<u8>;
 
 /// Port to read PDFs. It keeps the PDF libraries out of the application layer.
 #[async_trait]
 pub trait PdfReader: Send + Sync {
     /// Returns `Ok(None)` when the PDF has no embedded text.
-    async fn embedded_text(&self, bytes: Vec<u8>) -> Result<Option<String>, PdfUnreadable>;
+    async fn embedded_text(&self, pdf: PdfBytes) -> Result<Option<String>, PdfUnreadable>;
 
     /// Returns the JPEG image of each of the first `max_pages` pages of a
     /// scanned PDF. Returns `PdfUnreadable` when a page is not exactly one
     /// JPEG image, because the extraction provider cannot read a PDF file.
     async fn page_jpegs(
         &self,
-        bytes: Vec<u8>,
+        pdf: PdfBytes,
         max_pages: u32,
     ) -> Result<Vec<JpegBytes>, PdfUnreadable>;
 }
@@ -73,13 +72,13 @@ pub(crate) mod tests {
 
     #[async_trait]
     impl PdfReader for FakePdfReader {
-        async fn embedded_text(&self, _bytes: Vec<u8>) -> Result<Option<String>, PdfUnreadable> {
+        async fn embedded_text(&self, _pdf: PdfBytes) -> Result<Option<String>, PdfUnreadable> {
             self.embedded_text.clone()
         }
 
         async fn page_jpegs(
             &self,
-            _bytes: Vec<u8>,
+            _pdf: PdfBytes,
             max_pages: u32,
         ) -> Result<Vec<JpegBytes>, PdfUnreadable> {
             self.page_jpegs_calls
