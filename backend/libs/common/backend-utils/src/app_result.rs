@@ -7,7 +7,10 @@ use serde::Serialize;
 
 use crate::AppError;
 
-pub type AppResult<T> = Result<T, AppError>;
+/// Result of an application call. The error is `AppError` by default; the
+/// parameter lets one endpoint use its own error type (for example an error
+/// body with extra fields) and keep the same alias, like `anyhow::Result`.
+pub type AppResult<T, E = AppError> = Result<T, E>;
 
 #[derive()]
 pub struct AppResponse<T>
@@ -18,7 +21,9 @@ where
     pub data: T,
 }
 
-pub type ApiResult<T> = AppResult<AppResponse<T>>;
+/// Return type of an HTTP handler. The error is `AppError` by default; an
+/// endpoint with its own error body passes its error type as `E`.
+pub type ApiResult<T, E = AppError> = AppResult<AppResponse<T>, E>;
 
 impl<T: Serialize> AppResponse<T> {
     pub fn ok(data: T) -> AppResult<Self> {
