@@ -19,11 +19,12 @@ import { attachNoResendNoProtonGuard, openDocumentManager } from './ui';
  * ```
  * Harness -> createEphemeralUser (signup + capture verify)
  * Browser -> /login -> hub -> Documents -> Add document
+ * Browser -> API : GET /documents/extract/limits (on mount) -> hint 20 of 20
  * Browser -> Extract From File (one click) -> file chooser : fixture PNG
  * Browser -> API : POST /documents/extract (one request)
  * API -> Gemini : generateContent (one request)
  * API -> Browser : 200 { fields, limits }
- * Browser -> assert banner + fields + hint from POST limits -> Submit
+ * Browser -> assert banner + fields + hint 19 of 20 from POST limits -> Submit
  *   (no GET /documents/extract/limits after the extract)
  * Harness -> API : GET /documents/{id} : dates + title
  * Harness -> SQLite (read-only) : SELECT usage count = 1
@@ -43,6 +44,9 @@ const EXPECTED = {
   expireDate: '2027-12-31',
   keyword: 'insurance',
   maxSummaryChars: 200,
+  // The migration seeds daily_limit_per_user 20, and the new user has no usage.
+  hintBefore: '20 of 20 extractions left today',
+  hintAfter: '19 of 20 extractions left today',
 } as const;
 
 const FIXTURE_PATH = path.join(__dirname, '..', 'fixtures', EXPECTED.fileName);
@@ -152,6 +156,13 @@ async function expectExtractedFields(page: Page): Promise<void> {
   expect(tags.toLowerCase()).toContain(EXPECTED.keyword);
 }
 
+/** Wait for the hint with a timeout, not a fixed sleep: the form renders it after the response. */
+async function expectExtractionsHint(page: Page, text: string): Promise<void> {
+  await expect(
+    page.getByText(text, { exact: true }).locator('visible=true').first()
+  ).toBeVisible({ timeout: 15_000 });
+}
+
 async function submitAndReadDocumentId(page: Page): Promise<string> {
   const createResponse = page.waitForResponse(
     (response) => isPost(response, CREATE_DOCUMENT_PATH_SUFFIX),
@@ -222,6 +233,7 @@ test.describe('Documents live Extract From File', () => {
           .locator('visible=true')
           .first()
       ).toBeVisible({ timeout: 30_000 });
+      await expectExtractionsHint(page, EXPECTED.hintBefore);
 
       // When
       const limits = await extractFixture(page);
@@ -237,14 +249,8 @@ test.describe('Documents live Extract From File', () => {
       // A new user spends one unit, and the form shows the count from the
       // POST body without a second GET.
       expect(limits.remaining_today).toBe(limits.daily_limit_per_user - 1);
-      await expect(
-        page
-          .getByText(
-            `${limits.remaining_today} of ${limits.daily_limit_per_user} extractions left today`
-          )
-          .locator('visible=true')
-          .first()
-      ).toBeVisible();
+      await expectExtractionsHint(page, EXPECTED.hintAfter);
+      await screenshotProof(page, testInfo, 'documents-extract-live-hint.png');
 
       const id = await submitAndReadDocumentId(page);
       const saved = await fetchDocument(token, id);

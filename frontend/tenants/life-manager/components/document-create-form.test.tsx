@@ -756,6 +756,11 @@ describe('DocumentCreateForm extract from file', () => {
     });
   }
 
+  /** Limits with a daily limit of 20 and the given count left today. */
+  function limitsWithRemaining(remaining: number) {
+    return { ...defaultLimits, daily_limit_per_user: 20, remaining_today: remaining };
+  }
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseAuth.mockReturnValue(defaultAuth());
@@ -1082,6 +1087,62 @@ describe('DocumentCreateForm extract from file', () => {
     expect(screen.getByText('No file selected')).toBeTruthy();
     expect(screen.queryByText('scan.jpg')).toBeNull();
     expect(screen.getByText('4 of 20 extractions left today')).toBeTruthy();
+    expect(callsTo('/documents/extract/limits')).toHaveLength(1);
+  });
+
+  it('given 20 of 20 left when an extraction succeeds then the hint shows 19 of 20 extractions left today', async () => {
+    // Given the mount GET says 20 left, and the POST body says 19 after the extract
+    mockApiRoutes({
+      limits: () => jsonResponse(limitsWithRemaining(20)),
+      extract: () => extractResponse(fullExtraction, limitsWithRemaining(19)),
+    });
+    renderDocumentCreateForm();
+    await waitFor(() => {
+      expect(screen.getByText('20 of 20 extractions left today')).toBeTruthy();
+    });
+    pickerReturns(jpegAsset());
+    // When the user extracts
+    pressExtract();
+    // Then the banner shows, the hint updates in the same mounted form, and no limits GET is sent
+    await waitFor(() => {
+      expect(screen.getByText(/Filled 5 fields from scan.jpg/)).toBeTruthy();
+    });
+    await waitFor(() => {
+      expect(screen.getByText('19 of 20 extractions left today')).toBeTruthy();
+    });
+    expect(screen.queryByText('20 of 20 extractions left today')).toBeNull();
+    expect(callsTo('/documents/extract/limits')).toHaveLength(1);
+  });
+
+  it('given the backend counted the request when the extraction fails then the hint shows the count from the backend', async () => {
+    // Given the mount GET says 20 left, and a counted 502 error body says 19
+    mockApiRoutes({
+      limits: () => jsonResponse(limitsWithRemaining(20)),
+      extract: () =>
+        jsonResponse(
+          {
+            error: 'bad_gateway',
+            message: 'Extraction failed.',
+            limits: limitsWithRemaining(19),
+          },
+          502
+        ),
+    });
+    renderDocumentCreateForm();
+    await waitFor(() => {
+      expect(screen.getByText('20 of 20 extractions left today')).toBeTruthy();
+    });
+    pickerReturns(jpegAsset());
+    // When the user extracts and the backend fails
+    pressExtract();
+    // Then the error banner shows, the hint shows the count from the error body, and no limits GET is sent
+    await waitFor(() => {
+      expect(screen.getByTestId('extract-feedback-error')).toBeTruthy();
+    });
+    await waitFor(() => {
+      expect(screen.getByText('19 of 20 extractions left today')).toBeTruthy();
+    });
+    expect(screen.queryByText('20 of 20 extractions left today')).toBeNull();
     expect(callsTo('/documents/extract/limits')).toHaveLength(1);
   });
 
