@@ -2,16 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
   buildCreateDocumentCommand,
   documentFromDraft,
+  extractErrorMessage,
   extractionBannerMessage,
   formatIsoDateForInput,
   mergeExtractedFields,
   parseCreatedDocumentResponse,
-  parseErrorLimits,
+  parseExtractErrorBody,
   parseExtractResponse,
   parseExtractionLimits,
   parseOptionalDateInput,
   parseTags,
-  readApiErrorMessage,
   storageRefFromProtonUpload,
   type DocumentFormInput,
 } from './document-create-form-utils';
@@ -337,19 +337,18 @@ describe('extractionBannerMessage', () => {
   });
 });
 
-describe('readApiErrorMessage', () => {
-  it('returns the backend message from a JSON body', () => {
-    expect(readApiErrorMessage(JSON.stringify({ message: 'File is too large' }), 413)).toBe(
-      'File is too large'
-    );
+describe('extractErrorMessage', () => {
+  it('returns the backend message from an error body', () => {
+    expect(
+      extractErrorMessage({ error: 'payload_too_large', message: 'File is too large' }, 413)
+    ).toBe('File is too large');
   });
 
-  it('falls back to the status when the body has no message', () => {
-    expect(readApiErrorMessage('not json', 503)).toBe('Extraction failed (status 503).');
-    expect(readApiErrorMessage(JSON.stringify({ message: '  ' }), 429)).toBe(
+  it('falls back to the status when there is no body or the message is blank', () => {
+    expect(extractErrorMessage(null, 503)).toBe('Extraction failed (status 503).');
+    expect(extractErrorMessage({ error: 'too_many_requests', message: '  ' }, 429)).toBe(
       'Extraction failed (status 429).'
     );
-    expect(readApiErrorMessage('', 500)).toBe('Extraction failed (status 500).');
   });
 });
 
@@ -410,20 +409,27 @@ describe('parseExtractResponse', () => {
   });
 });
 
-describe('parseErrorLimits', () => {
-  it('returns the limits from an error body after the reserve', () => {
-    const body = JSON.stringify({
+describe('parseExtractErrorBody', () => {
+  it('returns error, message, and limits from an error body after the reserve', () => {
+    const body = {
       error: 'too_many_requests',
       message: 'You have no extractions left today.',
       limits: { ...sampleLimits, remaining_today: 0 },
-    });
-    expect(parseErrorLimits(body)).toEqual({ ...sampleLimits, remaining_today: 0 });
+    };
+    expect(parseExtractErrorBody(JSON.stringify(body))).toEqual(body);
   });
 
-  it('returns null for an error body with no limits or a non-JSON body', () => {
+  it('returns no limits for an error body before the reserve or with incomplete limits', () => {
+    const body = { error: 'payload_too_large', message: 'Too large' };
+    expect(parseExtractErrorBody(JSON.stringify(body))).toEqual(body);
     expect(
-      parseErrorLimits(JSON.stringify({ error: 'payload_too_large', message: 'Too large' }))
-    ).toBeNull();
-    expect(parseErrorLimits('bad gateway')).toBeNull();
+      parseExtractErrorBody(JSON.stringify({ ...body, limits: { remaining_today: 1 } }))
+    ).toEqual(body);
+  });
+
+  it('returns null when error or message is missing, or the body is not JSON', () => {
+    expect(parseExtractErrorBody(JSON.stringify({ message: 'Too large' }))).toBeNull();
+    expect(parseExtractErrorBody('bad gateway')).toBeNull();
+    expect(parseExtractErrorBody('')).toBeNull();
   });
 });
