@@ -240,7 +240,7 @@ sequenceDiagram
   participant Form as DocumentCreateForm
   participant Backend as life-manager API
   participant DB as SQLite
-  participant Gemini as Google Gemini API
+  participant CF as Cloudflare Workers AI
 
   Form->>Backend: GET /documents/extract/limits (on mount)
   Backend->>DB: read limits row + today's usage
@@ -248,12 +248,12 @@ sequenceDiagram
   User->>Form: Extract From File (image or PDF)
   Form->>Form: check max_file_bytes, remaining_today
   Form->>Backend: POST /documents/extract (multipart file)
-  Backend->>Backend: validate type and size
-  Backend->>Backend: prepare source (PDF text, or PDF cut to max_pdf_pages)
+  Backend->>Backend: validate type and size (HEIC/HEIF: 400)
+  Backend->>Backend: prepare source (image, PDF text, or JPEG of each scanned page up to max_pdf_pages)
   Backend->>DB: reserve one daily unit (429 when none left)
-  Note over Backend,Gemini: File bytes or PDF text leave the Proton boundary
-  Backend->>Gemini: generateContent (HTTPS)
-  Gemini-->>Backend: JSON fields
+  Note over Backend,CF: Image bytes or PDF text leave the Proton boundary
+  Backend->>CF: ai/run Gemma 4, json_schema, no reasoning (HTTPS)
+  CF-->>Backend: JSON fields
   Backend->>Backend: normalize fields
   Backend-->>Form: ExtractDocumentResponseDto { fields, limits }
   Form->>Form: mergeExtractedFields (fill empty fields only)
@@ -264,8 +264,9 @@ sequenceDiagram
 
 ### Privacy (Proton boundary)
 
-- The extract file (or the text of a PDF) leaves the Proton boundary. The backend sends it to Google Gemini.
-- On the Gemini free tier, Google can use the content to train its models. Do not extract a file that you do not want Google to see.
+- The extract image (or the text of a PDF, or the page images of a scanned PDF) leaves the Proton boundary. The backend sends it to Cloudflare Workers AI.
+- Cloudflare does not use Workers AI content to train models, and it does not keep the content after the request ("zero data retention"). Cloudflare keeps only metadata such as the model, token counts, and latency. See the [Workers AI data usage](https://developers.cloudflare.com/workers-ai/platform/data-usage/) page.
+- Keep AI Gateway logging and caching off for this account. When they are on, Cloudflare stores the content.
 - The backend does not store the extract file or the extracted text. It does not log them.
 - The attached file of the Document still follows the [Proton upload workflow](#upload-workflow) on web.
 

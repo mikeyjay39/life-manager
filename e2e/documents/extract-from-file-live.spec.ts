@@ -14,7 +14,8 @@ import { attachNoResendNoProtonGuard, openDocumentManager } from './ui';
 
 /**
  * Documents live Extract From File (#330). This is the only spec that calls
- * POST /documents/extract. It sends one real Gemini request for each run.
+ * POST /documents/extract. It sends one real Cloudflare Workers AI request
+ * for each run (#316).
  *
  * ```
  * Harness -> createEphemeralUser (signup + capture verify)
@@ -22,7 +23,7 @@ import { attachNoResendNoProtonGuard, openDocumentManager } from './ui';
  * Browser -> API : GET /documents/extract/limits (on mount) -> hint 20 of 20
  * Browser -> Extract From File (one click) -> file chooser : fixture PNG
  * Browser -> API : POST /documents/extract (one request)
- * API -> Gemini : generateContent (one request)
+ * API -> Cloudflare Workers AI : ai/run (one request)
  * API -> Browser : 200 { fields, limits }
  * Browser -> assert banner + fields + hint 19 of 20 from POST limits -> Submit
  *   (no GET /documents/extract/limits after the extract)
@@ -66,24 +67,31 @@ type ApiDocument = {
   expire_date?: string | null;
 };
 
-// The CI default is `retries: 1`. A retry sends a second Gemini request.
+// The CI default is `retries: 1`. A retry sends a second Cloudflare request.
 test.describe.configure({ retries: 0 });
 
 /**
- * Stop before any network call when no key is set: fail in CI (the secret
- * is missing), skip locally. Never put the key value in a message.
+ * Stop before any network call when the Cloudflare account ID or token is not
+ * set: fail in CI (a secret is missing), skip locally. Never put the token
+ * value in a message.
  */
-function requireGeminiKeyOrSkip(): void {
+function requireCloudflareSecretsOrSkip(): void {
   loadE2eEnvFile();
-  if (process.env.GEMINI_API_KEY?.trim()) {
+  if (
+    process.env.CLOUDFLARE_API_TOKEN?.trim() &&
+    process.env.CLOUDFLARE_ACCOUNT_ID?.trim()
+  ) {
     return;
   }
   if (process.env.CI) {
     throw new Error(
-      'GEMINI_API_KEY is not set. Add the GitHub Actions secret GEMINI_API_KEY (see #318); the live extract test needs it.'
+      'CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set. Add both GitHub Actions secrets (see #316); the live extract test needs them.'
     );
   }
-  test.skip(true, 'GEMINI_API_KEY not set; live extract test skipped');
+  test.skip(
+    true,
+    'CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID not set; live extract test skipped'
+  );
 }
 
 function isPost(response: Response, pathSuffix: string): boolean {
@@ -95,12 +103,12 @@ function isPost(response: Response, pathSuffix: string): boolean {
 
 /**
  * Return `limits` from the 200 body `{ fields, limits }`. Fail with a clear
- * message on any other status. Never retry: each try spends Gemini quota.
+ * message on any other status. Never retry: each try spends Cloudflare neurons.
  */
 async function readExtractLimits(response: Response): Promise<ExtractionLimits> {
   const body = await response.text();
   if (response.status() === 429) {
-    throw new Error(`Gemini quota used up (HTTP 429): ${body}`);
+    throw new Error(`Cloudflare quota used up (HTTP 429): ${body}`);
   }
   if (!response.ok()) {
     throw new Error(`Extract failed: HTTP ${response.status()} ${body}`);
@@ -198,11 +206,11 @@ async function fetchDocument(token: string, id: string): Promise<ApiDocument> {
 }
 
 test.describe('Documents live Extract From File', () => {
-  test('given sample insurance image when Extract From File then fields match and one Gemini request is used', async ({
+  test('given sample insurance image when Extract From File then fields match and one Cloudflare request is used', async ({
     page,
   }, testInfo) => {
     // Given
-    requireGeminiKeyOrSkip();
+    requireCloudflareSecretsOrSkip();
     assertEmailProviderIsCapture();
     const detach = attachNoResendNoProtonGuard(page);
     let extractRequests = 0;

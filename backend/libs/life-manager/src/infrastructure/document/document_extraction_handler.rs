@@ -54,9 +54,9 @@ pub async fn get_extraction_limits(
 ///     extract_document_fields --> Client : 400 (413 when the body is too large)
 /// extract_document_fields -> ExtractDocumentFieldsCommand : execute(user_id, bytes, UTC today)
 ///   ExtractDocumentFieldsCommand -> ExtractionLimitsReader : load
-///   ExtractDocumentFieldsCommand -> PdfReader : embedded_text / first_pages (PDF only)
+///   ExtractDocumentFieldsCommand -> PdfReader : embedded_text / page_jpegs (PDF only)
 ///   ExtractDocumentFieldsCommand -> ExtractionUsage : reserve
-///   ExtractDocumentFieldsCommand -> DocumentExtractor : extract (Gemini)
+///   ExtractDocumentFieldsCommand -> DocumentExtractor : extract (Cloudflare Workers AI)
 ///   ExtractDocumentFieldsCommand --> extract_document_fields : fields + limits
 ///                                                             | failure (+ limits after reserve)
 ///   alt ok

@@ -12,9 +12,9 @@ use crate::application::document::get_extraction_limits_query::{
 };
 use crate::domain::document::document_extractor::{
     DocumentExtractionError, DocumentExtractor, ExtractedDocumentFields, ExtractionSource,
-    RawDocumentFields,
+    RawDocumentFields, SourceImage,
 };
-use crate::domain::document::media_type::ExtractionMediaType;
+use crate::domain::document::media_type::{ExtractionMediaType, is_heif};
 use crate::domain::document::normalize_tag_names;
 use crate::domain::document::pdf_reader::{PdfReader, PdfUnreadable};
 
@@ -125,14 +125,19 @@ impl ExtractDocumentFieldsCommand {
     ///   alt size > max_file_bytes
     ///     Command --> Handler : 413
     /// Command -> ExtractionMediaType : detect(magic number)
+    ///   alt HEIC / HEIF
+    ///     Command --> Handler : 400 "HEIC photos are not supported"
     ///   alt unknown type
     ///     Command --> Handler : 400
     ///   alt PDF
     ///     Command -> PdfReader : embedded_text
-    ///       alt has text  : source = Text
-    ///       alt no text   : PdfReader -> first_pages(max_pdf_pages) : source = File(PDF)
-    ///       alt unreadable: Command --> Handler : 400 "Cannot read this PDF"
-    ///   else image : source = File(image)
+    ///       alt has text  : source = Text                       (path "text")
+    ///       alt no text   : PdfReader -> page_jpegs(max_pdf_pages)
+    ///                       source = Images(page JPEGs)         (path "scan")
+    ///       alt unreadable, or a page is not one JPEG
+    ///                     : Command --> Handler : 400 "Cannot read this PDF"
+    ///   else image : source = Images([file])                    (path "image")
+    /// note: a PDF file never goes to the extractor
     /// note: every failure above has no limits (the daily count did not change)
     /// Command -> ExtractionUsage : reserve(user_id, today, daily_limit_per_user)
     ///   alt limit reached
@@ -238,10 +243,13 @@ fn format_megabytes(bytes: u64) -> String {
 }
 
 fn detect_media_type(bytes: &[u8]) -> AppResult<ExtractionMediaType> {
+    if is_heif(bytes) {
+        return Err(AppError::Validation(
+            "HEIC photos are not supported. Use JPEG or PNG.".to_string(),
+        ));
+    }
     ExtractionMediaType::detect(bytes).ok_or_else(|| {
-        AppError::Validation(
-            "Unsupported file type. Use PNG, JPEG, WebP, HEIC, or PDF.".to_string(),
-        )
+        AppError::Validation("Unsupported file type. Use PNG, JPEG, WebP, or PDF.".to_string())
     })
 }
 
@@ -253,18 +261,23 @@ async fn prepare_source(
 ) -> AppResult<PreparedSource> {
     if media_type != ExtractionMediaType::Pdf {
         return Ok(PreparedSource {
-            source: ExtractionSource::File { bytes, media_type },
-            path: "file",
+            source: ExtractionSource::Images(vec![SourceImage { bytes, media_type }]),
+            path: "image",
             page_count: None,
         });
     }
     prepare_pdf_source(pdf_reader, bytes, limits.max_pdf_pages)
         .await
-        .map_err(|PdfUnreadable| AppError::Validation("Cannot read this PDF".to_string()))
+        .map_err(|PdfUnreadable| {
+            AppError::Validation(
+                "Cannot read this PDF. Upload a photo of the page instead.".to_string(),
+            )
+        })
 }
 
-/// Sends the embedded text when the PDF has it. A scanned PDF goes as a file,
-/// cut to its first `max_pages` pages.
+/// Sends the embedded text when the PDF has it. A scanned PDF goes as the
+/// JPEG image of each of its first `max_pages` pages: the provider cannot
+/// read a PDF file.
 async fn prepare_pdf_source(
     pdf_reader: &dyn PdfReader,
     bytes: Vec<u8>,
@@ -277,13 +290,18 @@ async fn prepare_pdf_source(
             page_count: None,
         });
     }
-    let (cut_pdf, page_count) = pdf_reader.first_pages(bytes, max_pages).await?;
+    let page_jpegs = pdf_reader.page_jpegs(bytes, max_pages).await?;
+    let page_count = u32::try_from(page_jpegs.len()).map_err(|_| PdfUnreadable)?;
+    let images = page_jpegs
+        .into_iter()
+        .map(|bytes| SourceImage {
+            bytes,
+            media_type: ExtractionMediaType::Jpeg,
+        })
+        .collect();
     Ok(PreparedSource {
-        source: ExtractionSource::File {
-            bytes: cut_pdf,
-            media_type: ExtractionMediaType::Pdf,
-        },
-        path: "file",
+        source: ExtractionSource::Images(images),
+        path: "scan",
         page_count: Some(page_count),
     })
 }
@@ -523,17 +541,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn given_image_when_execute_then_sends_file_and_returns_fields() {
+    async fn given_image_when_execute_then_sends_one_image_and_returns_fields() {
         let given = GivenFakes::new();
 
         let fields = given.execute_fields(JPEG_BYTES).await.expect("fields");
 
         assert_eq!(
             given.extractor.received(),
-            vec![ExtractionSource::File {
+            vec![ExtractionSource::Images(vec![SourceImage {
                 bytes: JPEG_BYTES.to_vec(),
                 media_type: ExtractionMediaType::Jpeg,
-            }]
+            }])]
         );
         assert_eq!(
             fields,
@@ -558,24 +576,63 @@ mod tests {
             given.extractor.received(),
             vec![ExtractionSource::Text("Policy text".to_string())]
         );
-        assert!(given.pdf_reader.first_pages_calls().is_empty());
+        assert!(given.pdf_reader.page_jpegs_calls().is_empty());
     }
 
     #[tokio::test]
-    async fn given_scanned_pdf_when_execute_then_sends_first_pages_as_pdf_file() {
-        let given =
-            GivenFakes::new().with_pdf_reader(FakePdfReader::scanned(b"%PDF-cut".to_vec(), 5));
+    async fn given_scanned_pdf_when_execute_then_sends_page_jpegs_as_images() {
+        let page_one = vec![0xFF, 0xD8, 0xFF, 0x01];
+        let page_two = vec![0xFF, 0xD8, 0xFF, 0x02];
+        let given = GivenFakes::new().with_pdf_reader(FakePdfReader::scanned(vec![
+            page_one.clone(),
+            page_two.clone(),
+        ]));
 
         given.execute_fields(PDF_BYTES).await.expect("fields");
 
-        assert_eq!(given.pdf_reader.first_pages_calls(), vec![5]);
+        assert_eq!(
+            given.pdf_reader.page_jpegs_calls(),
+            vec![SEEDED_LIMITS.max_pdf_pages]
+        );
+        let jpeg = |bytes| SourceImage {
+            bytes,
+            media_type: ExtractionMediaType::Jpeg,
+        };
         assert_eq!(
             given.extractor.received(),
-            vec![ExtractionSource::File {
-                bytes: b"%PDF-cut".to_vec(),
-                media_type: ExtractionMediaType::Pdf,
-            }]
+            vec![ExtractionSource::Images(vec![
+                jpeg(page_one),
+                jpeg(page_two)
+            ])]
         );
+    }
+
+    #[tokio::test]
+    async fn given_scan_without_page_jpegs_when_execute_then_cannot_read_and_no_extract() {
+        let given = GivenFakes::new().with_pdf_reader(FakePdfReader::scanned_without_jpegs());
+
+        let result = given.execute_fields(PDF_BYTES).await;
+
+        assert!(matches!(result, Err(AppError::Validation(_))));
+        assert_eq!(given.used_today().await, 0);
+        assert!(given.extractor.received().is_empty());
+    }
+
+    #[tokio::test]
+    async fn given_heic_when_execute_then_not_supported_and_usage_unchanged() {
+        let heic = b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00";
+
+        let given = GivenFakes::new();
+        let result = given.execute_fields(heic).await;
+
+        match result {
+            Err(AppError::Validation(message)) => {
+                assert_eq!(message, "HEIC photos are not supported. Use JPEG or PNG.");
+            }
+            other => panic!("expected Validation, got {other:?}"),
+        }
+        assert_eq!(given.used_today().await, 0);
+        assert!(given.extractor.received().is_empty());
     }
 
     #[tokio::test]
@@ -646,7 +703,7 @@ mod tests {
             Err(AppError::Validation(message)) => {
                 assert_eq!(
                     message,
-                    "Unsupported file type. Use PNG, JPEG, WebP, HEIC, or PDF."
+                    "Unsupported file type. Use PNG, JPEG, WebP, or PDF."
                 );
             }
             other => panic!("expected Validation, got {other:?}"),
@@ -661,7 +718,10 @@ mod tests {
         let result = given.execute_fields(PDF_BYTES).await;
 
         match result {
-            Err(AppError::Validation(message)) => assert_eq!(message, "Cannot read this PDF"),
+            Err(AppError::Validation(message)) => assert_eq!(
+                message,
+                "Cannot read this PDF. Upload a photo of the page instead."
+            ),
             other => panic!("expected Validation, got {other:?}"),
         }
         assert_eq!(given.used_today().await, 0);

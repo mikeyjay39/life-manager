@@ -4,14 +4,19 @@ use serde::Deserialize;
 
 use crate::domain::document::media_type::ExtractionMediaType;
 
-/// What the extractor reads: the embedded text of a PDF, or the file itself.
+/// What the extractor reads: the embedded text of a PDF, or images. An image
+/// upload is one image. A scanned PDF is the image of each page it sends.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ExtractionSource {
     Text(String),
-    File {
-        bytes: Vec<u8>,
-        media_type: ExtractionMediaType,
-    },
+    Images(Vec<SourceImage>),
+}
+
+/// One image for the extractor. `media_type` is never `Pdf`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SourceImage {
+    pub bytes: Vec<u8>,
+    pub media_type: ExtractionMediaType,
 }
 
 /// Fields as the provider returns them, before normalization.

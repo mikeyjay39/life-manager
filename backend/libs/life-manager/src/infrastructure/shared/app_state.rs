@@ -22,8 +22,10 @@ use crate::{
         health::doctor_visit_orm_collection::DoctorVisitOrmCollection,
         health::health_member_orm_collection::HealthMemberOrmCollection,
         health::health_reading_orm_collection::HealthReadingOrmCollection,
+        shared::cloudflare_document_extractor_adapter::{
+            CloudflareConfig, CloudflareDocumentExtractorAdapter,
+        },
         shared::db::{create_connection_pool, create_connection_pool_from_url, run_migrations},
-        shared::gemini_document_extractor_adapter::{GeminiConfig, GeminiDocumentExtractorAdapter},
         shared::pdf_reader_adapter::LopdfPdfReader,
         shared::reqwest_http_client::ReqwestHttpClient,
     },
@@ -162,14 +164,16 @@ fn default_document_use_cases(pool: Arc<Pool>) -> DocumentUseCases {
     }
 }
 
-/// Logs whether extraction is on and the model id. Never logs the API key.
+/// Logs whether extraction is on and the model id. Never logs the API token.
 fn default_document_extractor() -> Option<Arc<dyn DocumentExtractor>> {
-    let Some(config) = GeminiConfig::from_env() else {
-        tracing::warn!("Document extraction is disabled: GEMINI_API_KEY is not set");
+    let Some(config) = CloudflareConfig::from_env() else {
+        tracing::warn!(
+            "Document extraction is disabled: CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN is not set"
+        );
         return None;
     };
     tracing::info!("Document extraction is enabled with model {}", config.model);
-    Some(Arc::new(GeminiDocumentExtractorAdapter::new(
+    Some(Arc::new(CloudflareDocumentExtractorAdapter::new(
         config,
         Arc::new(ReqwestHttpClient::new()),
     )))

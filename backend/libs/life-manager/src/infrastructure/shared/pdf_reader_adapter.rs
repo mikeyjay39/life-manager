@@ -3,12 +3,15 @@
 use std::error::Error;
 
 use async_trait::async_trait;
-use lopdf::Document as PdfDocument;
+use lopdf::{Document as PdfDocument, ObjectId};
 use pdf_extract::PlainTextOutput;
 
 use crate::domain::document::pdf_reader::{PdfReader, PdfUnreadable};
 
 type PdfResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
+
+const JPEG_SIGNATURE: &[u8] = &[0xFF, 0xD8, 0xFF];
+const JPEG_FILTER: &str = "DCTDecode";
 
 pub struct LopdfPdfReader;
 
@@ -18,12 +21,12 @@ impl PdfReader for LopdfPdfReader {
         run_blocking("embedded_text", move || get_text_from_pdf(&bytes)).await
     }
 
-    async fn first_pages(
+    async fn page_jpegs(
         &self,
         bytes: Vec<u8>,
         max_pages: u32,
-    ) -> Result<(Vec<u8>, u32), PdfUnreadable> {
-        run_blocking("first_pages", move || keep_first_pages(&bytes, max_pages)).await
+    ) -> Result<Vec<Vec<u8>>, PdfUnreadable> {
+        run_blocking("page_jpegs", move || get_page_jpegs(&bytes, max_pages)).await
     }
 }
 
@@ -72,21 +75,45 @@ fn get_text_from_pdf(bytes: &[u8]) -> PdfResult<Option<String>> {
     Ok(Some(text))
 }
 
-/// Returns a copy of the PDF with only its first `max_pages` pages, and its page count.
-fn keep_first_pages(bytes: &[u8], max_pages: u32) -> PdfResult<(Vec<u8>, u32)> {
-    let mut document = load_unencrypted(bytes)?;
-    let pages_to_delete: Vec<u32> = document
+/// Returns the JPEG of each of the first `max_pages` pages.
+///
+/// A scanner stores each page as one JPEG image (a `DCTDecode` stream). The
+/// stream bytes are the JPEG file, so no image library or rendering is needed.
+/// Other scans (two images on a page, or JBIG2/CCITT/Flate images) are refused:
+/// the extraction provider reads images, not PDF files.
+fn get_page_jpegs(bytes: &[u8], max_pages: u32) -> PdfResult<Vec<Vec<u8>>> {
+    let document = load_unencrypted(bytes)?;
+    let page_jpegs = document
         .get_pages()
-        .keys()
-        .copied()
-        .filter(|page_number| *page_number > max_pages)
-        .collect();
-    document.delete_pages(&pages_to_delete);
-    document.prune_objects();
-    let page_count = u32::try_from(document.get_pages().len())?;
-    let mut cut_pdf = Vec::new();
-    document.save_to(&mut cut_pdf)?;
-    Ok((cut_pdf, page_count))
+        .into_iter()
+        .take(usize::try_from(max_pages)?)
+        .map(|(page_number, page_id)| get_single_page_jpeg(&document, page_number, page_id))
+        .collect::<PdfResult<Vec<_>>>()?;
+    if page_jpegs.is_empty() {
+        return Err("the PDF has no pages".into());
+    }
+    Ok(page_jpegs)
+}
+
+fn get_single_page_jpeg(
+    document: &PdfDocument,
+    page_number: u32,
+    page_id: ObjectId,
+) -> PdfResult<Vec<u8>> {
+    let images = document.get_page_images(page_id)?;
+    let [image] = images.as_slice() else {
+        return Err(format!("page {page_number} has {} images, not 1", images.len()).into());
+    };
+    let is_jpeg_stream =
+        matches!(image.filters.as_deref(), Some([filter]) if filter == JPEG_FILTER);
+    if !is_jpeg_stream || !image.content.starts_with(JPEG_SIGNATURE) {
+        return Err(format!(
+            "page {page_number} image is not a JPEG (filters {:?})",
+            image.filters
+        )
+        .into());
+    }
+    Ok(image.content.to_vec())
 }
 
 #[cfg(test)]
@@ -105,18 +132,60 @@ pub(crate) mod tests {
         bytes
     }
 
+    /// Builds a scanned PDF: each page shows the images in its list, with no text.
+    fn build_scanned_pdf(pages: Vec<Vec<Stream>>) -> Vec<u8> {
+        let mut document = pdf_document_with_page_images(pages);
+        let mut bytes = Vec::new();
+        document.save_to(&mut bytes).expect("save scanned pdf");
+        bytes
+    }
+
+    fn jpeg_page(page_marker: u8) -> Vec<Stream> {
+        vec![image_stream("DCTDecode", jpeg_bytes(page_marker))]
+    }
+
+    fn jpeg_bytes(page_marker: u8) -> Vec<u8> {
+        vec![0xFF, 0xD8, 0xFF, 0xE0, page_marker, 0xFF, 0xD9]
+    }
+
+    fn image_stream(filter: &str, content: Vec<u8>) -> Stream {
+        Stream::new(
+            dictionary! {
+                "Type" => "XObject",
+                "Subtype" => "Image",
+                "Width" => 1,
+                "Height" => 1,
+                "ColorSpace" => "DeviceRGB",
+                "BitsPerComponent" => 8,
+                "Filter" => filter,
+            },
+            content,
+        )
+    }
+
     fn blank_pdf_document(pages: u32) -> PdfDocument {
+        pdf_document_with_page_images((0..pages).map(|_| Vec::new()).collect())
+    }
+
+    fn pdf_document_with_page_images(pages: Vec<Vec<Stream>>) -> PdfDocument {
         let mut document = PdfDocument::with_version("1.5");
         let pages_id = document.new_object_id();
-        let kids: Vec<Object> = (0..pages)
-            .map(|_| {
+        let page_count = pages.len();
+        let kids: Vec<Object> = pages
+            .into_iter()
+            .map(|images| {
+                let mut xobjects = lopdf::Dictionary::new();
+                for (index, image) in images.into_iter().enumerate() {
+                    let image_id = document.add_object(image);
+                    xobjects.set(format!("Im{index}"), image_id);
+                }
                 let content_id = document.add_object(Stream::new(dictionary! {}, Vec::new()));
                 document
                     .add_object(dictionary! {
                         "Type" => "Page",
                         "Parent" => pages_id,
                         "Contents" => content_id,
-                        "Resources" => dictionary! {},
+                        "Resources" => dictionary! { "XObject" => xobjects },
                         "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
                     })
                     .into()
@@ -127,7 +196,7 @@ pub(crate) mod tests {
             Object::Dictionary(dictionary! {
                 "Type" => "Pages",
                 "Kids" => kids,
-                "Count" => i64::from(pages),
+                "Count" => i64::try_from(page_count).expect("page count"),
             }),
         );
         let catalog_id = document.add_object(dictionary! {
@@ -149,13 +218,6 @@ pub(crate) mod tests {
         let mut bytes = Vec::new();
         document.save_to(&mut bytes).expect("save encrypted pdf");
         bytes
-    }
-
-    fn page_count(bytes: &[u8]) -> usize {
-        PdfDocument::load_mem(bytes)
-            .expect("load pdf")
-            .get_pages()
-            .len()
     }
 
     #[tokio::test]
@@ -180,26 +242,57 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn given_12_page_pdf_when_first_pages_5_then_5_page_pdf() {
-        let (cut_pdf, count) = LopdfPdfReader
-            .first_pages(build_blank_pdf(12), 5)
-            .await
-            .expect("readable");
+    async fn given_scanned_pdf_when_embedded_text_then_none() {
+        let scan = build_scanned_pdf(vec![jpeg_page(1)]);
 
-        assert_eq!(count, 5);
-        assert_eq!(page_count(&cut_pdf), 5);
-        assert!(cut_pdf.starts_with(b"%PDF-"));
+        assert_eq!(LopdfPdfReader.embedded_text(scan).await, Ok(None));
     }
 
     #[tokio::test]
-    async fn given_3_page_pdf_when_first_pages_5_then_all_3_pages() {
-        let (cut_pdf, count) = LopdfPdfReader
-            .first_pages(build_blank_pdf(3), 5)
-            .await
-            .expect("readable");
+    async fn given_one_jpeg_page_when_page_jpegs_then_returns_the_jpeg_bytes() {
+        let scan = build_scanned_pdf(vec![jpeg_page(1)]);
 
-        assert_eq!(count, 3);
-        assert_eq!(page_count(&cut_pdf), 3);
+        let page_jpegs = LopdfPdfReader.page_jpegs(scan, 5).await;
+
+        assert_eq!(page_jpegs, Ok(vec![jpeg_bytes(1)]));
+    }
+
+    #[tokio::test]
+    async fn given_3_jpeg_pages_when_page_jpegs_2_then_first_2_in_page_order() {
+        let scan = build_scanned_pdf(vec![jpeg_page(1), jpeg_page(2), jpeg_page(3)]);
+
+        let page_jpegs = LopdfPdfReader.page_jpegs(scan, 2).await;
+
+        assert_eq!(page_jpegs, Ok(vec![jpeg_bytes(1), jpeg_bytes(2)]));
+    }
+
+    #[tokio::test]
+    async fn given_page_without_image_when_page_jpegs_then_unreadable() {
+        assert_eq!(
+            LopdfPdfReader.page_jpegs(build_blank_pdf(2), 5).await,
+            Err(PdfUnreadable)
+        );
+    }
+
+    #[tokio::test]
+    async fn given_flate_image_page_when_page_jpegs_then_unreadable() {
+        let scan = build_scanned_pdf(vec![
+            jpeg_page(1),
+            vec![image_stream("FlateDecode", vec![0x78, 0x9C, 0x03, 0x00])],
+        ]);
+
+        assert_eq!(LopdfPdfReader.page_jpegs(scan, 5).await, Err(PdfUnreadable));
+    }
+
+    #[tokio::test]
+    async fn given_page_with_two_images_when_page_jpegs_then_unreadable() {
+        let two_images = vec![
+            image_stream("DCTDecode", jpeg_bytes(1)),
+            image_stream("DCTDecode", jpeg_bytes(2)),
+        ];
+        let scan = build_scanned_pdf(vec![two_images]);
+
+        assert_eq!(LopdfPdfReader.page_jpegs(scan, 5).await, Err(PdfUnreadable));
     }
 
     #[tokio::test]
@@ -211,7 +304,7 @@ pub(crate) mod tests {
             Err(PdfUnreadable)
         );
         assert_eq!(
-            LopdfPdfReader.first_pages(garbage, 5).await,
+            LopdfPdfReader.page_jpegs(garbage, 5).await,
             Err(PdfUnreadable)
         );
     }
@@ -225,7 +318,7 @@ pub(crate) mod tests {
             Err(PdfUnreadable)
         );
         assert_eq!(
-            LopdfPdfReader.first_pages(encrypted, 5).await,
+            LopdfPdfReader.page_jpegs(encrypted, 5).await,
             Err(PdfUnreadable)
         );
     }

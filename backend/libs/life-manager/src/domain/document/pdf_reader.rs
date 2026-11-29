@@ -10,12 +10,14 @@ pub trait PdfReader: Send + Sync {
     /// Returns `Ok(None)` when the PDF has no embedded text.
     async fn embedded_text(&self, bytes: Vec<u8>) -> Result<Option<String>, PdfUnreadable>;
 
-    /// Returns a PDF with only the first `max_pages` pages, and the page count of the result.
-    async fn first_pages(
+    /// Returns the JPEG image of each of the first `max_pages` pages of a
+    /// scanned PDF. Returns `PdfUnreadable` when a page is not exactly one
+    /// JPEG image, because the extraction provider cannot read a PDF file.
+    async fn page_jpegs(
         &self,
         bytes: Vec<u8>,
         max_pages: u32,
-    ) -> Result<(Vec<u8>, u32), PdfUnreadable>;
+    ) -> Result<Vec<Vec<u8>>, PdfUnreadable>;
 }
 
 #[cfg(test)]
@@ -25,11 +27,11 @@ pub(crate) mod tests {
     use super::*;
 
     /// `PdfReader` with configured results. It records the `max_pages`
-    /// values that `first_pages` gets.
+    /// values that `page_jpegs` gets.
     pub(crate) struct FakePdfReader {
         embedded_text: Result<Option<String>, PdfUnreadable>,
-        first_pages: Result<(Vec<u8>, u32), PdfUnreadable>,
-        first_pages_calls: Mutex<Vec<u32>>,
+        page_jpegs: Result<Vec<Vec<u8>>, PdfUnreadable>,
+        page_jpegs_calls: Mutex<Vec<u32>>,
     }
 
     impl FakePdfReader {
@@ -37,8 +39,13 @@ pub(crate) mod tests {
             Self::new(Ok(Some(text.to_string())), Err(PdfUnreadable))
         }
 
-        pub(crate) fn scanned(cut_pdf: Vec<u8>, page_count: u32) -> Self {
-            Self::new(Ok(None), Ok((cut_pdf, page_count)))
+        pub(crate) fn scanned(page_jpegs: Vec<Vec<u8>>) -> Self {
+            Self::new(Ok(None), Ok(page_jpegs))
+        }
+
+        /// A scan whose pages are not single JPEG images.
+        pub(crate) fn scanned_without_jpegs() -> Self {
+            Self::new(Ok(None), Err(PdfUnreadable))
         }
 
         pub(crate) fn unreadable() -> Self {
@@ -47,17 +54,17 @@ pub(crate) mod tests {
 
         fn new(
             embedded_text: Result<Option<String>, PdfUnreadable>,
-            first_pages: Result<(Vec<u8>, u32), PdfUnreadable>,
+            page_jpegs: Result<Vec<Vec<u8>>, PdfUnreadable>,
         ) -> Self {
             Self {
                 embedded_text,
-                first_pages,
-                first_pages_calls: Mutex::new(Vec::new()),
+                page_jpegs,
+                page_jpegs_calls: Mutex::new(Vec::new()),
             }
         }
 
-        pub(crate) fn first_pages_calls(&self) -> Vec<u32> {
-            self.first_pages_calls.lock().expect("calls lock").clone()
+        pub(crate) fn page_jpegs_calls(&self) -> Vec<u32> {
+            self.page_jpegs_calls.lock().expect("calls lock").clone()
         }
     }
 
@@ -67,16 +74,16 @@ pub(crate) mod tests {
             self.embedded_text.clone()
         }
 
-        async fn first_pages(
+        async fn page_jpegs(
             &self,
             _bytes: Vec<u8>,
             max_pages: u32,
-        ) -> Result<(Vec<u8>, u32), PdfUnreadable> {
-            self.first_pages_calls
+        ) -> Result<Vec<Vec<u8>>, PdfUnreadable> {
+            self.page_jpegs_calls
                 .lock()
                 .expect("calls lock")
                 .push(max_pages);
-            self.first_pages.clone()
+            self.page_jpegs.clone()
         }
     }
 }
