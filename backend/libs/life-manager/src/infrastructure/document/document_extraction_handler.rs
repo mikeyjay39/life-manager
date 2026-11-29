@@ -75,7 +75,7 @@ pub async fn extract_document_fields(
     AuthUser { user_id, .. }: AuthUser,
     State(DocumentState(document_use_cases)): State<DocumentState>,
     multipart: Multipart,
-) -> Result<AppResponse<ExtractDocumentResponseDto>, ExtractDocumentError> {
+) -> ApiResult<ExtractDocumentResponseDto, ExtractDocumentError> {
     let file_bytes = read_file_part(multipart).await?;
     let output = ExtractDocumentFieldsCommand::new(
         ExtractDocumentFieldsInput {
@@ -90,11 +90,10 @@ pub async fn extract_document_fields(
     )
     .execute()
     .await?;
-    AppResponse::ok(ExtractDocumentResponseDto {
+    Ok(AppResponse::ok(ExtractDocumentResponseDto {
         fields: ExtractedDocumentFieldsDto::from_domain(output.fields),
         limits: ExtractionLimitsDto::from_view(&output.limits),
-    })
-    .map_err(ExtractDocumentError::from)
+    })?)
 }
 
 /// Returns the bytes of the first part named `file`. Other parts are skipped.
