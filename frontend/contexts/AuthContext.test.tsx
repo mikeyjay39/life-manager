@@ -370,6 +370,38 @@ describe('AuthContext Terms gate', () => {
     expect(auth.current().isTermsPending).toBe(true);
   });
 
+  it('given pending state when another login returns 200 then clears pending state', async () => {
+    // Given
+    const auth = renderAuthCapture();
+    await loginWithTermsRequired(auth);
+    mockApiFetch.mockResolvedValueOnce(jsonResponse({ token: 'other-user-jwt' }, 200));
+
+    // When
+    await act(async () => {
+      await auth.current().login('other@example.com', 'other-password');
+    });
+
+    // Then
+    expect(auth.current().isTermsPending).toBe(false);
+    expect(auth.current().pendingTermsVersion).toBeNull();
+    expect(auth.current().isAuthenticated).toBe(true);
+  });
+
+  it('given pending state when another login returns 401 then clears pending state', async () => {
+    // Given
+    const auth = renderAuthCapture();
+    await loginWithTermsRequired(auth);
+    mockApiFetch.mockResolvedValueOnce(jsonResponse({ error: 'unauthorized' }, 401));
+
+    // When
+    await act(async () => {
+      await auth.current().login('other@example.com', 'wrong-password');
+    });
+
+    // Then
+    expect(auth.current().isTermsPending).toBe(false);
+  });
+
   it('given pending state when cancelTermsPending runs then clears pending state', async () => {
     // Given
     const auth = renderAuthCapture();

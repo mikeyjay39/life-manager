@@ -159,6 +159,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clearAuthState]);
 
   const login = async (username: string, password: string): Promise<LoginResult> => {
+    // A new login replaces any earlier pending login, so a later accept never
+    // sends the credentials of a different user. The 403 branch sets it again.
+    setPendingTerms(null);
     setIsSignInAgainRequired(false);
     try {
       const body: LoginRequest = { username, password };
