@@ -18,6 +18,8 @@ Personal/family life-management app. **Documents**, **Health Manager**, and **Ca
 
 **Cursor skills:** [`.cursor/skills/deliver-feature/`](.cursor/skills/deliver-feature/) (boss: feature branch + story workers → story PRs left for human merge; feature→main PR unmerged; story **pr-review-loop** runs local unit + integration tests) · [`.cursor/skills/manual-test/`](.cursor/skills/manual-test/) (dev stack + live branch proof; optional base branch) · [`.cursor/skills/open-pr/`](.cursor/skills/open-pr/) (PR vs main + summary body + manual-test proof) · [`.cursor/skills/add-tenant/`](.cursor/skills/add-tenant/) (new prod tenant) · [`.cursor/skills/raise-gh-enhancement/`](.cursor/skills/raise-gh-enhancement/) (epic + story sub-issues from a feature idea)
 
+**Claude Code skills:** [`.claude/skills/raise-gh-enhancement/`](.claude/skills/raise-gh-enhancement/) (same workflow as the Cursor skill; run `/raise-gh-enhancement <feature>`). Keep both versions in sync.
+
 **Cursor rules (when editing matching files):** `.cursor/rules/rust-backend.mdc`, `.cursor/rules/frontend-react.mdc`, `.cursor/rules/dev-stack-limits.mdc`
 
 ## Docs to read first
