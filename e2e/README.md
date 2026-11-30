@@ -50,7 +50,9 @@ Host OS libs: `npx playwright install-deps` when Chromium fails to launch.
 - Login Terms gate (#342) uses the seeded admin (`helpers/env.ts`
   `adminCredentials()`). The admin is the only user with `NULL` accepted Terms,
   because each signup must send the current version. The spec accepts the Terms
-  for the admin, so it runs one time for each stack (serial, no retries).
+  for the admin, so it passes one time for each e2e database (serial, no retries).
+  The e2e SQLite file can stay after `stack:down`; a second local run on the
+  same file gets `200` or `401` at the first step. CI starts with a new file.
 - Documents Manager happy path (#255): `documents/documents-happy-path.spec.ts`
   (seed via multipart API, no Proton; `:visible` / `visible=true` locators).
 - `scripts/activate-user.sh` (SQLite `active=1`) is retired; do not use it.

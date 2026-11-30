@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 
 import LoginScreen from '@/app/login';
 import { useAuth } from '@/contexts/AuthContext';
@@ -14,7 +14,6 @@ import { lifeManagerTenantMeta } from '@/tenants/life-manager/meta';
 vi.mock('expo-router', () => ({
   Link: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   router: { replace: vi.fn() },
-  useLocalSearchParams: vi.fn(() => ({})),
 }));
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -47,7 +46,6 @@ function submitCredentials() {
 describe('LoginScreen', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(useLocalSearchParams).mockReturnValue({});
     vi.mocked(useAuth).mockReturnValue({
       login,
       isAuthenticated: false,
@@ -80,9 +78,13 @@ describe('LoginScreen', () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/(tabs)'));
   });
 
-  it('given the signin-again reason then shows the sign in again notice', () => {
+  it('given sign in again is required then shows the sign in again notice', () => {
     // Given
-    vi.mocked(useLocalSearchParams).mockReturnValue({ reason: 'signin-again' });
+    vi.mocked(useAuth).mockReturnValue({
+      login,
+      isAuthenticated: false,
+      isSignInAgainRequired: true,
+    } as unknown as ReturnType<typeof useAuth>);
 
     // When
     renderLoginScreen();
@@ -91,7 +93,7 @@ describe('LoginScreen', () => {
     expect(screen.getByText('Sign in again.')).toBeTruthy();
   });
 
-  it('given no reason then shows no notice', () => {
+  it('given sign in again is not required then shows no notice', () => {
     renderLoginScreen();
 
     expect(screen.queryByText('Sign in again.')).toBeNull();

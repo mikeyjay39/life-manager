@@ -315,7 +315,7 @@ describe('AuthContext Terms gate', () => {
     expect(auth.current().isTermsPending).toBe(true);
   });
 
-  it('given pending state when accept returns 401 then returns unauthorized', async () => {
+  it('given pending state when accept returns 401 then clears pending state and asks to sign in again', async () => {
     // Given
     const auth = renderAuthCapture();
     await loginWithTermsRequired(auth);
@@ -330,6 +330,27 @@ describe('AuthContext Terms gate', () => {
     // Then
     expect(result).toEqual({ status: 'unauthorized' });
     expect(mockSetStoredToken).not.toHaveBeenCalled();
+    expect(auth.current().isTermsPending).toBe(false);
+    expect(auth.current().isSignInAgainRequired).toBe(true);
+  });
+
+  it('given sign in again is required when logging in again then clears the flag', async () => {
+    // Given
+    const auth = renderAuthCapture();
+    await loginWithTermsRequired(auth);
+    mockApiFetch.mockResolvedValueOnce(jsonResponse({ error: 'unauthorized' }, 401));
+    await act(async () => {
+      await auth.current().acceptTerms('2026-12-01');
+    });
+    mockApiFetch.mockResolvedValueOnce(jsonResponse({ token: 'jwt-token' }, 200));
+
+    // When
+    await act(async () => {
+      await auth.current().login('user@example.com', 'secret-password');
+    });
+
+    // Then
+    expect(auth.current().isSignInAgainRequired).toBe(false);
   });
 
   it('given pending state when accept throws then returns network_error and keeps pending state', async () => {

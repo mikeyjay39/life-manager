@@ -24,7 +24,7 @@ const VERSION_CHANGED_MESSAGE =
  * User -> "I accept" -> AuthContext.acceptTerms(tenant version)
  * alt accepted        -> /(tabs)
  * alt outdated/error  -> show message, keep pending, allow retry
- * alt unauthorized    -> /login?reason=signin-again -> cancelTermsPending
+ * alt unauthorized    -> (context cleared pending, set sign-in-again) -> /login
  * User -> "Sign out"  -> cancelTermsPending -> /login
  * ```
  */
@@ -52,10 +52,7 @@ export function AcceptTermsScreen() {
         router.replace('/(tabs)');
         return;
       case 'unauthorized':
-        // Navigate first: the route guard sends a non-pending user to /login
-        // with no notice, so clear the credentials after this replace.
-        router.replace('/login?reason=signin-again');
-        cancelTermsPending();
+        router.replace('/login');
         return;
       default:
         setError(result.error);

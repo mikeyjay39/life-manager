@@ -255,6 +255,7 @@ describe('CarMaintenancePanel', () => {
       pendingTermsVersion: null,
       acceptTerms: vi.fn(),
       cancelTermsPending: vi.fn(),
+      isSignInAgainRequired: false,
       logout: vi.fn(),
     } as ReturnType<typeof useAuth>);
     mockDefaultLoads();

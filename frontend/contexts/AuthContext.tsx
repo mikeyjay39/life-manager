@@ -37,6 +37,8 @@ type AuthContextType = {
   pendingTermsVersion: string | null;
   acceptTerms: (version: string) => Promise<AcceptTermsResult>;
   cancelTermsPending: () => void;
+  /** True after accept got 401, until the next login. Login shows "Sign in again.". */
+  isSignInAgainRequired: boolean;
 };
 
 type LoginResult = {
@@ -92,7 +94,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
  *     -> POST /auth/terms/accept {email,password,version}
  *   200 -> setStoredToken + setToken -> clear pending -> /(tabs)
  *   400 -> reload message (keep pending)
- *   401 -> AcceptTermsScreen: /login "Sign in again." -> cancelTermsPending
+ *   401 -> clear pending + isSignInAgainRequired -> /login "Sign in again."
  * else 200
  *   setStoredToken -> /(tabs)
  * end
@@ -103,6 +105,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [pendingTerms, setPendingTerms] = useState<PendingTermsAcceptance | null>(null);
+  // Context state, not a URL flag: the route guard can replace the URL
+  // before the login screen reads it.
+  const [isSignInAgainRequired, setIsSignInAgainRequired] = useState(false);
   const acceptInFlight = useRef<Promise<AcceptTermsResult> | null>(null);
 
   useEffect(() => {
@@ -154,6 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clearAuthState]);
 
   const login = async (username: string, password: string): Promise<LoginResult> => {
+    setIsSignInAgainRequired(false);
     try {
       const body: LoginRequest = { username, password };
       const response = await apiFetch('/auth/login', {
@@ -283,9 +289,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { status: 'outdated', error: errorBody.message ?? OUTDATED_TERMS_MESSAGE };
       }
 
-      // The screen navigates to sign in first and then clears the credentials,
-      // so the route guard does not send the user to /login without the notice.
       if (response.status === 401) {
+        setPendingTerms(null);
+        setIsSignInAgainRequired(true);
         return { status: 'unauthorized' };
       }
 
@@ -335,6 +341,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     pendingTermsVersion: pendingTerms?.currentTermsVersion ?? null,
     acceptTerms,
     cancelTermsPending,
+    isSignInAgainRequired,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

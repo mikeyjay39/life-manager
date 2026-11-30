@@ -45,6 +45,7 @@ function mockAuth(overrides: Partial<ReturnType<typeof useAuth>> = {}) {
     pendingTermsVersion: lifeManagerTerms.version,
     acceptTerms,
     cancelTermsPending,
+    isSignInAgainRequired: false,
     ...overrides,
   });
 }
@@ -124,7 +125,7 @@ describe('AcceptTermsScreen', () => {
     expect(router.replace).not.toHaveBeenCalled();
   });
 
-  it('given accept returns unauthorized when pressing I accept then signs in again and clears pending state', async () => {
+  it('given accept returns unauthorized when pressing I accept then goes to sign in', async () => {
     // Given
     acceptTerms.mockResolvedValue({ status: 'unauthorized' });
     renderAcceptTermsScreen();
@@ -133,10 +134,7 @@ describe('AcceptTermsScreen', () => {
     fireEvent.press(screen.getByLabelText('Accept terms button'));
 
     // Then
-    await waitFor(() =>
-      expect(router.replace).toHaveBeenCalledWith('/login?reason=signin-again')
-    );
-    expect(cancelTermsPending).toHaveBeenCalled();
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/login'));
   });
 
   it('given a network error when pressing I accept then shows the error and allows a retry', async () => {

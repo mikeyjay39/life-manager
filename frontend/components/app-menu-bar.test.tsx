@@ -84,6 +84,7 @@ describe('AppMenuBar', () => {
       pendingTermsVersion: null,
       acceptTerms: vi.fn(),
       cancelTermsPending: vi.fn(),
+      isSignInAgainRequired: false,
       handleUnauthorized: vi.fn(),
     });
   });
@@ -274,6 +275,7 @@ describe('AppMenuBar', () => {
       pendingTermsVersion: null,
       acceptTerms: vi.fn(),
       cancelTermsPending: vi.fn(),
+      isSignInAgainRequired: false,
       handleUnauthorized: vi.fn(),
     });
 

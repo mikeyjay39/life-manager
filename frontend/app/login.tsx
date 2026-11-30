@@ -1,6 +1,6 @@
 import React from 'react';
 import { Image, StyleSheet, KeyboardAvoidingView, Platform, View } from 'react-native';
-import { Link, router, useLocalSearchParams } from 'expo-router';
+import { Link, router } from 'expo-router';
 
 import { LoginForm } from '@/components/auth/login-form';
 import { TermsLink } from '@/components/terms/terms-link';
@@ -10,14 +10,10 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useTenant } from '@/lib/tenant/TenantContext';
 import { useColorPalette, useTenantBranding } from '@/lib/tenant/TenantThemeContext';
 
-/** Fixed flag from the accept-terms screen after a 401. Never credentials. */
-const SIGN_IN_AGAIN_REASON = 'signin-again';
-
 export default function LoginScreen() {
-  const { login, isAuthenticated } = useAuth();
+  const { login, isAuthenticated, isSignInAgainRequired } = useAuth();
   const { tenant } = useTenant();
   const { copy, assets } = useTenantBranding();
-  const { reason } = useLocalSearchParams<{ reason?: string }>();
   const palette = useColorPalette();
 
   React.useEffect(() => {
@@ -54,7 +50,7 @@ export default function LoginScreen() {
             {copy.loginSubtitle}
           </ThemedText>
 
-          {reason === SIGN_IN_AGAIN_REASON ? (
+          {isSignInAgainRequired ? (
             <ThemedText
               accessibilityRole="alert"
               style={[styles.notice, { color: palette.danger }]}
