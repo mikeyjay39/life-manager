@@ -53,6 +53,8 @@ pub async fn ensure_default_admin_user(pool: &Arc<Pool>, tenant: &str) -> anyhow
         tenant: tenant.to_string(),
         active: true,
         created_at: Utc::now().naive_utc(),
+        terms_version: None,
+        terms_accepted_at: None,
     };
 
     conn.interact(move |conn| {

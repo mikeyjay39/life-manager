@@ -294,6 +294,7 @@ mod tests {
             _password_hash: &str,
             _tenant: &str,
             _active: bool,
+            _terms_acceptance: Option<&crate::domain::terms_policy::TermsAcceptance>,
         ) -> Result<Uuid, CreateUserError> {
             Ok(Uuid::new_v4())
         }

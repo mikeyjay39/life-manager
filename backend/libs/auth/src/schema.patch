@@ -1,0 +1,11 @@
+--- a/src/schema.rs
++++ b/src/schema.rs
+@@ -19,7 +19,7 @@
+         username -> Text,
+         password_hash -> Text,
+         tenant -> Text,
+-        active -> Integer,
++        active -> Bool,
+         created_at -> Timestamp,
+         terms_version -> Nullable<Text>,
+         terms_accepted_at -> Nullable<Timestamp>,

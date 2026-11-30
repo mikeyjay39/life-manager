@@ -128,6 +128,7 @@ CI runs the same export tests and fails if `frontend/lib/api/generated/` is stal
   rmdir "$tmp"
   ```
 
+- The auth `diesel.toml` sets `patch_file = "src/schema.patch"`. Diesel applies the patch after it prints the schema. The patch maps `auth_users.active` (an SQLite `INTEGER` column) to `Bool`, because the code reads it as `bool`. If a new auth migration moves the `active` line, regenerate the patch from the new Diesel output.
 - User applies migrations per [../README.md](../README.md)
 - A migration that rebuilds a table (SQLite cannot change a column type in place) uses `metadata.toml` with `run_in_transaction = false`, and runs `PRAGMA foreign_keys = OFF` before its own `BEGIN` and `PRAGMA foreign_keys = ON` after its `COMMIT`. The server runs migrations on a connection with foreign keys on, so `DROP TABLE` of a parent would delete its `ON DELETE CASCADE` children. Example: [`2026-11-27-000000_align_column_types_with_schema`](libs/life-manager/migrations/2026-11-27-000000_align_column_types_with_schema/), with its row-preservation test in `libs/life-manager/tests/align_column_types_migration_tests.rs`.
 - The daily extraction reserve (`infrastructure/document/document_extraction_orm_collection.rs`) is one atomic upsert in the Diesel DSL: `insert_into(..).values(..).on_conflict(..).do_update().set(..).filter(count.lt(limit)).returning(count)`. The upsert `filter` needs `diesel::query_dsl::methods::FilterDsl` in scope.

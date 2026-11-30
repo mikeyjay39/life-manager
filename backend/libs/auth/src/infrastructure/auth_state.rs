@@ -10,6 +10,7 @@ use crate::{
     domain::principal_login_service::PrincipalLoginService,
     domain::principal_password_reset_service::PrincipalPasswordResetService,
     domain::principal_signup_service::PrincipalSignupService,
+    domain::terms_policy::TermsPolicy,
     domain::verify_email_service::PrincipalVerifyEmailService,
     infrastructure::{
         argon_password_hasher::ArgonPasswordHasher,
@@ -35,11 +36,19 @@ pub struct AuthState {
     pub(crate) app_public_base_url: Option<String>,
 }
 
-pub struct AuthStateBuilder;
+pub struct AuthStateBuilder {
+    terms_policy: Option<TermsPolicy>,
+}
 
 impl AuthStateBuilder {
     pub fn new() -> Self {
-        Self
+        Self { terms_policy: None }
+    }
+
+    /// Makes signup require the policy's current Terms version. Tenants without Terms skip this.
+    pub fn with_terms_policy(mut self, policy: TermsPolicy) -> Self {
+        self.terms_policy = Some(policy);
+        self
     }
 
     /// Composes auth use cases, email tokens, and the configured email sender.
@@ -57,7 +66,7 @@ impl AuthStateBuilder {
     ///         |
     ///         +--> EmailTokenService (SHA-256 hasher + ORM)
     ///         |
-    ///         +--> AuthUseCases { login, signup, verify_email, password_reset }
+    ///         +--> AuthUseCases { login, signup (+ terms policy?), verify_email, password_reset }
     ///         |
     ///         +--> AuthState { use_cases, email_sender, app_public_base_url }
     /// ```
@@ -88,6 +97,7 @@ impl AuthStateBuilder {
                     email_sender: email_sender.clone(),
                     app_public_base_url: app_public_base_url.clone(),
                     tenant: tenant.clone(),
+                    terms_policy: self.terms_policy.clone(),
                 }),
                 Arc::new(PrincipalVerifyEmailService {
                     email_token_service: email_token_service.clone(),
