@@ -80,6 +80,10 @@ describe('AppMenuBar', () => {
       isLoading: false,
       login: vi.fn(),
       signup: vi.fn(),
+      isTermsPending: false,
+      pendingTermsVersion: null,
+      acceptTerms: vi.fn(),
+      cancelTermsPending: vi.fn(),
       handleUnauthorized: vi.fn(),
     });
   });
@@ -266,6 +270,10 @@ describe('AppMenuBar', () => {
       isLoading: false,
       login: vi.fn(),
       signup: vi.fn(),
+      isTermsPending: false,
+      pendingTermsVersion: null,
+      acceptTerms: vi.fn(),
+      cancelTermsPending: vi.fn(),
       handleUnauthorized: vi.fn(),
     });
 

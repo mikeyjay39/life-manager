@@ -1,6 +1,6 @@
 import React from 'react';
-import { render, waitFor } from '@testing-library/react-native';
-import { AuthProvider, useAuth } from '@/contexts/AuthContext';
+import { act, render, waitFor } from '@testing-library/react-native';
+import { AuthProvider, TERMS_PENDING_TIMEOUT_MS, useAuth } from '@/contexts/AuthContext';
 import { apiFetch, resolveApiUrl, resetApiClientConfig, configureApiClient } from '@/lib/api/client';
 import { clearStoredToken, getStoredToken, setStoredToken } from '@/lib/auth/storage';
 import { TenantTestProvider } from '@/lib/tenant/TenantContext';
@@ -172,5 +172,261 @@ describe('AuthContext signup', () => {
       expect(mockApiFetch).toHaveBeenCalledWith('/auth/signup', expect.anything());
     });
     expect(signupRequestBody()).not.toHaveProperty('accepted_terms_version');
+  });
+});
+
+type AuthContextValue = ReturnType<typeof useAuth>;
+
+const TERMS_403_BODY = {
+  error: 'terms_acceptance_required',
+  message: 'Accept the current Terms of Service to continue.',
+  current_terms_version: '2026-12-01',
+};
+
+function jsonResponse(body: unknown, status: number): Response {
+  return new Response(JSON.stringify(body), { status });
+}
+
+function renderAuthCapture(): { current: () => AuthContextValue } {
+  let latest: AuthContextValue | undefined;
+  function Capture() {
+    latest = useAuth();
+    return null;
+  }
+  render(
+    <TenantTestProvider tenant={testTenant}>
+      <AuthProvider>
+        <Capture />
+      </AuthProvider>
+    </TenantTestProvider>
+  );
+  return {
+    current: () => {
+      if (!latest) throw new Error('AuthProvider did not render');
+      return latest;
+    },
+  };
+}
+
+async function loginWithTermsRequired(auth: { current: () => AuthContextValue }) {
+  await waitFor(() => expect(auth.current().isLoading).toBe(false));
+  mockApiFetch.mockResolvedValueOnce(jsonResponse(TERMS_403_BODY, 403));
+  let result: Awaited<ReturnType<AuthContextValue['login']>> | undefined;
+  await act(async () => {
+    result = await auth.current().login('user@example.com', 'secret-password');
+  });
+  return result;
+}
+
+function acceptRequestBody(): Record<string, unknown> {
+  const acceptCall = mockApiFetch.mock.calls.find(([path]) => path === '/auth/terms/accept');
+  if (!acceptCall) {
+    throw new Error('No POST /auth/terms/accept call');
+  }
+  return JSON.parse(String(acceptCall[1]?.body)) as Record<string, unknown>;
+}
+
+describe('AuthContext Terms gate', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useRealTimers();
+    resetApiClientConfig();
+    configureApiClient({ apiV1Prefix: testTenant.apiV1Prefix });
+    mockGetStoredToken.mockResolvedValue(null);
+    mockSetStoredToken.mockResolvedValue(undefined);
+    mockClearStoredToken.mockResolvedValue(undefined);
+  });
+
+  it('given a 403 terms_acceptance_required when logging in then keeps pending state with no error', async () => {
+    // Given
+    const auth = renderAuthCapture();
+
+    // When
+    const result = await loginWithTermsRequired(auth);
+
+    // Then
+    expect(result).toEqual({ success: false, termsRequired: true });
+    expect(auth.current().isTermsPending).toBe(true);
+    expect(auth.current().pendingTermsVersion).toBe('2026-12-01');
+    expect(auth.current().isAuthenticated).toBe(false);
+    expect(mockSetStoredToken).not.toHaveBeenCalled();
+  });
+
+  it('given another 403 when logging in then returns a server error and no pending state', async () => {
+    // Given
+    const auth = renderAuthCapture();
+    await waitFor(() => expect(auth.current().isLoading).toBe(false));
+    mockApiFetch.mockResolvedValueOnce(jsonResponse({ error: 'forbidden' }, 403));
+
+    // When
+    let result: Awaited<ReturnType<AuthContextValue['login']>> | undefined;
+    await act(async () => {
+      result = await auth.current().login('user@example.com', 'secret-password');
+    });
+
+    // Then
+    expect(result).toEqual({ success: false, error: 'Server error. Please try again later.' });
+    expect(auth.current().isTermsPending).toBe(false);
+  });
+
+  it('given pending state when accept returns 200 then stores the token and clears pending state', async () => {
+    // Given
+    const auth = renderAuthCapture();
+    await loginWithTermsRequired(auth);
+    mockApiFetch.mockResolvedValueOnce(jsonResponse({ token: 'accepted-jwt' }, 200));
+
+    // When
+    let result: Awaited<ReturnType<AuthContextValue['acceptTerms']>> | undefined;
+    await act(async () => {
+      result = await auth.current().acceptTerms('2026-12-01');
+    });
+
+    // Then
+    expect(result).toEqual({ status: 'accepted' });
+    expect(acceptRequestBody()).toEqual({
+      email: 'user@example.com',
+      password: 'secret-password',
+      version: '2026-12-01',
+    });
+    expect(mockSetStoredToken).toHaveBeenCalledWith('life-manager', 'accepted-jwt');
+    expect(auth.current().isTermsPending).toBe(false);
+    expect(auth.current().isAuthenticated).toBe(true);
+  });
+
+  it('given pending state when accept returns 400 then returns outdated and keeps pending state', async () => {
+    // Given
+    const auth = renderAuthCapture();
+    await loginWithTermsRequired(auth);
+    mockApiFetch.mockResolvedValueOnce(
+      jsonResponse({ message: 'The Terms of Service changed. Reload the page.' }, 400)
+    );
+
+    // When
+    let result: Awaited<ReturnType<AuthContextValue['acceptTerms']>> | undefined;
+    await act(async () => {
+      result = await auth.current().acceptTerms('2026-12-01');
+    });
+
+    // Then
+    expect(result).toEqual({
+      status: 'outdated',
+      error: 'The Terms of Service changed. Reload the page.',
+    });
+    expect(auth.current().isTermsPending).toBe(true);
+  });
+
+  it('given pending state when accept returns 401 then returns unauthorized', async () => {
+    // Given
+    const auth = renderAuthCapture();
+    await loginWithTermsRequired(auth);
+    mockApiFetch.mockResolvedValueOnce(jsonResponse({ error: 'unauthorized' }, 401));
+
+    // When
+    let result: Awaited<ReturnType<AuthContextValue['acceptTerms']>> | undefined;
+    await act(async () => {
+      result = await auth.current().acceptTerms('2026-12-01');
+    });
+
+    // Then
+    expect(result).toEqual({ status: 'unauthorized' });
+    expect(mockSetStoredToken).not.toHaveBeenCalled();
+  });
+
+  it('given pending state when accept throws then returns network_error and keeps pending state', async () => {
+    // Given
+    const auth = renderAuthCapture();
+    await loginWithTermsRequired(auth);
+    mockApiFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    // When
+    let result: Awaited<ReturnType<AuthContextValue['acceptTerms']>> | undefined;
+    await act(async () => {
+      result = await auth.current().acceptTerms('2026-12-01');
+    });
+
+    // Then
+    expect(result?.status).toBe('network_error');
+    expect(auth.current().isTermsPending).toBe(true);
+  });
+
+  it('given pending state when cancelTermsPending runs then clears pending state', async () => {
+    // Given
+    const auth = renderAuthCapture();
+    await loginWithTermsRequired(auth);
+
+    // When
+    act(() => {
+      auth.current().cancelTermsPending();
+    });
+
+    // Then
+    expect(auth.current().isTermsPending).toBe(false);
+    expect(auth.current().pendingTermsVersion).toBeNull();
+  });
+
+  it('given pending state when logging out then clears pending state', async () => {
+    // Given
+    const auth = renderAuthCapture();
+    await loginWithTermsRequired(auth);
+
+    // When
+    await act(async () => {
+      await auth.current().logout();
+    });
+
+    // Then
+    expect(auth.current().isTermsPending).toBe(false);
+  });
+
+  it('given pending state when the timeout passes then clears pending state', async () => {
+    // Given
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const auth = renderAuthCapture();
+    await loginWithTermsRequired(auth);
+
+    // When
+    act(() => {
+      vi.advanceTimersByTime(TERMS_PENDING_TIMEOUT_MS);
+    });
+
+    // Then
+    expect(auth.current().isTermsPending).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it('given pending state when acceptTerms is called twice at once then sends one request', async () => {
+    // Given
+    const auth = renderAuthCapture();
+    await loginWithTermsRequired(auth);
+    mockApiFetch.mockClear();
+    mockApiFetch.mockResolvedValueOnce(jsonResponse({ token: 'accepted-jwt' }, 200));
+
+    // When
+    await act(async () => {
+      await Promise.all([
+        auth.current().acceptTerms('2026-12-01'),
+        auth.current().acceptTerms('2026-12-01'),
+      ]);
+    });
+
+    // Then
+    expect(mockApiFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('given no pending state when acceptTerms is called then sends no request', async () => {
+    // Given
+    const auth = renderAuthCapture();
+    await waitFor(() => expect(auth.current().isLoading).toBe(false));
+    mockApiFetch.mockClear();
+
+    // When
+    let result: Awaited<ReturnType<AuthContextValue['acceptTerms']>> | undefined;
+    await act(async () => {
+      result = await auth.current().acceptTerms('2026-12-01');
+    });
+
+    // Then
+    expect(result).toEqual({ status: 'unauthorized' });
+    expect(mockApiFetch).not.toHaveBeenCalled();
   });
 });
