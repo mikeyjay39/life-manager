@@ -113,7 +113,7 @@ Normal signup path: **email verification, then login**. Manual SQLite activation
   - The life-manager version is `LIFE_MANAGER_TERMS_VERSION` in `backend/libs/life-manager/src/life_manager_terms.rs`. Change it together with the frontend tenant module and `e2e/helpers/terms.ts`.
 - Terms at login (tenants with a terms policy, today life-manager):
   - Login checks the password before the Terms version. A wrong password always gives `401`, so it shows nothing about the Terms state.
-  - Correct password and an accepted version that is not current (or `NULL`) → `403 terms_acceptance_required` with `current_terms_version` and no JWT. The client shows the Terms and calls `POST .../auth/terms/accept`.
+  - Correct password and an accepted version that is not current (or `NULL`) → `403 terms_acceptance_required` with `current_terms_version` and no JWT. The client shows the Terms and calls `POST .../auth/terms/accept`. The frontend keeps `{ email, password, currentTermsVersion }` in `AuthContext` React state only (10-minute limit) and opens `/accept-terms`; see [frontend/AGENTS.md](../../frontend/AGENTS.md).
   - Accept checks the credentials again with the same code as login. All credential failures give the same `401` body as a failed login.
   - Login and accept issue the same JWT (`issue_jwt`, 1 hour). There is no Terms claim in the JWT. The `AuthUser` extractor does not check Terms.
   - A JWT issued before a Terms version change works until it expires (1 hour). The next login gets `403`.
