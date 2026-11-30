@@ -264,6 +264,14 @@ mod tests {
             self.deleted_ids.lock().unwrap().push(user_id);
             Ok(())
         }
+
+        async fn record_terms_acceptance(
+            &self,
+            _user_id: uuid::Uuid,
+            _acceptance: &crate::domain::terms_policy::TermsAcceptance,
+        ) -> Result<(), crate::domain::principal::PrincipalWriteError> {
+            Ok(())
+        }
     }
 
     struct StubHasher;

@@ -53,6 +53,11 @@ impl TermsPolicy {
         }
         Ok(())
     }
+
+    /// True when the accepted version is the current version.
+    pub fn is_accepted(&self, accepted: Option<&str>) -> bool {
+        self.check_accepted_version(accepted).is_ok()
+    }
 }
 
 #[cfg(test)]
@@ -112,6 +117,17 @@ mod tests {
 
         // Then
         assert_eq!(result, Err(TermsVersionError::Outdated));
+    }
+
+    #[test]
+    fn given_versions_when_checking_is_accepted_then_only_current_is_true() {
+        // Given
+        let policy = given_policy();
+
+        // When / Then
+        assert!(policy.is_accepted(Some("2026-12-01")));
+        assert!(!policy.is_accepted(Some("2026-01-01")));
+        assert!(!policy.is_accepted(None));
     }
 
     #[test]

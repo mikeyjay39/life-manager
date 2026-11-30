@@ -10,6 +10,8 @@ pub trait Principal: Sync + Send {
     fn user_id(&self) -> Uuid;
     fn tenant(&self) -> &str;
     fn password_hash(&self) -> &str;
+    /// The Terms version the user accepted. None when the user never accepted Terms.
+    fn terms_version(&self) -> Option<&str>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,4 +69,11 @@ pub trait PrincipalRepository: Sync + Send {
 
     /// Deletes a user by id. Callers must remove dependent rows first.
     async fn delete_user_by_id(&self, user_id: Uuid) -> Result<(), PrincipalWriteError>;
+
+    /// Sets terms_version and terms_accepted_at for a user id.
+    async fn record_terms_acceptance(
+        &self,
+        user_id: Uuid,
+        acceptance: &TermsAcceptance,
+    ) -> Result<(), PrincipalWriteError>;
 }

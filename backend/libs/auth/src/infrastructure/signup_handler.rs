@@ -187,6 +187,14 @@ mod tests {
         async fn delete_user_by_id(&self, _user_id: uuid::Uuid) -> Result<(), PrincipalWriteError> {
             Ok(())
         }
+
+        async fn record_terms_acceptance(
+            &self,
+            _user_id: uuid::Uuid,
+            _acceptance: &crate::domain::terms_policy::TermsAcceptance,
+        ) -> Result<(), crate::domain::principal::PrincipalWriteError> {
+            Ok(())
+        }
     }
 
     struct UnusedPasswordResetService;
@@ -240,6 +248,7 @@ mod tests {
                     principal_repository: Arc::new(PrincipalOrmCollection::new(pool.clone())),
                 }),
                 Arc::new(UnusedPasswordResetService),
+                None,
                 "life-manager".to_string(),
             )),
             pool,

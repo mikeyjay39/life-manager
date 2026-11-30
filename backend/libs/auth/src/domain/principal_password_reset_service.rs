@@ -266,6 +266,10 @@ mod tests {
         fn password_hash(&self) -> &str {
             &self.hash
         }
+
+        fn terms_version(&self) -> Option<&str> {
+            None
+        }
     }
 
     #[derive(Default)]
@@ -325,6 +329,14 @@ mod tests {
         }
 
         async fn delete_user_by_id(&self, _user_id: Uuid) -> Result<(), PrincipalWriteError> {
+            Ok(())
+        }
+
+        async fn record_terms_acceptance(
+            &self,
+            _user_id: uuid::Uuid,
+            _acceptance: &crate::domain::terms_policy::TermsAcceptance,
+        ) -> Result<(), crate::domain::principal::PrincipalWriteError> {
             Ok(())
         }
     }

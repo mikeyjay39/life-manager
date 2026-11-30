@@ -313,6 +313,8 @@ pub async fn build_auth_header(server: &TestServer) -> String {
     build_auth_header_at(server, LIFE_MANAGER_AUTH_URL).await
 }
 
+/// Logs in as the seeded admin. When the tenant answers 403 terms_acceptance_required,
+/// it accepts the current Terms and uses the token of the accept response.
 pub async fn build_auth_header_at(server: &TestServer, auth_url: &str) -> String {
     let username = "admin";
     let password = "password";
@@ -336,6 +338,11 @@ pub async fn build_auth_header_at(server: &TestServer, auth_url: &str) -> String
     };
 
     tracing::info!("Response: {:?}", res);
+    let res = if res.status() == reqwest::StatusCode::FORBIDDEN {
+        accept_current_terms(server, &client, auth_url, username, password, res).await
+    } else {
+        res
+    };
     assert!(
         res.status().is_success(),
         "Response status was not successful: {}",
@@ -344,4 +351,44 @@ pub async fn build_auth_header_at(server: &TestServer, auth_url: &str) -> String
     let login_response: LoginResponse = res.json().await.unwrap();
     assert_ne!(login_response.token.len(), 0);
     format!("Bearer {}", login_response.token)
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct AcceptTermsRequest {
+    pub email: String,
+    pub password: String,
+    pub version: String,
+}
+
+async fn accept_current_terms(
+    server: &TestServer,
+    client: &Client,
+    auth_url: &str,
+    username: &str,
+    password: &str,
+    terms_required_response: reqwest::Response,
+) -> reqwest::Response {
+    let body: serde_json::Value = terms_required_response
+        .json()
+        .await
+        .expect("403 login body should be JSON");
+    assert_eq!(body["error"], "terms_acceptance_required");
+    let version = body["current_terms_version"]
+        .as_str()
+        .expect("403 login body should have current_terms_version")
+        .to_string();
+    let url = server
+        .server_url(format!("{}/terms/accept", auth_url).as_str())
+        .expect("Failed to get server URL");
+    let req = AcceptTermsRequest {
+        email: username.into(),
+        password: password.into(),
+        version,
+    };
+    client
+        .post(url.as_str())
+        .json(&req)
+        .send()
+        .await
+        .expect("Failed to send terms accept request")
 }

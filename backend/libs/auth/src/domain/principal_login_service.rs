@@ -37,6 +37,7 @@ impl LoginService for PrincipalLoginService {
         Ok(LoginResult {
             user_id: principal.user_id().to_owned(),
             tenant: principal.tenant().to_owned(),
+            terms_version: principal.terms_version().map(str::to_owned),
         })
     }
 }
@@ -60,6 +61,7 @@ mod tests {
         user_id: Uuid,
         tenant: String,
         password_hash: String,
+        terms_version: Option<String>,
     }
 
     impl Principal for TestPrincipal {
@@ -73,6 +75,10 @@ mod tests {
 
         fn password_hash(&self) -> &str {
             &self.password_hash
+        }
+
+        fn terms_version(&self) -> Option<&str> {
+            self.terms_version.as_deref()
         }
     }
 
@@ -128,6 +134,14 @@ mod tests {
         ) -> Result<bool, crate::domain::principal::UpdatePasswordError> {
             Ok(true)
         }
+
+        async fn record_terms_acceptance(
+            &self,
+            _user_id: uuid::Uuid,
+            _acceptance: &crate::domain::terms_policy::TermsAcceptance,
+        ) -> Result<(), crate::domain::principal::PrincipalWriteError> {
+            Ok(())
+        }
     }
 
     struct StubHasher {
@@ -165,6 +179,7 @@ mod tests {
                 user_id,
                 tenant: "life-manager".to_string(),
                 password_hash: "stored-hash".to_string(),
+                terms_version: None,
             }),
             true,
         );
@@ -182,6 +197,34 @@ mod tests {
         // Then
         assert_eq!(result.user_id, user_id);
         assert_eq!(result.tenant, "life-manager");
+        assert_eq!(result.terms_version, None);
+    }
+
+    #[tokio::test]
+    async fn given_user_with_accepted_terms_when_logging_in_then_returns_terms_version() {
+        // Given
+        let service = given_service(
+            Some(TestPrincipal {
+                user_id: Uuid::new_v4(),
+                tenant: "life-manager".to_string(),
+                password_hash: "stored-hash".to_string(),
+                terms_version: Some("2026-12-01".to_string()),
+            }),
+            true,
+        );
+        let login_req = LoginRequest {
+            username: "user@example.com".to_string(),
+            password: "password".to_string(),
+        };
+
+        // When
+        let result = service
+            .login(&login_req)
+            .await
+            .expect("Login should succeed");
+
+        // Then
+        assert_eq!(result.terms_version.as_deref(), Some("2026-12-01"));
     }
 
     #[tokio::test]
@@ -208,6 +251,7 @@ mod tests {
                 user_id: Uuid::new_v4(),
                 tenant: "life-manager".to_string(),
                 password_hash: "stored-hash".to_string(),
+                terms_version: None,
             }),
             false,
         );

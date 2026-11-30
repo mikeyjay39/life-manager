@@ -52,6 +52,7 @@ impl LoginService for SuperuserOnlyLoginService {
             Ok(LoginResult {
                 user_id: self.admin_user_id,
                 tenant: self.tenant.clone(),
+                terms_version: None,
             })
         } else {
             Err("Invalid user credentials".to_string())

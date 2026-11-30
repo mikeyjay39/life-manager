@@ -1,0 +1,346 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod common;
+
+use crate::common::setup::{
+    AcceptTermsRequest, LIFE_MANAGER_AUTH_URL, LoginRequest, TEST_TENANT_AUTH_URL,
+    decode_token_tenant, decode_token_user_id, run_test_with_both_tenants,
+    run_test_with_test_profile, run_test_with_test_profile_and_db_setup,
+};
+use auth::infrastructure::auth_user_seeder::admin_user_uuid;
+use axum_test::TestServer;
+use life_manager::LIFE_MANAGER_TERMS_VERSION;
+use reqwest::{ClientBuilder, Response, StatusCode};
+use serde_json::{Value, json};
+use serial_test::serial;
+use tracing_test::traced_test;
+
+const ADMIN: &str = "admin";
+const ADMIN_PASSWORD: &str = "password";
+const TERMS_OUTDATED_MESSAGE: &str =
+    "The Terms of Service changed. Reload the page and accept the current version.";
+
+#[tokio::test]
+#[serial]
+#[traced_test]
+async fn given_admin_without_terms_when_logging_in_then_403_terms_acceptance_required() {
+    run_test_with_test_profile(|server: TestServer| async move {
+        // When
+        let res = do_login(&server, LIFE_MANAGER_AUTH_URL, ADMIN, ADMIN_PASSWORD).await;
+
+        // Then
+        assert_eq!(res.status(), StatusCode::FORBIDDEN);
+        let body: Value = res.json().await.expect("JSON body");
+        assert_eq!(
+            body,
+            json!({
+                "error": "terms_acceptance_required",
+                "message": "You must accept the Terms of Service to continue.",
+                "current_terms_version": LIFE_MANAGER_TERMS_VERSION,
+            })
+        );
+        assert!(body.get("token").is_none());
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[traced_test]
+async fn given_admin_without_terms_and_wrong_password_when_logging_in_then_401() {
+    run_test_with_test_profile(|server: TestServer| async move {
+        // When
+        let res = do_login(&server, LIFE_MANAGER_AUTH_URL, ADMIN, "badpassword").await;
+
+        // Then
+        assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(body_of(res).await, unauthorized_body());
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[traced_test]
+async fn given_admin_without_terms_when_accepting_current_version_then_jwt_and_next_login_200() {
+    run_test_with_test_profile(|server: TestServer| async move {
+        // When
+        let accept = do_accept(
+            &server,
+            LIFE_MANAGER_AUTH_URL,
+            ADMIN,
+            ADMIN_PASSWORD,
+            LIFE_MANAGER_TERMS_VERSION,
+        )
+        .await;
+
+        // Then
+        assert_eq!(accept.status(), StatusCode::OK);
+        let token = token_of(accept).await;
+        assert_eq!(decode_token_user_id(&token), admin_user_uuid());
+        assert_eq!(decode_token_tenant(&token), "life-manager");
+
+        let login = do_login(&server, LIFE_MANAGER_AUTH_URL, ADMIN, ADMIN_PASSWORD).await;
+        assert_eq!(login.status(), StatusCode::OK);
+        assert!(!token_of(login).await.is_empty());
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[traced_test]
+async fn given_accepted_terms_when_accepting_again_then_200_with_jwt() {
+    run_test_with_test_profile(|server: TestServer| async move {
+        // Given
+        let first = do_accept(
+            &server,
+            LIFE_MANAGER_AUTH_URL,
+            ADMIN,
+            ADMIN_PASSWORD,
+            LIFE_MANAGER_TERMS_VERSION,
+        )
+        .await;
+        assert_eq!(first.status(), StatusCode::OK);
+
+        // When
+        let second = do_accept(
+            &server,
+            LIFE_MANAGER_AUTH_URL,
+            ADMIN,
+            ADMIN_PASSWORD,
+            LIFE_MANAGER_TERMS_VERSION,
+        )
+        .await;
+
+        // Then
+        assert_eq!(second.status(), StatusCode::OK);
+        assert!(!token_of(second).await.is_empty());
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[traced_test]
+async fn given_wrong_password_when_accepting_then_401_with_failed_login_body() {
+    run_test_with_test_profile(|server: TestServer| async move {
+        // Given
+        let failed_login = do_login(&server, LIFE_MANAGER_AUTH_URL, ADMIN, "badpassword").await;
+        let failed_login_body = body_of(failed_login).await;
+
+        // When
+        let accept = do_accept(
+            &server,
+            LIFE_MANAGER_AUTH_URL,
+            ADMIN,
+            "badpassword",
+            LIFE_MANAGER_TERMS_VERSION,
+        )
+        .await;
+
+        // Then
+        assert_eq!(accept.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(body_of(accept).await, failed_login_body);
+        assert_login_still_requires_terms(&server).await;
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[traced_test]
+async fn given_unknown_email_when_accepting_then_401() {
+    run_test_with_test_profile(|server: TestServer| async move {
+        // When
+        let accept = do_accept(
+            &server,
+            LIFE_MANAGER_AUTH_URL,
+            "nobody@example.com",
+            ADMIN_PASSWORD,
+            LIFE_MANAGER_TERMS_VERSION,
+        )
+        .await;
+
+        // Then
+        assert_eq!(accept.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(body_of(accept).await, unauthorized_body());
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[traced_test]
+async fn given_inactive_user_when_accepting_then_401() {
+    run_test_with_test_profile_and_db_setup(
+        |pool| async move {
+            auth::test_support::insert_auth_user(
+                &pool,
+                "inactive@example.com",
+                "password123",
+                "life-manager",
+                false,
+            )
+            .await
+            .expect("insert user");
+        },
+        |server: TestServer| async move {
+            // When
+            let accept = do_accept(
+                &server,
+                LIFE_MANAGER_AUTH_URL,
+                "inactive@example.com",
+                "password123",
+                LIFE_MANAGER_TERMS_VERSION,
+            )
+            .await;
+
+            // Then
+            assert_eq!(accept.status(), StatusCode::UNAUTHORIZED);
+            assert_eq!(body_of(accept).await, unauthorized_body());
+        },
+    )
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[traced_test]
+async fn given_user_of_other_tenant_when_accepting_then_401() {
+    run_test_with_test_profile_and_db_setup(
+        |pool| async move {
+            auth::test_support::insert_auth_user(
+                &pool,
+                "other-user",
+                "password",
+                "other-tenant",
+                true,
+            )
+            .await
+            .expect("insert user");
+        },
+        |server: TestServer| async move {
+            // When
+            let accept = do_accept(
+                &server,
+                LIFE_MANAGER_AUTH_URL,
+                "other-user",
+                "password",
+                LIFE_MANAGER_TERMS_VERSION,
+            )
+            .await;
+
+            // Then
+            assert_eq!(accept.status(), StatusCode::UNAUTHORIZED);
+            assert_eq!(body_of(accept).await, unauthorized_body());
+        },
+    )
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[traced_test]
+async fn given_old_version_when_accepting_then_400_and_login_still_requires_terms() {
+    run_test_with_test_profile(|server: TestServer| async move {
+        // When
+        let accept = do_accept(
+            &server,
+            LIFE_MANAGER_AUTH_URL,
+            ADMIN,
+            ADMIN_PASSWORD,
+            "2026-01-01",
+        )
+        .await;
+
+        // Then
+        assert_eq!(accept.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            body_of(accept).await,
+            json!({ "error": "validation_error", "message": TERMS_OUTDATED_MESSAGE })
+        );
+        assert_login_still_requires_terms(&server).await;
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[traced_test]
+async fn given_test_tenant_when_logging_in_then_200_and_terms_accept_is_404() {
+    run_test_with_both_tenants(|server: TestServer| async move {
+        // When
+        let login = do_login(&server, TEST_TENANT_AUTH_URL, ADMIN, ADMIN_PASSWORD).await;
+        let accept = do_accept(
+            &server,
+            TEST_TENANT_AUTH_URL,
+            ADMIN,
+            ADMIN_PASSWORD,
+            LIFE_MANAGER_TERMS_VERSION,
+        )
+        .await;
+
+        // Then
+        assert_eq!(login.status(), StatusCode::OK);
+        assert_eq!(decode_token_tenant(&token_of(login).await), "test-tenant");
+        assert_eq!(accept.status(), StatusCode::NOT_FOUND);
+    })
+    .await;
+}
+
+async fn assert_login_still_requires_terms(server: &TestServer) {
+    let login = do_login(server, LIFE_MANAGER_AUTH_URL, ADMIN, ADMIN_PASSWORD).await;
+    assert_eq!(login.status(), StatusCode::FORBIDDEN);
+}
+
+fn unauthorized_body() -> Value {
+    json!({ "error": "unauthorized", "message": "Unauthorized" })
+}
+
+async fn body_of(res: Response) -> Value {
+    res.json().await.expect("JSON body")
+}
+
+async fn token_of(res: Response) -> String {
+    let body = body_of(res).await;
+    body["token"]
+        .as_str()
+        .expect("body should have a token")
+        .to_string()
+}
+
+async fn do_login(server: &TestServer, auth_url: &str, username: &str, password: &str) -> Response {
+    let req = LoginRequest {
+        username: username.into(),
+        password: password.into(),
+    };
+    post_json(server, &format!("{auth_url}/login"), &req).await
+}
+
+async fn do_accept(
+    server: &TestServer,
+    auth_url: &str,
+    email: &str,
+    password: &str,
+    version: &str,
+) -> Response {
+    let req = AcceptTermsRequest {
+        email: email.into(),
+        password: password.into(),
+        version: version.into(),
+    };
+    post_json(server, &format!("{auth_url}/terms/accept"), &req).await
+}
+
+async fn post_json<T: serde::Serialize>(server: &TestServer, path: &str, body: &T) -> Response {
+    let url = server.server_url(path).expect("Failed to get server URL");
+    ClientBuilder::new()
+        .build()
+        .expect("Failed to build HTTP client")
+        .post(url.as_str())
+        .json(body)
+        .send()
+        .await
+        .expect("Failed to send request")
+}

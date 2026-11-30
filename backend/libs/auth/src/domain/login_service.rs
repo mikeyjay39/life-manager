@@ -7,6 +7,8 @@ use crate::domain::login_request::LoginRequest;
 pub struct LoginResult {
     pub user_id: Uuid,
     pub tenant: String,
+    /// The Terms version the user accepted. None when the user never accepted Terms.
+    pub terms_version: Option<String>,
 }
 
 #[async_trait]
