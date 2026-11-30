@@ -152,7 +152,13 @@ gh issue create --parent "$EPIC_NUMBER" --label enhancement \
 
 Each body must include the sections from [reference.md](reference.md)
 (parent link, goal, use cases, requirements, acceptance criteria, edge cases,
-suggested branch, depends on, out of scope).
+Terms impact, suggested branch, depends on, out of scope).
+
+Fill the **Terms impact** line for each story. Write `None` when the story is a
+small fix, a refactor, or test-only. Write a short description of the Terms
+change and the version bump when the story adds a feature, a third-party
+service, a new use of personal data, or a change to liability. See
+[docs/development_faq.md](../../../docs/development_faq.md#terms-of-service).
 
 Acceptance criteria use Gherkin `Scenario:` blocks.
 

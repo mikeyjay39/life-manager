@@ -65,8 +65,8 @@ Feature issue (#n or URL)
 - [ ] Create or update feature branch from origin/main
 - [ ] Open or refresh feature -> main PR (never merge)
 - [ ] Write worker prompts; spawn waves (<=3 active)
-- [ ] Per story: wait for PR + review-loop (incl. local tests) + summary +
-      manual-test (proof comment with uploaded screenshots)
+- [ ] Per story: wait for PR + review-loop (incl. local tests) + Terms impact
+      check + summary + manual-test (proof comment with uploaded screenshots)
 - [ ] Leave story PR open for human merge; do not gh pr merge
 - [ ] Refresh feature PR (story map, proof, Flagged decisions)
 - [ ] Report feature PR URL + story PRs awaiting human merge
@@ -192,25 +192,31 @@ When a worker reports an open story PR (or pane goes idle after “PR open”):
    for every touched stack (see [reference.md](reference.md#local-tests-in-review-loop)).
    Do not mark the story ready for human merge if those suites failed or were
    skipped without a stated docs/CI-only reason.
-3. Confirm **pr-summary-for-human** posted a general comment.
-4. **Manual-test slot:** if fewer than 2 stacks are in manual-test, tell the
+3. Check Terms impact. If the story adds a feature, a third-party service, a
+   new use of personal data, or a change to liability, the PR must update the
+   Terms text and bump the terms version. See
+   [docs/development_faq.md](../../../docs/development_faq.md#terms-of-service).
+   Small fixes, refactors, and test-only changes need no Terms change. Put a
+   missing Terms change in **Flagged decisions** on the feature PR.
+4. Confirm **pr-summary-for-human** posted a general comment.
+5. **Manual-test slot:** if fewer than 2 stacks are in manual-test, tell the
    worker to run [`.cursor/skills/manual-test/`](../manual-test/) with base
    `<feature-branch>` (see manual-test `$ARGUMENTS` / `MANUAL_TEST_BASE`). Else
    queue until a slot frees; free claims after proof.
-5. Confirm the manual-test proof comment on the story PR shows **uploaded**
+6. Confirm the manual-test proof comment on the story PR shows **uploaded**
    screenshots (GitHub `user-attachments` / visible images), not only local
    `/tmp` filenames. If images are missing, send the worker back to
    `post-pr-proof.sh` before you mark the story ready.
-6. On green proof: **do not merge**. Leave the story PR open for the human:
+7. On green proof: **do not merge**. Leave the story PR open for the human:
 
 ```bash
 # Do NOT run: gh pr merge …
 gh pr comment <story-pr> --body "Pipeline green (review-loop + local tests + manual-test proof). Ready for human merge review. Boss will not merge."
 ```
 
-7. Do **not** close the story issue yourself via merge. The human merge (with
+8. Do **not** close the story issue yourself via merge. The human merge (with
    `Closes #<n>`) closes it. Comment on the feature PR if proof failed.
-8. Update the feature PR body (story status = ready for human merge, proof
+9. Update the feature PR body (story status = ready for human merge, proof
    links, new Flagged decisions). Dispatch the next queued story.
 
 Answer coordination questions yourself. Record product/arch guesses under
