@@ -29,16 +29,18 @@ function RootLayoutNav() {
     // Public auth routes stay reachable while logged out (login, signup, email flows).
     // Email deep links (verify / reset / forgot) must also stay reachable when a JWT
     // is already stored so ?token= is not dropped before the screen can run.
+    // Terms is public for everyone: users read it before signup and after login.
     const route = segments[0];
     const inAuthGroup = route === '(tabs)' || route === 'modal';
     const isEmailAuthDeepLink =
       route === 'verify-email' ||
       route === 'forgot-password' ||
       route === 'reset-password';
+    const isAlwaysPublic = isEmailAuthDeepLink || route === 'terms';
 
     if (!isAuthenticated && inAuthGroup) {
       router.replace('/login');
-    } else if (isAuthenticated && !inAuthGroup && !isEmailAuthDeepLink) {
+    } else if (isAuthenticated && !inAuthGroup && !isAlwaysPublic) {
       router.replace('/(tabs)');
     }
   }, [isAuthenticated, isLoading, segments, router]);
@@ -59,6 +61,7 @@ function RootLayoutNav() {
         <Stack.Screen name="verify-email" options={{ headerShown: false }} />
         <Stack.Screen name="forgot-password" options={{ headerShown: false }} />
         <Stack.Screen name="reset-password" options={{ headerShown: false }} />
+        <Stack.Screen name="terms" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
       </Stack>

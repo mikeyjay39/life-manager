@@ -3,6 +3,7 @@ import { Image, StyleSheet, KeyboardAvoidingView, Platform, View } from 'react-n
 import { Link, router } from 'expo-router';
 
 import { SignupForm } from '@/components/auth/signup-form';
+import { TermsLink } from '@/components/terms/terms-link';
 import { ThemedView } from '@/components/themed-view';
 import { ThemedText } from '@/components/themed-text';
 import { useAuth } from '@/contexts/AuthContext';
@@ -74,6 +75,8 @@ export default function SignupScreen() {
           <Link href="/login" style={styles.link}>
             <ThemedText type="link">Already have an account? Sign in</ThemedText>
           </Link>
+
+          <TermsLink />
         </View>
       </KeyboardAvoidingView>
     </ThemedView>
