@@ -46,7 +46,11 @@ Host OS libs: `npx playwright install-deps` when Chromium fails to launch.
 - Ephemeral user helper: `helpers/auth.ts` `createEphemeralUser()` —
   signup API + capture verify link + verify API (shared by manager stories).
 - Auth UI stories: `tests/auth-signup-verify.spec.ts`,
-  `tests/auth-password-reset.spec.ts`.
+  `tests/auth-password-reset.spec.ts`, `tests/auth-terms-gate.spec.ts`.
+- Login Terms gate (#342) uses the seeded admin (`helpers/env.ts`
+  `adminCredentials()`). The admin is the only user with `NULL` accepted Terms,
+  because each signup must send the current version. The spec accepts the Terms
+  for the admin, so it runs one time for each stack (serial, no retries).
 - Documents Manager happy path (#255): `documents/documents-happy-path.spec.ts`
   (seed via multipart API, no Proton; `:visible` / `visible=true` locators).
 - `scripts/activate-user.sh` (SQLite `active=1`) is retired; do not use it.
@@ -68,6 +72,7 @@ Prefer these over copy-paste locals in new scenarios.
 |------|-----------|--------|
 | Smoke | `tests/smoke.spec.ts` | Sign-in to manager hub (#254) |
 | Auth UI | `tests/auth-signup-verify.spec.ts`, `tests/auth-password-reset.spec.ts` | Capture mail (#259). Signup: Terms checkbox blocks submit with no `POST /auth/signup`, Terms link opens `/terms`, checked signup sends `accepted_terms_version` and reaches the hub (#341) |
+| Auth Terms gate | `tests/auth-terms-gate.spec.ts` | Seeded admin (NULL Terms): API login gives `403 terms_acceptance_required` with no token; UI sign in one time, `/accept-terms`, "I accept", hub (#342). Changes the admin row, so serial with no retries |
 | Health | `health/happy-path.spec.ts` | Member, reading, visit (#256) |
 | Documents | `documents/documents-happy-path.spec.ts` | Open + edit seeded doc (#255) |
 | Car | `car/happy-path.spec.ts` | Create, maintenance, edit, deactivate, delete (#257) |
