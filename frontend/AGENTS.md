@@ -170,6 +170,15 @@ Convention (#201): interactive controls show a visible tint focus ring on web (`
 
 For manager lists and read-only detail views, prefer `lib/format/display.ts` — `formatDisplayDate`, `formatUsdFromCents`, `formatDisplayInteger`, `DISPLAY_EMPTY`. Locale follows the device/browser (`navigator.language`, then `Intl`); pass an explicit locale in tests. Wire/API values stay `YYYY-MM-DD` and cents. Do not build ad-hoc `$` strings or raw `toLocaleDateString` in manager rows. Car cost currency stays USD; grouping/symbol follow locale. Empty/missing values use the shared em dash (`DISPLAY_EMPTY`). Action accessibility labels may keep wire ISO dates for stable targeting.
 
+## Terms of Service
+
+- The life-manager Terms module is `tenants/life-manager/terms.ts` (`frontend/tenants/life-manager/terms.ts`). Its type is `TenantTerms` in `lib/tenant/types.ts`. test-tenant has no Terms.
+- `draft: true` shows a draft banner on the Terms text. Keep it `true` until the owner reviews the text. Set `draft: false` only after that review.
+- `TermsContent` (`components/terms/terms-content.tsx`) shows the Terms. The public `/terms` page and the `/accept-terms` screen both use it.
+- The `version` string must be equal in three places: this module, the backend `LIFE_MANAGER_TERMS_VERSION` (`backend/libs/life-manager/src/life_manager_terms.rs`), and the e2e copy in `e2e/helpers/terms.ts`. A different value breaks signup and the login Terms gate.
+- Keep pending login credentials in `AuthContext` React state only. Never put them in storage, logs, URLs, or route params.
+- Steps to change the Terms: [../docs/development_faq.md](../docs/development_faq.md#terms-of-service). Signup and login behavior: see **Multi-tenant** above.
+
 ## API and auth
 
 - Base URL and device notes: [../docs/agents/api.md](../docs/agents/api.md)
