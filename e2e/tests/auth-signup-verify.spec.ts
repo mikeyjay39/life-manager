@@ -85,7 +85,10 @@ test.describe('auth signup and verify', () => {
     await page.getByLabel('Email input', { exact: true }).fill(email);
     await page.getByLabel('Password input', { exact: true }).fill(password);
     await page.getByLabel('Confirm password input', { exact: true }).fill(password);
-    await visibleLabel(page, 'Terms agreement checkbox').click();
+    const termsCheckbox = visibleLabel(page, 'Terms agreement checkbox');
+    await expect(termsCheckbox).not.toBeChecked();
+    await termsCheckbox.click();
+    await expect(termsCheckbox).toBeChecked();
     const signupRequest = page.waitForRequest(isSignupPost);
     await page.getByLabel('Create account button', { exact: true }).click();
     expect((await signupRequest).postDataJSON()).toMatchObject({

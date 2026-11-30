@@ -40,6 +40,8 @@ export function Checkbox({
           accessibilityRole="checkbox"
           accessibilityLabel={accessibilityLabel}
           accessibilityState={{ checked, disabled }}
+          // react-native-web 0.21 drops accessibilityState.checked; web screen readers need aria-checked.
+          aria-checked={checked}
           hitSlop={8}
           style={({ focused }) => [
             styles.box,

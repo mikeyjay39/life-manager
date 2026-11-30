@@ -51,6 +51,16 @@ describe('Checkbox', () => {
     expect(box.props.accessibilityState).toEqual(expect.objectContaining({ checked: true }));
   });
 
+  it.each([true, false])(
+    'given checked %s when rendered then sets aria-checked for web screen readers',
+    (checked) => {
+      // react-native-web 0.21 does not map accessibilityState.checked to aria-checked.
+      renderCheckbox({ checked });
+
+      expect(screen.getByRole('checkbox').props['aria-checked']).toBe(checked);
+    }
+  );
+
   it('given label children when rendered then shows the label', () => {
     renderCheckbox();
 
