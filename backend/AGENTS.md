@@ -102,7 +102,7 @@ Rust is the source of truth for **HTTP contract types** (request/response DTOs).
 
 | Crate | Annotated types | Output |
 |-------|-----------------|--------|
-| `auth` | `LoginRequest`, `LoginResponse` in `domain/login_request.rs`; `SignupRequest`, `SignupResponse` in `domain/signup_request.rs`; `VerifyEmailRequest`, `VerifyEmailResponse` in `domain/verify_email_request.rs`; `PasswordResetRequestRequest`, `PasswordResetRequestResponse`, `PasswordResetConfirmRequest`, `PasswordResetConfirmResponse` in `domain/password_reset_request.rs` | `frontend/lib/api/generated/auth/` |
+| `auth` | `LoginRequest`, `LoginResponse` in `domain/login_request.rs`; `SignupRequest`, `SignupResponse` in `domain/signup_request.rs`; `VerifyEmailRequest`, `VerifyEmailResponse` in `domain/verify_email_request.rs`; `PasswordResetRequestRequest`, `PasswordResetRequestResponse`, `PasswordResetConfirmRequest`, `PasswordResetConfirmResponse` in `domain/password_reset_request.rs`; `AcceptTermsRequest`, `TermsAcceptanceRequiredDto` in `domain/terms_request.rs` | `frontend/lib/api/generated/auth/` |
 | `life-manager` | Document DTOs in `infrastructure/document/`; HealthMember / HealthReading / DoctorVisit DTOs in `infrastructure/health/`; Car / CarMaintenanceEvent DTOs in `infrastructure/car/` | `frontend/lib/api/generated/life-manager/` |
 
 **Do not** export domain aggregates (e.g. `Document` with `user_id`) or server-only types (e.g. JWT `Claims`).
