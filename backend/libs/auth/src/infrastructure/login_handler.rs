@@ -1,43 +1,49 @@
 use axum::{Json, extract::State};
-use backend_utils::AppResponse;
 use backend_utils::app_result::ApiResult;
+use backend_utils::{AppError, AppResponse};
 
 use crate::AuthState;
-use crate::domain::login_request::{LoginRequest, LoginResponse};
+use crate::domain::jwt::Jwt;
 use crate::infrastructure::{
-    credential_check::authenticate_for_mount, jwt_issuer::issue_jwt, login_error::LoginError,
+    login_api_types::{LoginRequestDto, LoginResponseDto},
+    login_error::LoginError,
 };
 
 /// Authenticates credentials and issues a JWT for the tenant mount.
 /// The password check comes before the Terms check, so a wrong password never shows Terms state.
 ///
 /// ```text
-/// Client            login          authenticate_for_mount      TermsPolicy        issue_jwt
-///   | POST /login     |                     |                       |                 |
-///   |---------------->| username, password  |                       |                 |
-///   |                 |-------------------->| LoginService          |                 |
-///   |                 |                     | (active user) +       |                 |
-///   |                 |                     | tenant == mount?      |                 |
-///   | 401             |<-- Unauthorized ----|                       |                 |
-///   |<----------------|                     |                       |                 |
-///   |                 |<-- LoginResult -----|                       |                 |
-///   |                 | [tenant has Terms] is_accepted(terms_version)?                 |
-///   |                 |------------------------------------------->|                 |
-///   | 403 terms_acceptance_required         |                       |                 |
-///   | (current_terms_version, no token)     |<-- no ----------------|                 |
-///   |<----------------|                     |                       |                 |
-///   |                 | [accepted, or tenant without Terms]         |                 |
-///   |                 |------------------------------------------------------------->|
-///   | 200 { token }   |<--------------------------------------------------- JWT -----|
-///   |<----------------|                     |                       |                 |
+/// Client            login            LoginService         TermsPolicy        Jwt
+///   | POST /login     |                    |                    |              |
+///   |---------------->| LoginRequestDto -> LoginCredentials     |              |
+///   |                 |------------------->| active user +      |              |
+///   |                 |                    | password +         |              |
+///   |                 |                    | tenant == mount?   |              |
+///   | 401             |<-- Err ------------|                    |              |
+///   |<----------------|                    |                    |              |
+///   |                 |<-- LoginResult ----|                    |              |
+///   |                 | [tenant has Terms] is_accepted(terms_version)?          |
+///   |                 |---------------------------------------->|              |
+///   | 403 terms_acceptance_required        |<-- no -------------|              |
+///   | (current_terms_version, no token)    |                    |              |
+///   |<----------------|                    |                    |              |
+///   |                 | [accepted, or tenant without Terms]     |              |
+///   |                 |---------------------------------------------- issue -->|
+///   | 200 { token }   |<------------------------------------------- Jwt -------|
+///   |<----------------|                    |                    |              |
 /// ```
 pub async fn login(
     State(auth_state): State<AuthState>,
-    Json(req): Json<LoginRequest>,
-) -> ApiResult<LoginResponse, LoginError> {
+    Json(req): Json<LoginRequestDto>,
+) -> ApiResult<LoginResponseDto, LoginError> {
     tracing::info!("Login attempt for user: {}", req.username);
 
-    let login_result = authenticate_for_mount(&auth_state, &req.username, &req.password).await?;
+    let login_result = auth_state
+        .use_cases
+        .login_service
+        .login(&req.into_domain())
+        .await
+        .map_err(|_| AppError::Unauthorized)?;
 
     if let Some(terms_service) = &auth_state.use_cases.terms_acceptance_service {
         let policy = terms_service.policy();
@@ -48,8 +54,10 @@ pub async fn login(
         }
     }
 
-    let token = issue_jwt(login_result.user_id, login_result.tenant)?;
-    Ok(AppResponse::ok(LoginResponse { token })?)
+    let token = Jwt::issue(login_result.user_id, login_result.tenant).map_err(AppError::from)?;
+    Ok(AppResponse::ok(LoginResponseDto {
+        token: token.into_string(),
+    })?)
 }
 
 #[cfg(test)]
@@ -70,7 +78,7 @@ mod tests {
     use super::*;
     use crate::{
         AuthStateBuilder,
-        domain::{jwt_secret::jwt_secret, login_request::Claims, terms_policy::TermsPolicy},
+        domain::{jwt::Claims, jwt_secret::jwt_secret, terms_policy::TermsPolicy},
         infrastructure::{
             auth_user::AuthUser,
             auth_user_seeder::admin_user_uuid,
@@ -102,7 +110,7 @@ mod tests {
         init_test_env();
         // Given
         let auth_state = given_auth_state("life-manager").await;
-        let req = LoginRequest {
+        let req = LoginRequestDto {
             username: "admin".into(),
             password: "password".into(),
         };
@@ -130,7 +138,7 @@ mod tests {
         init_test_env();
         // Given
         let auth_state = given_auth_state("life-manager").await;
-        let req = LoginRequest {
+        let req = LoginRequestDto {
             username: "admin".into(),
             password: "wrong-password".into(),
         };
@@ -158,7 +166,7 @@ mod tests {
             .build("life-manager".to_string(), pool)
             .await
             .expect("build auth state");
-        let req = LoginRequest {
+        let req = LoginRequestDto {
             username: "other-user".into(),
             password: "password".into(),
         };
@@ -190,8 +198,8 @@ mod tests {
             .expect("build auth state")
     }
 
-    fn login_request(username: &str, password: &str) -> Json<LoginRequest> {
-        Json(LoginRequest {
+    fn login_request(username: &str, password: &str) -> Json<LoginRequestDto> {
+        Json(LoginRequestDto {
             username: username.into(),
             password: password.into(),
         })

@@ -3,51 +3,56 @@ use backend_utils::app_result::ApiResult;
 use backend_utils::{AppError, AppResponse};
 
 use crate::AuthState;
-use crate::domain::{
-    login_request::LoginResponse, terms_acceptance_service::TermsAcceptanceError,
-    terms_request::AcceptTermsRequest,
+use crate::domain::{jwt::Jwt, terms_acceptance_service::TermsAcceptanceError};
+use crate::infrastructure::{
+    login_api_types::LoginResponseDto, terms_api_types::AcceptTermsRequestDto,
 };
-use crate::infrastructure::{credential_check::authenticate_for_mount, jwt_issuer::issue_jwt};
 
 /// Records acceptance of the current Terms and issues the same JWT as login.
 /// Credentials come only from the JSON body. The body is never logged.
 ///
 /// ```text
-/// Client          accept_terms     authenticate_for_mount   TermsAcceptanceService   issue_jwt
-///   | POST /terms/accept |                   |                        |                  |
-///   |------------------->|                   |                        |                  |
-///   | 404 (tenant        |                   |                        |                  |
-///   |  without Terms)    |                   |                        |                  |
-///   |<-------------------|                   |                        |                  |
-///   |                    | email, password   |                        |                  |
-///   |                    |------------------>| LoginService           |                  |
-///   |                    |                   | (active user) +        |                  |
-///   |                    |                   | tenant == mount?       |                  |
-///   | 401 (same as login)|<-- Unauthorized --|                        |                  |
-///   |<-------------------|                   |                        |                  |
-///   |                    |<-- LoginResult ---|                        |                  |
-///   |                    | accept(user_id, version)                   |                  |
-///   |                    |------------------------------------------->|                  |
-///   | 400 reload Terms   |<-- Outdated (no write) --------------------|                  |
-///   |<-------------------|                   |  record_terms_acceptance                  |
-///   |                    |<-- Ok ------------------------------------|                  |
-///   |                    |------------------------------------------------------------>|
-///   | 200 { token }      |<-------------------------------------------------- JWT -----|
-///   |<-------------------|                   |                        |                  |
+/// Client          accept_terms       LoginService     TermsAcceptanceService     Jwt
+///   | POST /terms/accept |                |                    |                |
+///   |------------------->|                |                    |                |
+///   | 404 (tenant        |                |                    |                |
+///   |  without Terms)    |                |                    |                |
+///   |<-------------------|                |                    |                |
+///   |                    | AcceptTermsRequestDto -> AcceptTermsCommand            |
+///   |                    |--------------->| active user +      |                |
+///   |                    |                | password +         |                |
+///   |                    |                | tenant == mount?   |                |
+///   | 401 (same as login)|<-- Err --------|                    |                |
+///   |<-------------------|                |                    |                |
+///   |                    |<-- LoginResult-|                    |                |
+///   |                    | accept(user_id, version)            |                |
+///   |                    |------------------------------------>|                |
+///   | 400 reload Terms   |<-- Outdated (no write) -------------|                |
+///   |<-------------------|                |   record_terms_acceptance            |
+///   |                    |<-- Ok ------------------------------|                |
+///   |                    |------------------------------------------- issue ---->|
+///   | 200 { token }      |<------------------------------------------- Jwt ------|
+///   |<-------------------|                |                    |                |
 /// ```
 pub async fn accept_terms(
     State(auth_state): State<AuthState>,
-    Json(req): Json<AcceptTermsRequest>,
-) -> ApiResult<LoginResponse> {
+    Json(req): Json<AcceptTermsRequestDto>,
+) -> ApiResult<LoginResponseDto> {
     let Some(terms_service) = auth_state.use_cases.terms_acceptance_service.clone() else {
         return Err(AppError::NotFound);
     };
     tracing::info!("Terms accept attempt for user: {}", req.email);
 
-    let login_result = authenticate_for_mount(&auth_state, &req.email, &req.password).await?;
+    let command = req.into_domain();
+    let login_result = auth_state
+        .use_cases
+        .login_service
+        .login(&command.credentials)
+        .await
+        .map_err(|_| AppError::Unauthorized)?;
 
     terms_service
-        .accept(login_result.user_id, &req.version)
+        .accept(login_result.user_id, &command.version)
         .await
         .map_err(|err| match err {
             TermsAcceptanceError::Outdated(message) => AppError::Validation(message),
@@ -56,8 +61,10 @@ pub async fn accept_terms(
             }
         })?;
 
-    let token = issue_jwt(login_result.user_id, login_result.tenant)?;
-    AppResponse::ok(LoginResponse { token })
+    let token = Jwt::issue(login_result.user_id, login_result.tenant)?;
+    AppResponse::ok(LoginResponseDto {
+        token: token.into_string(),
+    })
 }
 
 #[cfg(test)]
@@ -72,7 +79,7 @@ mod tests {
     use crate::{
         AuthStateBuilder,
         domain::{
-            jwt_secret::jwt_secret, login_request::Claims, terms_policy::TERMS_OUTDATED_MESSAGE,
+            jwt::Claims, jwt_secret::jwt_secret, terms_policy::TERMS_OUTDATED_MESSAGE,
             terms_policy::TermsPolicy,
         },
         infrastructure::{
@@ -111,8 +118,8 @@ mod tests {
             .expect("build auth state")
     }
 
-    fn accept_request(email: &str, password: &str, version: &str) -> Json<AcceptTermsRequest> {
-        Json(AcceptTermsRequest {
+    fn accept_request(email: &str, password: &str, version: &str) -> Json<AcceptTermsRequestDto> {
+        Json(AcceptTermsRequestDto {
             email: email.to_string(),
             password: password.to_string(),
             version: version.to_string(),

@@ -3,30 +3,33 @@
 mod common;
 
 use crate::common::setup::{
-    AcceptTermsRequest, LIFE_MANAGER_AUTH_URL, LoginRequest, TEST_TENANT_AUTH_URL,
-    decode_token_tenant, decode_token_user_id, run_test_with_both_tenants,
-    run_test_with_test_profile, run_test_with_test_profile_and_db_setup,
+    LIFE_MANAGER_AUTH_URL, LoginRequest, TEST_TENANT_AUTH_URL, decode_token_tenant,
+    decode_token_user_id, run_test_with_both_tenants, run_test_with_test_profile_and_db_setup,
 };
-use auth::infrastructure::auth_user_seeder::admin_user_uuid;
 use axum_test::TestServer;
 use life_manager::LIFE_MANAGER_TERMS_VERSION;
+use std::sync::{Arc, Mutex};
+
 use reqwest::{ClientBuilder, Response, StatusCode};
 use serde_json::{Value, json};
 use serial_test::serial;
 use tracing_test::traced_test;
+use uuid::Uuid;
 
 const ADMIN: &str = "admin";
 const ADMIN_PASSWORD: &str = "password";
+const USER_EMAIL: &str = "user@example.com";
+const USER_PASSWORD: &str = "password123";
 const TERMS_OUTDATED_MESSAGE: &str =
     "The Terms of Service changed. Reload the page and accept the current version.";
 
 #[tokio::test]
 #[serial]
 #[traced_test]
-async fn given_admin_without_terms_when_logging_in_then_403_terms_acceptance_required() {
-    run_test_with_test_profile(|server: TestServer| async move {
+async fn given_user_without_terms_when_logging_in_then_403_terms_acceptance_required() {
+    run_with_user_without_terms(|server: TestServer, _user_id: Uuid| async move {
         // When
-        let res = do_login(&server, LIFE_MANAGER_AUTH_URL, ADMIN, ADMIN_PASSWORD).await;
+        let res = do_login(&server, LIFE_MANAGER_AUTH_URL, USER_EMAIL, USER_PASSWORD).await;
 
         // Then
         assert_eq!(res.status(), StatusCode::FORBIDDEN);
@@ -47,10 +50,10 @@ async fn given_admin_without_terms_when_logging_in_then_403_terms_acceptance_req
 #[tokio::test]
 #[serial]
 #[traced_test]
-async fn given_admin_without_terms_and_wrong_password_when_logging_in_then_401() {
-    run_test_with_test_profile(|server: TestServer| async move {
+async fn given_user_without_terms_and_wrong_password_when_logging_in_then_401() {
+    run_with_user_without_terms(|server: TestServer, _user_id: Uuid| async move {
         // When
-        let res = do_login(&server, LIFE_MANAGER_AUTH_URL, ADMIN, "badpassword").await;
+        let res = do_login(&server, LIFE_MANAGER_AUTH_URL, USER_EMAIL, "badpassword").await;
 
         // Then
         assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
@@ -62,14 +65,14 @@ async fn given_admin_without_terms_and_wrong_password_when_logging_in_then_401()
 #[tokio::test]
 #[serial]
 #[traced_test]
-async fn given_admin_without_terms_when_accepting_current_version_then_jwt_and_next_login_200() {
-    run_test_with_test_profile(|server: TestServer| async move {
+async fn given_user_without_terms_when_accepting_current_version_then_jwt_and_next_login_200() {
+    run_with_user_without_terms(|server: TestServer, user_id: Uuid| async move {
         // When
         let accept = do_accept(
             &server,
             LIFE_MANAGER_AUTH_URL,
-            ADMIN,
-            ADMIN_PASSWORD,
+            USER_EMAIL,
+            USER_PASSWORD,
             LIFE_MANAGER_TERMS_VERSION,
         )
         .await;
@@ -77,10 +80,10 @@ async fn given_admin_without_terms_when_accepting_current_version_then_jwt_and_n
         // Then
         assert_eq!(accept.status(), StatusCode::OK);
         let token = token_of(accept).await;
-        assert_eq!(decode_token_user_id(&token), admin_user_uuid());
+        assert_eq!(decode_token_user_id(&token), user_id);
         assert_eq!(decode_token_tenant(&token), "life-manager");
 
-        let login = do_login(&server, LIFE_MANAGER_AUTH_URL, ADMIN, ADMIN_PASSWORD).await;
+        let login = do_login(&server, LIFE_MANAGER_AUTH_URL, USER_EMAIL, USER_PASSWORD).await;
         assert_eq!(login.status(), StatusCode::OK);
         assert!(!token_of(login).await.is_empty());
     })
@@ -91,13 +94,13 @@ async fn given_admin_without_terms_when_accepting_current_version_then_jwt_and_n
 #[serial]
 #[traced_test]
 async fn given_accepted_terms_when_accepting_again_then_200_with_jwt() {
-    run_test_with_test_profile(|server: TestServer| async move {
+    run_with_user_without_terms(|server: TestServer, _user_id: Uuid| async move {
         // Given
         let first = do_accept(
             &server,
             LIFE_MANAGER_AUTH_URL,
-            ADMIN,
-            ADMIN_PASSWORD,
+            USER_EMAIL,
+            USER_PASSWORD,
             LIFE_MANAGER_TERMS_VERSION,
         )
         .await;
@@ -107,8 +110,8 @@ async fn given_accepted_terms_when_accepting_again_then_200_with_jwt() {
         let second = do_accept(
             &server,
             LIFE_MANAGER_AUTH_URL,
-            ADMIN,
-            ADMIN_PASSWORD,
+            USER_EMAIL,
+            USER_PASSWORD,
             LIFE_MANAGER_TERMS_VERSION,
         )
         .await;
@@ -124,16 +127,17 @@ async fn given_accepted_terms_when_accepting_again_then_200_with_jwt() {
 #[serial]
 #[traced_test]
 async fn given_wrong_password_when_accepting_then_401_with_failed_login_body() {
-    run_test_with_test_profile(|server: TestServer| async move {
+    run_with_user_without_terms(|server: TestServer, _user_id: Uuid| async move {
         // Given
-        let failed_login = do_login(&server, LIFE_MANAGER_AUTH_URL, ADMIN, "badpassword").await;
+        let failed_login =
+            do_login(&server, LIFE_MANAGER_AUTH_URL, USER_EMAIL, "badpassword").await;
         let failed_login_body = body_of(failed_login).await;
 
         // When
         let accept = do_accept(
             &server,
             LIFE_MANAGER_AUTH_URL,
-            ADMIN,
+            USER_EMAIL,
             "badpassword",
             LIFE_MANAGER_TERMS_VERSION,
         )
@@ -151,13 +155,13 @@ async fn given_wrong_password_when_accepting_then_401_with_failed_login_body() {
 #[serial]
 #[traced_test]
 async fn given_unknown_email_when_accepting_then_401() {
-    run_test_with_test_profile(|server: TestServer| async move {
+    run_with_user_without_terms(|server: TestServer, _user_id: Uuid| async move {
         // When
         let accept = do_accept(
             &server,
             LIFE_MANAGER_AUTH_URL,
             "nobody@example.com",
-            ADMIN_PASSWORD,
+            USER_PASSWORD,
             LIFE_MANAGER_TERMS_VERSION,
         )
         .await;
@@ -243,13 +247,13 @@ async fn given_user_of_other_tenant_when_accepting_then_401() {
 #[serial]
 #[traced_test]
 async fn given_old_version_when_accepting_then_400_and_login_still_requires_terms() {
-    run_test_with_test_profile(|server: TestServer| async move {
+    run_with_user_without_terms(|server: TestServer, _user_id: Uuid| async move {
         // When
         let accept = do_accept(
             &server,
             LIFE_MANAGER_AUTH_URL,
-            ADMIN,
-            ADMIN_PASSWORD,
+            USER_EMAIL,
+            USER_PASSWORD,
             "2026-01-01",
         )
         .await;
@@ -289,8 +293,38 @@ async fn given_test_tenant_when_logging_in_then_200_and_terms_accept_is_404() {
     .await;
 }
 
+/// Runs the test with an active user who has not accepted the Terms.
+/// The seeded admin already accepted them, so the other suites need no Terms steps.
+async fn run_with_user_without_terms<F, Fut>(test: F)
+where
+    F: FnOnce(TestServer, Uuid) -> Fut,
+    Fut: std::future::Future<Output = ()>,
+{
+    let user_id = Arc::new(Mutex::new(None));
+    let user_id_holder = user_id.clone();
+    run_test_with_test_profile_and_db_setup(
+        move |pool| async move {
+            let id = auth::test_support::insert_auth_user(
+                &pool,
+                USER_EMAIL,
+                USER_PASSWORD,
+                "life-manager",
+                true,
+            )
+            .await
+            .expect("insert user");
+            *user_id_holder.lock().unwrap() = Some(id);
+        },
+        move |server: TestServer| async move {
+            let id = user_id.lock().unwrap().expect("user id");
+            test(server, id).await;
+        },
+    )
+    .await;
+}
+
 async fn assert_login_still_requires_terms(server: &TestServer) {
-    let login = do_login(server, LIFE_MANAGER_AUTH_URL, ADMIN, ADMIN_PASSWORD).await;
+    let login = do_login(server, LIFE_MANAGER_AUTH_URL, USER_EMAIL, USER_PASSWORD).await;
     assert_eq!(login.status(), StatusCode::FORBIDDEN);
 }
 
@@ -316,6 +350,13 @@ async fn do_login(server: &TestServer, auth_url: &str, username: &str, password:
         password: password.into(),
     };
     post_json(server, &format!("{auth_url}/login"), &req).await
+}
+
+#[derive(serde::Serialize)]
+struct AcceptTermsRequest {
+    email: String,
+    password: String,
+    version: String,
 }
 
 async fn do_accept(
