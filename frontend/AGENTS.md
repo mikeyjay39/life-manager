@@ -40,6 +40,7 @@ Use `@/` path alias (`tsconfig.json`).
 - Optional `screens.Documents` / `Health` / `Car` register manager routes (life-manager; test-tenant omits them).
 - Hub tiles and `AppMenuBar` manager links both read `tenants/life-manager/manager-registry.ts` (`LIFE_MANAGER_MANAGERS`) for labels/icons/routes. Shared icon chrome: see **Icons (menu and hub)** under Manager UX. Hub may show Coming soon; the menu lists only registered managers. Always keep **Home** and **Log Out**. Documents label is **Documents**.
 - test-tenant has no optional screens → menu is **Home** + **Log Out** only.
+- Optional `terms` (`TenantTerms`: version, title, lastUpdated, draft, sections) drives the public `/terms` page (`components/terms/`) and the **Terms of Service** link on login/signup (`TermsLink`). life-manager sets it in `tenants/life-manager/terms.ts`; test-tenant omits it (no link; `/terms` shows a fallback). Keep `version` equal to the backend `LIFE_MANAGER_TERMS_VERSION` and `e2e/helpers/terms.ts`. `/terms` is public whether logged in or not (`app/_layout.tsx` guard).
 - Follow-up: if the menu bar gets crowded with more managers, consider compact overflow; do not add a hamburger in MVP unless needed.
 - Local dev options: [../docs/development_faq.md](../docs/development_faq.md#multi-tenant-frontend-dev).
 

@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use backend_utils::{EmailAddress, EmailAddressError};
+use chrono::Utc;
 
 use crate::domain::{
     auth_password_hasher::AuthPasswordHasher,
@@ -12,6 +13,7 @@ use crate::domain::{
     principal::{CreateUserError, PrincipalRepository},
     signup_request::{SignupRequest, SignupResponse},
     signup_service::{SignupError, SignupService},
+    terms_policy::{TermsAcceptance, TermsPolicy},
 };
 
 const MIN_PASSWORD_LEN: usize = 8;
@@ -28,6 +30,8 @@ pub struct PrincipalSignupService {
     pub email_sender: Arc<dyn EmailSender>,
     pub app_public_base_url: Option<String>,
     pub tenant: String,
+    /// None for tenants without Terms of Service. Then signup ignores `accepted_terms_version`.
+    pub terms_policy: Option<TermsPolicy>,
 }
 
 fn parse_email(email: &str) -> Result<EmailAddress, SignupError> {
@@ -58,6 +62,7 @@ impl SignupService for PrincipalSignupService {
     async fn signup(&self, signup_req: &SignupRequest) -> Result<SignupResponse, SignupError> {
         let email = parse_email(&signup_req.email)?;
         validate_password(&signup_req.password)?;
+        let terms_acceptance = self.accept_terms(signup_req)?;
 
         let Some(base_url) = self.app_public_base_url.as_ref() else {
             tracing::error!(
@@ -79,7 +84,13 @@ impl SignupService for PrincipalSignupService {
 
         let user_id = self
             .principal_repository
-            .create_user(email.as_str(), &password_hash, &self.tenant, false)
+            .create_user(
+                email.as_str(),
+                &password_hash,
+                &self.tenant,
+                false,
+                terms_acceptance.as_ref(),
+            )
             .await
             .map_err(|err| match err {
                 CreateUserError::DuplicateUsername => SignupError::Validation(
@@ -124,6 +135,23 @@ impl SignupService for PrincipalSignupService {
 }
 
 impl PrincipalSignupService {
+    /// Returns the acceptance to store, or None when the tenant has no terms policy.
+    fn accept_terms(
+        &self,
+        signup_req: &SignupRequest,
+    ) -> Result<Option<TermsAcceptance>, SignupError> {
+        let Some(policy) = self.terms_policy.as_ref() else {
+            return Ok(None);
+        };
+        policy
+            .check_accepted_version(signup_req.accepted_terms_version.as_deref())
+            .map_err(|err| SignupError::Validation(err.message().to_string()))?;
+        Ok(Some(TermsAcceptance {
+            version: policy.current_version().to_string(),
+            accepted_at: Utc::now().naive_utc(),
+        }))
+    }
+
     async fn fail_after_insert(&self, user_id: uuid::Uuid) -> SignupError {
         if self.rollback_signup(user_id).await {
             SignupError::EmailSendFailed(EMAIL_SEND_FAILED_MESSAGE.to_string())
@@ -179,6 +207,7 @@ mod tests {
         duplicate: bool,
         last_username: Mutex<Option<String>>,
         last_active: Mutex<Option<bool>>,
+        last_terms_acceptance: Mutex<Option<TermsAcceptance>>,
         created_ids: Mutex<Vec<Uuid>>,
         deleted_ids: Mutex<Vec<Uuid>>,
     }
@@ -195,12 +224,14 @@ mod tests {
             _password_hash: &str,
             _tenant: &str,
             active: bool,
+            terms_acceptance: Option<&TermsAcceptance>,
         ) -> Result<Uuid, CreateUserError> {
             if self.duplicate {
                 return Err(CreateUserError::DuplicateUsername);
             }
             *self.last_username.lock().unwrap() = Some(username.to_string());
             *self.last_active.lock().unwrap() = Some(active);
+            *self.last_terms_acceptance.lock().unwrap() = terms_acceptance.cloned();
             let id = Uuid::new_v4();
             self.created_ids.lock().unwrap().push(id);
             Ok(id)
@@ -328,6 +359,16 @@ mod tests {
         }
     }
 
+    const CURRENT_TERMS_VERSION: &str = "2026-12-01";
+
+    fn given_request(email: &str, password: &str) -> SignupRequest {
+        SignupRequest {
+            email: email.to_string(),
+            password: password.to_string(),
+            accepted_terms_version: Some(CURRENT_TERMS_VERSION.to_string()),
+        }
+    }
+
     fn given_service(
         duplicate: bool,
         fail_send: bool,
@@ -340,6 +381,7 @@ mod tests {
             duplicate,
             last_username: Mutex::new(None),
             last_active: Mutex::new(None),
+            last_terms_acceptance: Mutex::new(None),
             created_ids: Mutex::new(Vec::new()),
             deleted_ids: Mutex::new(Vec::new()),
         });
@@ -358,6 +400,7 @@ mod tests {
             email_sender: email_sender.clone(),
             app_public_base_url: Some("https://life-manager.jeszenka.com".to_string()),
             tenant: "life-manager".to_string(),
+            terms_policy: Some(TermsPolicy::new(CURRENT_TERMS_VERSION)),
         };
         (service, principal_repository, email_sender)
     }
@@ -366,10 +409,7 @@ mod tests {
     async fn given_valid_signup_when_creating_user_then_sends_verify_email() {
         // Given
         let (service, principals, sender) = given_service(false, false);
-        let req = SignupRequest {
-            email: " user@example.com ".to_string(),
-            password: "password123".to_string(),
-        };
+        let req = given_request(" user@example.com ", "password123");
 
         // When
         let response = service.signup(&req).await.expect("Signup should succeed");
@@ -394,10 +434,7 @@ mod tests {
     async fn given_send_failure_when_signing_up_then_rolls_back_user() {
         // Given
         let (service, principals, _) = given_service(false, true);
-        let req = SignupRequest {
-            email: "user@example.com".to_string(),
-            password: "password123".to_string(),
-        };
+        let req = given_request("user@example.com", "password123");
 
         // When
         let result = service.signup(&req).await;
@@ -413,10 +450,7 @@ mod tests {
     async fn given_duplicate_email_when_signing_up_then_returns_duplicate_error() {
         // Given
         let (service, _, _) = given_service(true, false);
-        let req = SignupRequest {
-            email: "user@example.com".to_string(),
-            password: "password123".to_string(),
-        };
+        let req = given_request("user@example.com", "password123");
 
         // When
         let result = service.signup(&req).await;
@@ -434,10 +468,7 @@ mod tests {
     async fn given_invalid_email_when_signing_up_then_returns_validation_error() {
         // Given
         let (service, _, _) = given_service(false, false);
-        let req = SignupRequest {
-            email: "not-an-email".to_string(),
-            password: "password123".to_string(),
-        };
+        let req = given_request("not-an-email", "password123");
 
         // When
         let result = service.signup(&req).await;
@@ -455,10 +486,7 @@ mod tests {
     async fn given_short_password_when_signing_up_then_returns_validation_error() {
         // Given
         let (service, _, _) = given_service(false, false);
-        let req = SignupRequest {
-            email: "user@example.com".to_string(),
-            password: "short".to_string(),
-        };
+        let req = given_request("user@example.com", "short");
 
         // When
         let result = service.signup(&req).await;
@@ -470,5 +498,86 @@ mod tests {
                 "Password must be at least 8 characters.".to_string()
             ))
         );
+    }
+
+    #[tokio::test]
+    async fn given_current_terms_version_when_signing_up_then_stores_terms_acceptance() {
+        // Given
+        let (service, principals, _) = given_service(false, false);
+        let req = given_request("user@example.com", "password123");
+
+        // When
+        service.signup(&req).await.expect("Signup should succeed");
+
+        // Then
+        let stored = principals.last_terms_acceptance.lock().unwrap().clone();
+        let stored = stored.expect("terms acceptance should be stored");
+        assert_eq!(stored.version, CURRENT_TERMS_VERSION);
+    }
+
+    #[tokio::test]
+    async fn given_missing_terms_version_when_signing_up_then_rejects_without_user_or_email() {
+        // Given
+        let (service, principals, sender) = given_service(false, false);
+
+        for accepted in [None, Some(""), Some("   ")] {
+            let req = SignupRequest {
+                accepted_terms_version: accepted.map(str::to_string),
+                ..given_request("user@example.com", "password123")
+            };
+
+            // When
+            let result = service.signup(&req).await;
+
+            // Then
+            assert_eq!(
+                result.err(),
+                Some(SignupError::Validation(
+                    "You must accept the Terms of Service.".to_string()
+                )),
+                "accepted = {accepted:?}"
+            );
+        }
+        assert!(principals.created_ids.lock().unwrap().is_empty());
+        assert!(sender.sent.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn given_outdated_terms_version_when_signing_up_then_rejects_without_user() {
+        // Given
+        let (service, principals, sender) = given_service(false, false);
+        let req = SignupRequest {
+            accepted_terms_version: Some("2026-01-01".to_string()),
+            ..given_request("user@example.com", "password123")
+        };
+
+        // When
+        let result = service.signup(&req).await;
+
+        // Then
+        assert_eq!(
+            result.err(),
+            Some(SignupError::Validation(
+                "The Terms of Service changed. Reload the page and accept the current version."
+                    .to_string()
+            ))
+        );
+        assert!(principals.created_ids.lock().unwrap().is_empty());
+        assert!(sender.sent.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn given_no_terms_policy_when_signing_up_with_version_then_stores_no_acceptance() {
+        // Given
+        let (mut service, principals, _) = given_service(false, false);
+        service.terms_policy = None;
+        let req = given_request("user@example.com", "password123");
+
+        // When
+        service.signup(&req).await.expect("Signup should succeed");
+
+        // Then
+        assert_eq!(principals.created_ids.lock().unwrap().len(), 1);
+        assert_eq!(*principals.last_terms_acceptance.lock().unwrap(), None);
     }
 }

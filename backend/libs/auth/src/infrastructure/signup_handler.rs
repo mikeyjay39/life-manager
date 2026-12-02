@@ -7,13 +7,24 @@ use crate::domain::signup_request::{SignupRequest, SignupResponse};
 use crate::domain::signup_service::SignupError;
 
 /// Registers a new inactive user and sends a signup verify email.
-/// +--------+     +-----------------------+     +---------------------+     +---------------+
-/// | Client |---->| PrincipalSignupService |---->| INSERT active=false |---->| issue token   |
-/// |        |     | (validate email/pw)    |     | tenant = mount      |     | EmailSender   |
-/// +--------+     +-----------------------+     +---------------------+     +-------+-------+
-///                                                                               |
-///                                              +-- send ok -------------------->+--> 201
+///
+/// ```text
+/// +--------+     +------------------------+     +------------------------+
+/// | Client |---->| PrincipalSignupService |---->| terms policy?          |
+/// |        |     | (validate email/pw)    |     | -> version current?    |
+/// +--------+     +------------------------+     +-----------+------------+
+///                                                           |
+///                           -- missing/outdated --> 400     |
+///                           -- ok / no policy ------------->+
+///                                                           v
+///                +---------------------------------+     +---------------+
+///                | INSERT active=false             |---->| issue token   |
+///                | tenant = mount                  |     | EmailSender   |
+///                | terms_version/accepted_at (opt) |     +-------+-------+
+///                +---------------------------------+             |
+///                                              +-- send ok ----->+--> 201
 ///                                              +-- send fail --> rollback user --> 503
+/// ```
 pub async fn signup(
     State(auth_state): State<AuthState>,
     Json(req): Json<SignupRequest>,
@@ -56,6 +67,7 @@ mod tests {
             principal_login_service::PrincipalLoginService,
             principal_signup_service::PrincipalSignupService,
             signup_request::SignupRequest,
+            terms_policy::TermsPolicy,
             verify_email_service::PrincipalVerifyEmailService,
         },
         infrastructure::{
@@ -78,6 +90,8 @@ mod tests {
         });
     }
 
+    const CURRENT_TERMS_VERSION: &str = "2026-12-01";
+
     async fn given_auth_state(tenant: &str) -> AuthState {
         AuthStateBuilder::new()
             .build(tenant.to_string(), test_pool())
@@ -93,6 +107,7 @@ mod tests {
         let req = SignupRequest {
             email: "new-user@example.com".to_string(),
             password: "password123".to_string(),
+            accepted_terms_version: None,
         };
 
         // When
@@ -102,6 +117,31 @@ mod tests {
 
         // Then
         assert!(response.data.message.contains("Check your email"));
+    }
+
+    #[tokio::test]
+    async fn given_terms_policy_and_no_version_when_signing_up_then_returns_validation_error() {
+        init_test_env();
+        // Given
+        let auth_state = AuthStateBuilder::new()
+            .with_terms_policy(TermsPolicy::new(CURRENT_TERMS_VERSION))
+            .build("life-manager".to_string(), test_pool())
+            .await
+            .expect("build auth state");
+        let req = SignupRequest {
+            email: "no-terms@example.com".to_string(),
+            password: "password123".to_string(),
+            accepted_terms_version: None,
+        };
+
+        // When
+        let result = signup(State(auth_state), Json(req)).await;
+
+        // Then
+        assert!(matches!(
+            result,
+            Err(AppError::Validation(message)) if message == "You must accept the Terms of Service."
+        ));
     }
 
     #[derive(Clone)]
@@ -119,6 +159,7 @@ mod tests {
             _password_hash: &str,
             _tenant: &str,
             _active: bool,
+            _terms_acceptance: Option<&crate::domain::terms_policy::TermsAcceptance>,
         ) -> Result<uuid::Uuid, CreateUserError> {
             Err(CreateUserError::DuplicateUsername)
         }
@@ -192,6 +233,7 @@ mod tests {
                     email_sender: email_sender.clone(),
                     app_public_base_url: Some("http://localhost:8081".to_string()),
                     tenant: "life-manager".to_string(),
+                    terms_policy: Some(TermsPolicy::new(CURRENT_TERMS_VERSION)),
                 }),
                 Arc::new(PrincipalVerifyEmailService {
                     email_token_service,
@@ -207,6 +249,7 @@ mod tests {
         let req = SignupRequest {
             email: "existing@example.com".to_string(),
             password: "password123".to_string(),
+            accepted_terms_version: Some(CURRENT_TERMS_VERSION.to_string()),
         };
 
         // When

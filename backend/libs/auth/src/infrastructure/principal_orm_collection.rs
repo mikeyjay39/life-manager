@@ -7,8 +7,12 @@ use diesel::{ExpressionMethods, OptionalExtension, QueryDsl, RunQueryDsl, Select
 use uuid::Uuid;
 
 use crate::{
-    domain::principal::{
-        CreateUserError, Principal, PrincipalRepository, PrincipalWriteError, UpdatePasswordError,
+    domain::{
+        principal::{
+            CreateUserError, Principal, PrincipalRepository, PrincipalWriteError,
+            UpdatePasswordError,
+        },
+        terms_policy::TermsAcceptance,
     },
     infrastructure::auth_user_entity::{AuthUserEntity, NewAuthUserEntity},
     schema::auth_users,
@@ -68,6 +72,7 @@ impl PrincipalRepository for PrincipalOrmCollection {
         password_hash: &str,
         tenant: &str,
         active: bool,
+        terms_acceptance: Option<&TermsAcceptance>,
     ) -> Result<Uuid, CreateUserError> {
         let user_id = Uuid::new_v4();
         let new_user = NewAuthUserEntity {
@@ -77,6 +82,8 @@ impl PrincipalRepository for PrincipalOrmCollection {
             tenant: tenant.to_string(),
             active,
             created_at: Utc::now().naive_utc(),
+            terms_version: terms_acceptance.map(|terms| terms.version.clone()),
+            terms_accepted_at: terms_acceptance.map(|terms| terms.accepted_at),
         };
 
         let conn = self.pool.get().await.map_err(|e| {
@@ -350,6 +357,7 @@ mod tests {
                 "hashed-password",
                 "life-manager",
                 false,
+                None,
             )
             .await
             .expect("create_user should succeed");
@@ -369,6 +377,41 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn given_terms_acceptance_when_creating_user_then_stores_version_and_time() {
+        init_test_env();
+        // Given
+        let pool = fresh_test_pool();
+        run_migrations(pool.as_ref()).await.expect("run migrations");
+        let repository = PrincipalOrmCollection::new(pool.clone());
+        let accepted_at = chrono::NaiveDate::from_ymd_opt(2026, 12, 1)
+            .and_then(|date| date.and_hms_opt(10, 0, 0))
+            .expect("valid date");
+        let terms = TermsAcceptance {
+            version: "2026-12-01".to_string(),
+            accepted_at,
+        };
+
+        // When
+        repository
+            .create_user(
+                "terms@example.com",
+                "hashed-password",
+                "life-manager",
+                false,
+                Some(&terms),
+            )
+            .await
+            .expect("create_user should succeed");
+
+        // Then
+        let stored =
+            crate::infrastructure::test_support::get_terms_acceptance(&pool, "terms@example.com")
+                .await
+                .expect("read terms");
+        assert_eq!(stored, (Some("2026-12-01".to_string()), Some(accepted_at)));
+    }
+
+    #[tokio::test]
     async fn given_duplicate_username_when_creating_user_then_returns_duplicate_error() {
         init_test_env();
         // Given
@@ -381,7 +424,7 @@ mod tests {
 
         // When
         let result = repository
-            .create_user("dup@example.com", "other-hash", "life-manager", false)
+            .create_user("dup@example.com", "other-hash", "life-manager", false, None)
             .await;
 
         // Then

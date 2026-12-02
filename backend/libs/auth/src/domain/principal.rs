@@ -1,6 +1,8 @@
 use async_trait::async_trait;
 use uuid::Uuid;
 
+use crate::domain::terms_policy::TermsAcceptance;
+
 /**
  * Represents the authenticated user in the system.
  */
@@ -36,12 +38,14 @@ pub trait PrincipalRepository: Sync + Send {
     async fn get_principal(&self, username: &str) -> Option<Box<dyn Principal>>;
 
     /// Inserts a user and returns the new user id.
+    /// `terms_acceptance` is None for tenants without a terms policy.
     async fn create_user(
         &self,
         username: &str,
         password_hash: &str,
         tenant: &str,
         active: bool,
+        terms_acceptance: Option<&TermsAcceptance>,
     ) -> Result<Uuid, CreateUserError>;
 
     /// Replace the password hash for a user id. Does not change `active`.
