@@ -3,15 +3,18 @@ use std::sync::Arc;
 use deadpool_diesel::sqlite::Pool;
 
 use crate::{
-    application::auth_use_cases::AuthUseCases,
+    application::{
+        auth_use_cases::AuthUseCases, principal_login_service::PrincipalLoginService,
+        principal_password_reset_service::PrincipalPasswordResetService,
+        principal_signup_service::PrincipalSignupService,
+        principal_terms_acceptance_service::PrincipalTermsAcceptanceService,
+        principal_verify_email_service::PrincipalVerifyEmailService,
+    },
     domain::email_sender::EmailSender,
     domain::email_token_service::EmailTokenService,
     domain::jwt_secret::jwt_secret,
-    domain::principal_login_service::PrincipalLoginService,
-    domain::principal_password_reset_service::PrincipalPasswordResetService,
-    domain::principal_signup_service::PrincipalSignupService,
+    domain::terms_acceptance_service::TermsAcceptanceService,
     domain::terms_policy::TermsPolicy,
-    domain::verify_email_service::PrincipalVerifyEmailService,
     infrastructure::{
         argon_password_hasher::ArgonPasswordHasher,
         auth_user_seeder::ensure_default_admin_user,
@@ -45,7 +48,8 @@ impl AuthStateBuilder {
         Self { terms_policy: None }
     }
 
-    /// Makes signup require the policy's current Terms version. Tenants without Terms skip this.
+    /// Makes signup, login, and Terms accept require the policy's current Terms version.
+    /// Tenants without Terms skip this.
     pub fn with_terms_policy(mut self, policy: TermsPolicy) -> Self {
         self.terms_policy = Some(policy);
         self
@@ -66,7 +70,11 @@ impl AuthStateBuilder {
     ///         |
     ///         +--> EmailTokenService (SHA-256 hasher + ORM)
     ///         |
-    ///         +--> AuthUseCases { login, signup (+ terms policy?), verify_email, password_reset }
+    ///         +--> terms policy? --yes--> PrincipalTermsAcceptanceService
+    ///         |                  \--no---> None (login skips the Terms check)
+    ///         |
+    ///         +--> AuthUseCases { login, signup (+ terms policy?), verify_email,
+    ///         |                   password_reset, terms_acceptance? }
     ///         |
     ///         +--> AuthState { use_cases, email_sender, app_public_base_url }
     /// ```
@@ -84,11 +92,18 @@ impl AuthStateBuilder {
             hasher: Arc::new(Sha256TokenHasher),
             generator: Arc::new(OsRngOpaqueTokenGenerator),
         });
+        let terms_acceptance_service = self.terms_policy.clone().map(|policy| {
+            Arc::new(PrincipalTermsAcceptanceService {
+                principal_repository: principal_repository.clone(),
+                policy,
+            }) as Arc<dyn TermsAcceptanceService>
+        });
         Ok(AuthState {
             use_cases: Arc::new(AuthUseCases::new(
                 Arc::new(PrincipalLoginService {
                     principal_repository: principal_repository.clone(),
                     password_hasher: password_hasher.clone(),
+                    tenant: tenant.clone(),
                 }),
                 Arc::new(PrincipalSignupService {
                     principal_repository: principal_repository.clone(),
@@ -111,6 +126,7 @@ impl AuthStateBuilder {
                     app_public_base_url: app_public_base_url.clone(),
                     tenant: tenant.clone(),
                 }),
+                terms_acceptance_service,
                 tenant,
             )),
             pool,

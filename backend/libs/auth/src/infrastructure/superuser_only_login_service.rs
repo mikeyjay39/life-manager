@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::{
     domain::{
-        login_request::LoginRequest,
+        login_credentials::LoginCredentials,
         login_service::{LoginResult, LoginService},
     },
     infrastructure::auth_user_seeder::admin_user_uuid,
@@ -45,13 +45,14 @@ impl SuperuserOnlyLoginService {
 
 #[async_trait]
 impl LoginService for SuperuserOnlyLoginService {
-    async fn login(&self, login_req: &LoginRequest) -> Result<LoginResult, String> {
-        let LoginRequest { username, password } = login_req;
+    async fn login(&self, login_req: &LoginCredentials) -> Result<LoginResult, String> {
+        let LoginCredentials { username, password } = login_req;
 
         if username == &self.admin_username && password == &self.admin_password {
             Ok(LoginResult {
                 user_id: self.admin_user_id,
                 tenant: self.tenant.clone(),
+                terms_version: None,
             })
         } else {
             Err("Invalid user credentials".to_string())
@@ -63,7 +64,8 @@ impl LoginService for SuperuserOnlyLoginService {
 mod tests {
 
     use crate::{
-        domain::login_request::LoginRequest, infrastructure::auth_user_seeder::admin_user_uuid,
+        domain::login_credentials::LoginCredentials,
+        infrastructure::auth_user_seeder::admin_user_uuid,
     };
 
     use super::*;
@@ -75,7 +77,7 @@ mod tests {
             "password".to_string(),
             "test_tenant".to_string(),
         );
-        let login_req = LoginRequest {
+        let login_req = LoginCredentials {
             username: "admin".to_string(),
             password: "password".to_string(),
         };

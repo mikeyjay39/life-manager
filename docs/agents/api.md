@@ -8,13 +8,15 @@ Parent hub: [../../AGENTS.md](../../AGENTS.md). Routing diagrams: [../architectu
 |----------|--------|
 | `GET /api/health` | Returns `"up"` |
 | `GET /api/version` | Build/git revision string |
-| `POST /life-manager/api/v1/auth/login` | JWT login |
+| `POST /life-manager/api/v1/auth/login` | Body `{ username, password }`. `200 { token }` when the user accepted the current Terms version. Correct password but `terms_version` not current (also `NULL`) → `403 { error: "terms_acceptance_required", message: "You must accept the Terms of Service to continue.", current_terms_version }` with no `token`. Bad credentials → `401 unauthorized` (the password check comes first). See **Terms at login** below. |
+| `POST /life-manager/api/v1/auth/terms/accept` | Public. Body `{ email, password, version }` (AcceptTermsRequest). Checks credentials like login, then stores `terms_version` and `terms_accepted_at`, then returns `200 { token }` (LoginResponse). Wrong password, unknown email, inactive user, or other-tenant user → `401` with the same body as a failed login. `version` not current → `400 validation_error` "The Terms of Service changed. Reload the page and accept the current version.". Both errors change no row. A second accept of the current version → `200` with a new JWT. |
 | `POST /life-manager/api/v1/auth/signup` | Body `{ email, password, accepted_terms_version }`. The tenant has a terms policy, so `accepted_terms_version` must equal the current version (`LIFE_MANAGER_TERMS_VERSION`). Missing, empty, or whitespace value → `400 validation_error` "You must accept the Terms of Service.". Other version → `400 validation_error` "The Terms of Service changed. Reload the page and accept the current version.". Both make no user and send no email. Create inactive user (email stored as `username`); stores `terms_version` and `terms_accepted_at`; issues `signup_verify` token; sends verify email via `EmailSender` with `{APP_PUBLIC_BASE_URL}/verify-email?token=...`; returns check-email message; no JWT. Send failure after insert rolls back the user and returns `503 service_unavailable`. |
 | `POST /life-manager/api/v1/auth/verify-email` | Body `{ token }`. Sets `active=true` for a valid `signup_verify` token, then consumes it; returns success message; **no JWT**. Invalid/expired/used → `400 validation_error`. Server fault → `500`. |
 | `POST /life-manager/api/v1/auth/password-reset/request` | Request password reset `{ email }`; always same generic success; mail only for active users (`APP_PUBLIC_BASE_URL` link) |
 | `POST /life-manager/api/v1/auth/password-reset/confirm` | Confirm reset `{ token, new_password }`; updates hash; consumes one-time token |
 | `GET /life-manager/api/v1/auth/protected` | Auth smoke test |
-| `POST /test-tenant/api/v1/auth/login` | JWT login (test-tenant pilot) |
+| `POST /test-tenant/api/v1/auth/login` | JWT login (test-tenant pilot). No Terms policy, so no `403`. |
+| `POST /test-tenant/api/v1/auth/terms/accept` | `404 not_found`. The route is mounted for every tenant, but test-tenant has no Terms. |
 | `POST /test-tenant/api/v1/auth/signup` | Create inactive user (test-tenant pilot); same verify-email flow as life-manager. No terms policy: `accepted_terms_version` is optional and ignored; `terms_version` and `terms_accepted_at` stay `NULL`. |
 | `POST /test-tenant/api/v1/auth/verify-email` | Same as life-manager verify-email (test-tenant pilot) |
 | `POST /test-tenant/api/v1/auth/password-reset/request` | Password-reset request (test-tenant pilot) |
@@ -109,6 +111,14 @@ Normal signup path: **email verification, then login**. Manual SQLite activation
   - On success, the insert stores `auth_users.terms_version` (current version) and `auth_users.terms_accepted_at` (UTC now).
   - A tenant without a terms policy (test-tenant) ignores the field and stores `NULL` in both columns. Rows from before the migration also have `NULL`.
   - The life-manager version is `LIFE_MANAGER_TERMS_VERSION` in `backend/libs/life-manager/src/life_manager_terms.rs`. Change it together with the frontend tenant module and `e2e/helpers/terms.ts`.
+- Terms at login (tenants with a terms policy, today life-manager):
+  - Login checks the password before the Terms version. A wrong password always gives `401`, so it shows nothing about the Terms state.
+  - Correct password and an accepted version that is not current (or `NULL`) → `403 terms_acceptance_required` with `current_terms_version` and no JWT. The client shows the Terms and calls `POST .../auth/terms/accept`.
+  - Accept checks the credentials again with the same code as login. All credential failures give the same `401` body as a failed login.
+  - Login and accept issue the same JWT (`issue_jwt`, 1 hour). There is no Terms claim in the JWT. The `AuthUser` extractor does not check Terms.
+  - A JWT issued before a Terms version change works until it expires (1 hour). The next login gets `403`.
+  - Credentials are only in the JSON body, never in the URL. Neither endpoint logs the body or the password. They log only the username or email.
+  - There is no rate limit on login or accept yet. Follow-up: #344.
 - Signup (`POST .../auth/signup`) accepts `{ email, password, accepted_terms_version? }`, stores the email in `auth_users.username`, inserts with `active = false`, issues a `signup_verify` token, and sends email via `EmailSender` with link `{APP_PUBLIC_BASE_URL}/verify-email?token=...`. Returns `201` with a check-email message (no JWT). Duplicate email → `400 validation_error`. If send fails after insert, the user (and tokens) are rolled back and the API returns `503 service_unavailable`.
 - Verify (`POST .../auth/verify-email`) accepts `{ token }`, sets `active = true` for a valid `signup_verify` token, then consumes the token, and returns a success message (**no JWT**). Invalid, expired, or reused token → `400 validation_error` and activates no user. Server faults → `500 internal_error`. After verify, the user logs in with `POST .../auth/login`.
 - Password reset request (`POST .../auth/password-reset/request`) accepts `{ email }` and always returns the same generic success message. Mail is sent only when an **active** user exists for that email on the tenant mount. Unknown, inactive, or wrong-tenant emails get the same success with no mail. Link path: `{APP_PUBLIC_BASE_URL}/reset-password?token=...` (do not hard-code the origin).

@@ -11,14 +11,12 @@ use crate::domain::{
     email_token_purpose::EmailTokenPurpose,
     email_token_service::EmailTokenService,
     principal::{CreateUserError, PrincipalRepository},
-    signup_request::{SignupRequest, SignupResponse},
+    signup_command::SignupCommand,
     signup_service::{SignupError, SignupService},
     terms_policy::{TermsAcceptance, TermsPolicy},
 };
 
 const MIN_PASSWORD_LEN: usize = 8;
-const SIGNUP_SUCCESS_MESSAGE: &str =
-    "Account created. Check your email to verify your account before you sign in.";
 const VERIFY_EMAIL_SUBJECT: &str = "Verify your Life Manager account";
 const EMAIL_SEND_FAILED_MESSAGE: &str =
     "Could not send the verification email. Please try signing up again in a few minutes.";
@@ -59,7 +57,7 @@ fn build_verify_link(base_url: &str, raw_token: &str) -> String {
 
 #[async_trait]
 impl SignupService for PrincipalSignupService {
-    async fn signup(&self, signup_req: &SignupRequest) -> Result<SignupResponse, SignupError> {
+    async fn signup(&self, signup_req: &SignupCommand) -> Result<(), SignupError> {
         let email = parse_email(&signup_req.email)?;
         validate_password(&signup_req.password)?;
         let terms_acceptance = self.accept_terms(signup_req)?;
@@ -128,9 +126,7 @@ impl SignupService for PrincipalSignupService {
             return Err(self.fail_after_insert(user_id).await);
         }
 
-        Ok(SignupResponse {
-            message: SIGNUP_SUCCESS_MESSAGE.to_string(),
-        })
+        Ok(())
     }
 }
 
@@ -138,7 +134,7 @@ impl PrincipalSignupService {
     /// Returns the acceptance to store, or None when the tenant has no terms policy.
     fn accept_terms(
         &self,
-        signup_req: &SignupRequest,
+        signup_req: &SignupCommand,
     ) -> Result<Option<TermsAcceptance>, SignupError> {
         let Some(policy) = self.terms_policy.as_ref() else {
             return Ok(None);
@@ -264,6 +260,14 @@ mod tests {
             self.deleted_ids.lock().unwrap().push(user_id);
             Ok(())
         }
+
+        async fn record_terms_acceptance(
+            &self,
+            _user_id: uuid::Uuid,
+            _acceptance: &crate::domain::terms_policy::TermsAcceptance,
+        ) -> Result<(), crate::domain::principal::PrincipalWriteError> {
+            Ok(())
+        }
     }
 
     struct StubHasher;
@@ -361,8 +365,8 @@ mod tests {
 
     const CURRENT_TERMS_VERSION: &str = "2026-12-01";
 
-    fn given_request(email: &str, password: &str) -> SignupRequest {
-        SignupRequest {
+    fn given_request(email: &str, password: &str) -> SignupCommand {
+        SignupCommand {
             email: email.to_string(),
             password: password.to_string(),
             accepted_terms_version: Some(CURRENT_TERMS_VERSION.to_string()),
@@ -412,10 +416,9 @@ mod tests {
         let req = given_request(" user@example.com ", "password123");
 
         // When
-        let response = service.signup(&req).await.expect("Signup should succeed");
+        service.signup(&req).await.expect("Signup should succeed");
 
         // Then
-        assert!(response.message.contains("Check your email"));
         assert_eq!(
             principals.last_active.lock().unwrap().as_ref(),
             Some(&false)
@@ -521,7 +524,7 @@ mod tests {
         let (service, principals, sender) = given_service(false, false);
 
         for accepted in [None, Some(""), Some("   ")] {
-            let req = SignupRequest {
+            let req = SignupCommand {
                 accepted_terms_version: accepted.map(str::to_string),
                 ..given_request("user@example.com", "password123")
             };
@@ -546,7 +549,7 @@ mod tests {
     async fn given_outdated_terms_version_when_signing_up_then_rejects_without_user() {
         // Given
         let (service, principals, sender) = given_service(false, false);
-        let req = SignupRequest {
+        let req = SignupCommand {
             accepted_terms_version: Some("2026-01-01".to_string()),
             ..given_request("user@example.com", "password123")
         };
