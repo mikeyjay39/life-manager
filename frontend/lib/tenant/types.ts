@@ -21,9 +21,24 @@ export type TenantMeta = {
   theme?: TenantTheme;
 };
 
+export type TermsSection = { heading: string; body: string };
+
+export type TenantTerms = {
+  /** Must equal the backend tenant terms version. */
+  version: string;
+  title: string;
+  /** ISO date YYYY-MM-DD shown as "Last updated". */
+  lastUpdated: string;
+  /** True until the owner reviews the text. Shows a banner. */
+  draft: boolean;
+  sections: readonly TermsSection[];
+};
+
 /** Frontend mirror of backend TenantMount — one module per tenant product. */
 export type TenantModule = TenantMeta & {
   screens: TenantScreens;
+  /** Optional. life-manager has Terms; test-tenant omits it. */
+  terms?: TenantTerms;
 };
 
 export type TenantResolutionSource =
