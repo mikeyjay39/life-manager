@@ -88,7 +88,7 @@ Domain, application, and infrastructure feature modules live under flat aggregat
 - Set the policy with `AuthStateBuilder::with_terms_policy`. life-manager sets it from `LIFE_MANAGER_TERMS_VERSION` in `libs/life-manager/src/life_manager_terms.rs`.
 - Keep `LIFE_MANAGER_TERMS_VERSION` equal to `version` in `frontend/tenants/life-manager/terms.ts` and to `e2e/helpers/terms.ts`.
 - Accept use case: `TermsAcceptanceService` port with the `PrincipalTermsAcceptanceService` implementation (`libs/auth/src/domain/`).
-- Login and accept share `authenticate_for_mount` (`infrastructure/credential_check.rs`) and `issue_jwt` (`infrastructure/jwt_issuer.rs`). Do not copy the credential check or the JWT code.
+- Login and accept share `LoginService::login` (password and tenant check) and `Jwt::issue` (`domain/jwt.rs`). Do not copy the credential check or the JWT code.
 - Routes, the login `403` body, and the accept fields: [../docs/agents/api.md](../docs/agents/api.md#auth). Steps to change the Terms: [../docs/development_faq.md](../docs/development_faq.md#terms-of-service).
 
 ## API wiring
