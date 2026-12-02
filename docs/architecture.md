@@ -133,6 +133,7 @@ flowchart LR
 | Public path | Handler |
 |-------------|---------|
 | `/life-manager/api/v1/auth/login` | `auth` crate — login |
+| `/life-manager/api/v1/auth/terms/accept` | `auth` crate — accept the current Terms and get a JWT |
 | `/life-manager/api/v1/documents` | `life-manager` — list / create documents |
 | `/life-manager/api/v1/documents/{id}` | `life-manager` — get document by UUID |
 | `/life-manager/api/v1/documents/extract` | `life-manager` — read Document fields from a file through Cloudflare Workers AI |
@@ -157,6 +158,37 @@ flowchart LR
 Full request/response notes: [agents/api.md](agents/api.md). The v1 API prefix is resolved at runtime from the active tenant module (`frontend/lib/tenant/` → `configureApiClient`). Ops endpoints stay at **`/api/*`** so health checks do not move when product APIs are namespaced.
 
 **Proton document upload (web):** file bytes go to Proton Drive from the browser; the backend stores metadata only via `POST /documents/json`. Sequence and trust-boundary diagrams: [development_faq.md — Proton upload workflow](development_faq.md#upload-workflow).
+
+## Auth and Terms of Service
+
+Tenants with a Terms policy (today life-manager) gate signup and login on the current Terms version. The test-tenant has no Terms. The JWT has no Terms claim. API detail: [agents/api.md](agents/api.md#auth). Steps to change the Terms: [development_faq.md](development_faq.md#terms-of-service).
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant FE as Frontend
+  participant API as Backend auth
+  participant DB as auth_users
+
+  U->>FE: Sign up and tick the Terms checkbox
+  FE->>API: POST .../auth/signup {email, password, accepted_terms_version}
+  API->>DB: INSERT terms_version, terms_accepted_at
+  API-->>FE: 201 check-email message (no JWT)
+
+  U->>FE: Log in
+  FE->>API: POST .../auth/login {username, password}
+  alt Terms version is current
+    API-->>FE: 200 {token}
+  else Terms version is old or NULL
+    API-->>FE: 403 terms_acceptance_required {current_terms_version} (no JWT)
+    Note over FE: Keep email and password in AuthContext memory only.<br/>Open the /accept-terms screen.
+    U->>FE: Accept the Terms
+    FE->>API: POST .../auth/terms/accept {email, password, version}
+    API->>DB: UPDATE terms_version, terms_accepted_at
+    API-->>FE: 200 {token}
+    Note over FE: Store the JWT. Clear the credentials.
+  end
+```
 
 ## Production deployment
 

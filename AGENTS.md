@@ -105,6 +105,7 @@ Run/test/deploy details: [README.md](README.md). CI on `main`: tests → ECR →
 - Do not hand-edit `backend/libs/*/src/schema.rs`. Regenerate it from a throwaway database (see **Database** above).
 - Do not edit: `backend/rev.txt`, `backend/target/`, `frontend/node_modules/`.
 - No secrets in commits; see git-crypt in development FAQ.
+- **Terms of Service:** update the Terms text and bump the terms version if the change adds a feature, a new third-party service (for example AI, OCR, storage, email), new collection or use of personal data, or a significant change to liability. Small fixes, refactors, and test-only changes do not need a Terms change. The test-tenant has no Terms. See [how to change the Terms](docs/development_faq.md#terms-of-service).
 
 ## Definition of done
 
@@ -112,6 +113,7 @@ Run/test/deploy details: [README.md](README.md). CI on `main`: tests → ECR →
 - [ ] Tests per [docs/agents/testing.md](docs/agents/testing.md) when behavior changed
 - [ ] **ASCII workflow diagrams** — new multi-step workflows (orchestration across layers, services, or non-trivial branching) include an ASCII UML diagram as a code comment on the entry point (handler, use case, screen/hook). Use a **sequence** diagram for call/message order; **activity** for branches/steps; both only when both help. Example: [`create_document` in `document_handler.rs`](backend/libs/life-manager/src/infrastructure/document/document_handler.rs). When changing existing workflows: update an existing diagram if the flow changed materially; add one if missing and non-trivial; skip trivial one-step CRUD.
 - [ ] Agent docs updated if workflows changed
+- [ ] Terms of Service checked; text and version updated if the change needs it ([how to bump](docs/development_faq.md#terms-of-service))
 - [ ] User told if they must apply migrations or change env
 
 ## When unsure
