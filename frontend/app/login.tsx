@@ -8,12 +8,13 @@ import { ThemedView } from '@/components/themed-view';
 import { ThemedText } from '@/components/themed-text';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTenant } from '@/lib/tenant/TenantContext';
-import { useTenantBranding } from '@/lib/tenant/TenantThemeContext';
+import { useColorPalette, useTenantBranding } from '@/lib/tenant/TenantThemeContext';
 
 export default function LoginScreen() {
-  const { login, isAuthenticated } = useAuth();
+  const { login, isAuthenticated, isSignInAgainRequired } = useAuth();
   const { tenant } = useTenant();
   const { copy, assets } = useTenantBranding();
+  const palette = useColorPalette();
 
   React.useEffect(() => {
     if (isAuthenticated) {
@@ -23,6 +24,11 @@ export default function LoginScreen() {
 
   const handleSubmit = async (username: string, password: string) => {
     const result = await login(username, password);
+    if (result.termsRequired) {
+      router.replace('/accept-terms');
+      // Not a login error: the form shows nothing and the accept screen opens.
+      return { success: true };
+    }
     if (result.success) {
       router.replace('/(tabs)');
     }
@@ -43,6 +49,15 @@ export default function LoginScreen() {
           <ThemedText type="subtitle" style={styles.subtitle}>
             {copy.loginSubtitle}
           </ThemedText>
+
+          {isSignInAgainRequired ? (
+            <ThemedText
+              accessibilityRole="alert"
+              style={[styles.notice, { color: palette.danger }]}
+            >
+              Sign in again.
+            </ThemedText>
+          ) : null}
 
           <LoginForm onSubmit={handleSubmit} />
 
@@ -91,6 +106,10 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 40,
     opacity: 0.7,
+  },
+  notice: {
+    textAlign: 'center',
+    marginBottom: 16,
   },
   link: {
     marginTop: 24,
