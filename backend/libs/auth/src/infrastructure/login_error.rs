@@ -5,7 +5,9 @@ use axum::{
 };
 use backend_utils::AppError;
 
-use crate::domain::terms_request::TermsAcceptanceRequiredDto;
+use crate::{
+    domain::jwt::JwtIssueError, infrastructure::terms_api_types::TermsAcceptanceRequiredDto,
+};
 
 const TERMS_ACCEPTANCE_REQUIRED_CODE: &str = "terms_acceptance_required";
 const TERMS_ACCEPTANCE_REQUIRED_MESSAGE: &str = "You must accept the Terms of Service to continue.";
@@ -24,6 +26,17 @@ pub enum LoginError {
 impl From<AppError> for LoginError {
     fn from(error: AppError) -> Self {
         LoginError::App(error)
+    }
+}
+
+impl From<JwtIssueError> for AppError {
+    fn from(error: JwtIssueError) -> Self {
+        match error {
+            JwtIssueError::SecretUnavailable => {
+                AppError::internal_err_from_msg("JWT secret is not available")
+            }
+            JwtIssueError::Encode => AppError::internal_err_from_msg("Could not encode the JWT"),
+        }
     }
 }
 

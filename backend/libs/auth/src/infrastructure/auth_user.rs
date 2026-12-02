@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::{
     AuthState,
-    domain::{jwt_secret::jwt_secret, login_request::Claims},
+    domain::{jwt::Claims, jwt_secret::jwt_secret},
 };
 
 #[derive(Debug, Clone, Default)]

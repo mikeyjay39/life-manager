@@ -3,17 +3,18 @@ use std::sync::Arc;
 use deadpool_diesel::sqlite::Pool;
 
 use crate::{
-    application::auth_use_cases::AuthUseCases,
+    application::{
+        auth_use_cases::AuthUseCases, principal_login_service::PrincipalLoginService,
+        principal_password_reset_service::PrincipalPasswordResetService,
+        principal_signup_service::PrincipalSignupService,
+        principal_terms_acceptance_service::PrincipalTermsAcceptanceService,
+        principal_verify_email_service::PrincipalVerifyEmailService,
+    },
     domain::email_sender::EmailSender,
     domain::email_token_service::EmailTokenService,
     domain::jwt_secret::jwt_secret,
-    domain::principal_login_service::PrincipalLoginService,
-    domain::principal_password_reset_service::PrincipalPasswordResetService,
-    domain::principal_signup_service::PrincipalSignupService,
-    domain::principal_terms_acceptance_service::PrincipalTermsAcceptanceService,
     domain::terms_acceptance_service::TermsAcceptanceService,
     domain::terms_policy::TermsPolicy,
-    domain::verify_email_service::PrincipalVerifyEmailService,
     infrastructure::{
         argon_password_hasher::ArgonPasswordHasher,
         auth_user_seeder::ensure_default_admin_user,
@@ -102,6 +103,7 @@ impl AuthStateBuilder {
                 Arc::new(PrincipalLoginService {
                     principal_repository: principal_repository.clone(),
                     password_hasher: password_hasher.clone(),
+                    tenant: tenant.clone(),
                 }),
                 Arc::new(PrincipalSignupService {
                     principal_repository: principal_repository.clone(),
