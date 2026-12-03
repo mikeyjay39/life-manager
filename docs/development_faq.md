@@ -232,6 +232,8 @@ sqlite3 ./data/dev-test.db \
 
 The **Extract From File** button on `DocumentCreateForm` reads an image or PDF and fills the empty form fields. It works in create mode and draft mode, on web and native, with or without Proton. On native devices, the **Scan Document** button takes a photo with the camera and sends it the same way. The extract file or scan is not the attached file, and the backend does not store it. The user checks the fields and then submits the form with the normal create flow.
 
+The edit form of an existing document (`DocumentList`) has the same two buttons and the same rules. It uses the same hook, `useDocumentExtraction`. It fills empty fields only, and it fills tags only when the tags field is empty. The extract file or scan never replaces the attached file. The list reads the extraction limits once, when it mounts. Close, cancel, save, or open of another document resets the banner and deletes the scan. Overwrite of filled fields comes in a later story (#356).
+
 ### Sequence
 
 ```mermaid
