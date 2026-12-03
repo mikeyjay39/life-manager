@@ -1,0 +1,224 @@
+import { act, renderHook, waitFor } from '@testing-library/react-native';
+import * as DocumentPicker from 'expo-document-picker';
+import { useAuth } from '@/contexts/AuthContext';
+import { apiFetch } from '@/lib/api/client';
+import { captureScan, deleteScan, isScanAvailable } from '@/lib/document-scan';
+import { useDocumentExtraction } from './use-document-extraction';
+
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: vi.fn(),
+}));
+
+vi.mock('@/lib/api/client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/api/client')>();
+  return { ...actual, apiFetch: vi.fn() };
+});
+
+vi.mock('expo-document-picker', () => ({
+  getDocumentAsync: vi.fn(),
+}));
+
+vi.mock('@/lib/document-scan', () => ({
+  captureScan: vi.fn(),
+  deleteScan: vi.fn().mockResolvedValue(undefined),
+  isScanAvailable: vi.fn().mockReturnValue(true),
+}));
+
+const mockUseAuth = vi.mocked(useAuth);
+const mockApiFetch = vi.mocked(apiFetch);
+const mockGetDocumentAsync = vi.mocked(DocumentPicker.getDocumentAsync);
+const mockCaptureScan = vi.mocked(captureScan);
+const mockDeleteScan = vi.mocked(deleteScan);
+const mockIsScanAvailable = vi.mocked(isScanAvailable);
+
+const limits = {
+  daily_limit_per_user: 5,
+  remaining_today: 3,
+  max_file_bytes: 10485760,
+  max_pdf_pages: 3,
+};
+const fields = {
+  title: 'Title',
+  content: 'Content',
+  tags: [],
+  issued_date: null,
+  expire_date: null,
+};
+const scanUri = 'file:///cache/scan.jpg';
+const scanResult = {
+  status: 'captured',
+  scan: { uri: scanUri, name: 'scan.jpg', mimeType: 'image/jpeg', size: 1000 },
+} as Awaited<ReturnType<typeof captureScan>>;
+const successBanner = { tone: 'success', message: 'applied' } as const;
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status });
+}
+
+function pending() {
+  let resolve!: (response: Response) => void;
+  const promise = new Promise<Response>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+function mockRoutes(extract: () => Response | Promise<Response>, limitsResponse?: () => Response) {
+  mockApiFetch.mockImplementation(async (path) =>
+    path === '/documents/extract/limits'
+      ? (limitsResponse ?? (() => json(limits)))()
+      : extract()
+  );
+}
+
+function renderExtraction() {
+  const onFieldsExtracted = vi.fn(() => successBanner);
+  const view = renderHook(() => useDocumentExtraction({ onFieldsExtracted, blocked: false }));
+  return { ...view, onFieldsExtracted };
+}
+
+describe('useDocumentExtraction', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseAuth.mockReturnValue({ token: 'tok', handleUnauthorized: vi.fn() } as unknown as ReturnType<
+      typeof useAuth
+    >);
+    mockIsScanAvailable.mockReturnValue(true);
+    mockCaptureScan.mockResolvedValue(scanResult);
+    mockDeleteScan.mockResolvedValue(undefined);
+    mockGetDocumentAsync.mockResolvedValue({
+      canceled: false,
+      assets: [{ uri: 'file:///x/a.png', name: 'a.png', mimeType: 'image/png', size: 10 }],
+    } as Awaited<ReturnType<typeof DocumentPicker.getDocumentAsync>>);
+    mockRoutes(() => json({ fields, limits: { ...limits, remaining_today: 2 } }));
+  });
+
+  it('loads the limits once on mount', async () => {
+    const { result, rerender } = renderExtraction();
+    await waitFor(() => {
+      expect(result.current.limits).toEqual(limits);
+    });
+    rerender({});
+    expect(mockApiFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the buttons enabled when the limits request fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockRoutes(() => json({}), () => new Response('error', { status: 500 }));
+    const { result } = renderExtraction();
+    await waitFor(() => {
+      expect(warn).toHaveBeenCalled();
+    });
+    expect(result.current.limits).toBeNull();
+    expect(result.current.noExtractionsLeft).toBe(false);
+  });
+
+  it('calls the handler with the file name and shows its banner after a file extraction', async () => {
+    const { result, onFieldsExtracted } = renderExtraction();
+    await waitFor(() => {
+      expect(result.current.limits).not.toBeNull();
+    });
+
+    await act(async () => {
+      await result.current.extractFromFile();
+    });
+
+    expect(onFieldsExtracted).toHaveBeenCalledWith(fields, 'a.png');
+    expect(result.current.feedback).toEqual(successBanner);
+    expect(result.current.limits?.remaining_today).toBe(2);
+  });
+
+  it('calls the handler with the scan label and deletes the scan after a scan', async () => {
+    const { result, onFieldsExtracted } = renderExtraction();
+    await waitFor(() => {
+      expect(result.current.limits).not.toBeNull();
+    });
+
+    await act(async () => {
+      await result.current.scanDocument();
+    });
+
+    expect(onFieldsExtracted).toHaveBeenCalledWith(fields, 'the scanned page');
+    expect(mockDeleteScan).toHaveBeenCalledWith(scanUri);
+  });
+
+  it('shows an error, updates the limits, and deletes the scan after a 429', async () => {
+    mockRoutes(() =>
+      json(
+        { error: 'daily_limit', message: 'Limit reached', limits: { ...limits, remaining_today: 0 } },
+        429
+      )
+    );
+    const { result, onFieldsExtracted } = renderExtraction();
+    await waitFor(() => {
+      expect(result.current.limits).not.toBeNull();
+    });
+
+    await act(async () => {
+      await result.current.scanDocument();
+    });
+
+    expect(onFieldsExtracted).not.toHaveBeenCalled();
+    expect(result.current.feedback?.tone).toBe('error');
+    expect(result.current.noExtractionsLeft).toBe(true);
+    expect(mockDeleteScan).toHaveBeenCalledWith(scanUri);
+  });
+
+  it('skips the handler and the banner when reset runs during a request, then deletes the scan', async () => {
+    const request = pending();
+    mockRoutes(() => request.promise);
+    const { result, onFieldsExtracted } = renderExtraction();
+    await waitFor(() => {
+      expect(result.current.limits).not.toBeNull();
+    });
+
+    let run!: Promise<void>;
+    act(() => {
+      run = result.current.scanDocument();
+    });
+    await waitFor(() => {
+      expect(result.current.extracting).toBe(true);
+    });
+    act(() => {
+      result.current.reset();
+    });
+    expect(mockDeleteScan).not.toHaveBeenCalled();
+
+    await act(async () => {
+      request.resolve(json({ fields, limits }));
+      await run;
+    });
+
+    expect(onFieldsExtracted).not.toHaveBeenCalled();
+    expect(result.current.feedback).toBeNull();
+    expect(mockDeleteScan).toHaveBeenCalledTimes(1);
+    expect(mockDeleteScan).toHaveBeenCalledWith(scanUri);
+  });
+
+  it('deletes the scan once after the request when the host unmounts during a request', async () => {
+    const request = pending();
+    mockRoutes(() => request.promise);
+    const { result, unmount, onFieldsExtracted } = renderExtraction();
+    await waitFor(() => {
+      expect(result.current.limits).not.toBeNull();
+    });
+
+    let run!: Promise<void>;
+    act(() => {
+      run = result.current.scanDocument();
+    });
+    await waitFor(() => {
+      expect(result.current.extracting).toBe(true);
+    });
+    unmount();
+    expect(mockDeleteScan).not.toHaveBeenCalled();
+
+    await act(async () => {
+      request.resolve(json({ fields, limits }));
+      await run;
+    });
+
+    expect(onFieldsExtracted).not.toHaveBeenCalled();
+    expect(mockDeleteScan).toHaveBeenCalledTimes(1);
+  });
+});

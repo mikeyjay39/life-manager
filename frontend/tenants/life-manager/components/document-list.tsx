@@ -19,6 +19,7 @@ import { FieldLabel } from '@/components/ui/field-label';
 import {
   ManagerFeedbackBanner,
   useManagerFeedback,
+  type ManagerFeedbackState,
 } from '@/components/ui/manager-feedback';
 import { ManagerListSkeleton } from '@/components/ui/manager-list-skeleton';
 import { ManagerStickyFilterChrome } from '@/components/ui/manager-sticky-filter-chrome';
@@ -26,14 +27,23 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useProtonConnect } from '@/contexts/ProtonConnectContext';
 import { useWebEscapeClose } from '@/hooks/use-web-escape-close';
 import { apiFetch, authenticatedFetch } from '@/lib/api/client';
-import type { DocumentDto, UpdateDocumentCommand } from '@/lib/api/types';
+import type {
+  DocumentDto,
+  ExtractedDocumentFieldsDto,
+  UpdateDocumentCommand,
+} from '@/lib/api/types';
 import { useColorPalette } from '@/lib/tenant/TenantThemeContext';
 import type { ProtonPreviewResult } from '@/lib/proton-drive/types';
 import DocumentGrid, { DOCUMENT_GRID_WIDTH } from './document-grid';
 import DocumentProtonPreview from './document-proton-preview';
 import { formatDisplayDate as formatLocaleDisplayDate } from '@/lib/format/display';
+import { DocumentExtractControls } from './document-extract-controls';
+import { useDocumentExtraction } from './use-document-extraction';
 import {
+  extractionBannerMessage,
   formatIsoDateForInput,
+  mergeExtractedFields,
+  type DocumentFormInput,
   parseOptionalDateInput,
   parseDocumentDto,
   parseTags,
@@ -109,6 +119,45 @@ export default function DocumentList({
   const [deleteDialogVisible, setDeleteDialogVisible] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const { feedback, showSuccess, showError, dismiss, clearError } = useManagerFeedback();
+  // The extract merge runs after an await, so it reads the latest values here.
+  const editValuesRef = useRef<DocumentFormInput>({
+    title: '',
+    content: '',
+    tagsInput: '',
+    issuedDateInput: '',
+    expireDateInput: '',
+  });
+
+  useEffect(() => {
+    editValuesRef.current = {
+      title: editTitle,
+      content: editContent,
+      tagsInput: editTagsInput,
+      issuedDateInput: editIssuedDateInput,
+      expireDateInput: editExpireDateInput,
+    };
+  }, [editTitle, editContent, editTagsInput, editIssuedDateInput, editExpireDateInput]);
+
+  // Empty initial tags: the edit form fills tags only when the tags field is empty.
+  const applyEditExtractedFields = (
+    fields: ExtractedDocumentFieldsDto,
+    sourceName: string
+  ): ManagerFeedbackState => {
+    const { next, filledCount } = mergeExtractedFields(editValuesRef.current, fields, '');
+    setEditTitle(next.title);
+    setEditContent(next.content);
+    setEditTagsInput(next.tagsInput);
+    setEditIssuedDateInput(next.issuedDateInput);
+    setEditExpireDateInput(next.expireDateInput);
+    editValuesRef.current = next;
+    return { tone: 'success', message: extractionBannerMessage(sourceName, filledCount) };
+  };
+
+  const extraction = useDocumentExtraction({
+    blocked: saving,
+    onFieldsExtracted: applyEditExtractedFields,
+  });
+  const resetExtraction = extraction.reset;
 
   const isProtonStorage =
     selected?.storage?.provider === 'proton_drive' && Boolean(selected.storage.share_id);
@@ -365,7 +414,8 @@ export default function DocumentList({
     setDeleteDialogVisible(false);
     setDeleting(false);
     dismiss();
-  }, [dismiss]);
+    resetExtraction();
+  }, [dismiss, resetExtraction]);
 
   // Skip while ConfirmDialog owns Escape (delete confirm).
   useWebEscapeClose(selected !== null && !deleteDialogVisible, closeModal);
@@ -484,8 +534,9 @@ export default function DocumentList({
       return;
     }
     populateEditDrafts(selected);
+    resetExtraction();
     setIsEditing(true);
-  }, [populateEditDrafts, selected]);
+  }, [populateEditDrafts, resetExtraction, selected]);
 
   const cancelEdit = useCallback(() => {
     if (selected) {
@@ -493,7 +544,8 @@ export default function DocumentList({
     }
     setIsEditing(false);
     setPickedFile(null);
-  }, [populateEditDrafts, selected]);
+    resetExtraction();
+  }, [populateEditDrafts, resetExtraction, selected]);
 
   /**
    * Deletes the selected document (Proton trash first when storage exists, then Life Manager API).
@@ -586,6 +638,7 @@ export default function DocumentList({
    */
   const handleSave = async () => {
     clearError();
+    extraction.discardScan();
     if (!token || !selected) {
       showError('No authentication token available.');
       return;
@@ -709,6 +762,7 @@ export default function DocumentList({
       setSelected(updated);
       setIsEditing(false);
       setPickedFile(null);
+      extraction.reset();
       onDocumentUpdated?.();
       showSuccess(`Document "${updated.title}" updated.`);
     } catch (err: unknown) {
@@ -832,6 +886,8 @@ export default function DocumentList({
                 <>
                   <Text style={styles.modalTitle}>Edit document</Text>
 
+                  <DocumentExtractControls extraction={extraction} disabled={saving} />
+
                   <FieldLabel label="Title" required style={styles.label} />
                   <TextInput
                     style={styles.input}
@@ -953,7 +1009,7 @@ export default function DocumentList({
                     variant="outline"
                     label={saving ? 'Saving…' : 'Save'}
                     onPress={() => void handleSave()}
-                    disabled={saving}
+                    disabled={saving || extraction.extracting}
                     accessibilityLabel="Save document"
                     style={styles.modalActionButton}
                     labelStyle={styles.modalActionText}
