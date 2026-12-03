@@ -7,6 +7,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useProtonConnect } from '@/contexts/ProtonConnectContext';
 import { apiFetch } from '@/lib/api/client';
 import type { CreateDocumentCommand, DocumentDto } from '@/lib/api/types';
+import { captureScan, deleteScan, isScanAvailable } from '@/lib/document-scan';
 import * as loadProton from '@/lib/proton-drive/load-proton.web';
 import { TenantThemeTestProvider } from '@/lib/tenant/TenantThemeContext';
 import { defaultResolvedTheme } from '@/lib/tenant/theme/defaults';
@@ -60,6 +61,12 @@ vi.mock('@/lib/api/client', async (importOriginal) => {
 
 vi.mock('expo-document-picker', () => ({
   getDocumentAsync: vi.fn().mockResolvedValue({ canceled: true, assets: [] }),
+}));
+
+vi.mock('@/lib/document-scan', () => ({
+  captureScan: vi.fn(),
+  deleteScan: vi.fn().mockResolvedValue(undefined),
+  isScanAvailable: vi.fn().mockReturnValue(true),
 }));
 
 vi.mock('@/lib/proton-drive/load-proton.web', () => ({
@@ -1182,5 +1189,242 @@ describe('DocumentCreateForm extract from file', () => {
     );
     expect(createCalls()).toHaveLength(0);
     expect(onDraft).not.toHaveBeenCalled();
+  });
+});
+
+describe('DocumentCreateForm scan document', () => {
+  const mockCaptureScan = vi.mocked(captureScan);
+  const mockDeleteScan = vi.mocked(deleteScan);
+  const mockIsScanAvailable = vi.mocked(isScanAvailable);
+  const scanUri = 'file:///cache/ImagePicker/scan.jpg';
+  const scanResult = {
+    status: 'captured',
+    scan: { uri: scanUri, name: 'scan-1.jpg', mimeType: 'image/jpeg', size: 1000 },
+  } as Awaited<ReturnType<typeof captureScan>>;
+  const fullExtraction = {
+    title: 'Home insurance',
+    content: 'Policy text',
+    tags: ['insurance', 'home'],
+    issued_date: '2025-01-01',
+    expire_date: '2026-01-01',
+  };
+
+  function pressScan() {
+    fireEvent.press(screen.getByLabelText('Scan Document'));
+  }
+
+  function isDisabled(label: string): boolean {
+    return screen.getByLabelText(label).props.accessibilityState?.disabled === true;
+  }
+
+  function pendingResponse() {
+    let resolve!: (value: Response) => void;
+    const promise = new Promise<Response>((r) => {
+      resolve = r;
+    });
+    return { promise, resolve };
+  }
+
+  async function waitForLimitsLoaded() {
+    await waitFor(() => {
+      expect(screen.getByText(/extractions left today/)).toBeTruthy();
+    });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseAuth.mockReturnValue(defaultAuth());
+    mockApiRoutes({ extract: () => extractResponse(fullExtraction) });
+    mockIsScanAvailable.mockReturnValue(true);
+    mockCaptureScan.mockResolvedValue(scanResult);
+  });
+
+  it('given an empty title when the user scans then fills the fields, shows success, and deletes the scan', async () => {
+    renderDocumentCreateForm();
+    await waitForLimitsLoaded();
+    pressScan();
+    await waitFor(() => {
+      expect(screen.getByTestId('extract-feedback-success')).toBeTruthy();
+    });
+    expect(screen.getByPlaceholderText('Document title').props.value).toBe('Home insurance');
+    expect(screen.getByText(/the scanned page/)).toBeTruthy();
+    expect(callsTo('/documents/extract')).toHaveLength(1);
+    const body = callsTo('/documents/extract')[0][1]?.body as FormData;
+    expect(body.has('file')).toBe(true);
+    expect(mockDeleteScan).toHaveBeenCalledWith(scanUri);
+  });
+
+  it('given a typed title when the user scans then the title stays', async () => {
+    renderDocumentCreateForm();
+    await waitForLimitsLoaded();
+    fireEvent.changeText(screen.getByPlaceholderText('Document title'), 'My policy');
+    pressScan();
+    await waitFor(() => {
+      expect(screen.getByTestId('extract-feedback-success')).toBeTruthy();
+    });
+    expect(screen.getByPlaceholderText('Document title').props.value).toBe('My policy');
+  });
+
+  it('given a 502 with limits when the user scans then shows the error, updates the limits, and deletes the scan', async () => {
+    mockApiRoutes({
+      extract: () =>
+        jsonResponse(
+          { error: 'bad_gateway', message: 'Extraction failed.', limits: { ...defaultLimits, remaining_today: 3 } },
+          502
+        ),
+    });
+    renderDocumentCreateForm();
+    await waitForLimitsLoaded();
+    pressScan();
+    await waitFor(() => {
+      expect(screen.getByTestId('extract-feedback-error')).toBeTruthy();
+    });
+    await waitFor(() => {
+      expect(screen.getByText('3 of 20 extractions left today')).toBeTruthy();
+    });
+    expect(mockDeleteScan).toHaveBeenCalledWith(scanUri);
+  });
+
+  it('given a photo over max_file_bytes then shows the size message, sends no request, and deletes the scan', async () => {
+    mockCaptureScan.mockResolvedValue({
+      status: 'captured',
+      scan: { uri: scanUri, name: 'scan-1.jpg', mimeType: 'image/jpeg', size: defaultLimits.max_file_bytes + 1 },
+    });
+    renderDocumentCreateForm();
+    await waitForLimitsLoaded();
+    pressScan();
+    await waitFor(() => {
+      expect(screen.getByText(/^The scanned page is larger than/)).toBeTruthy();
+    });
+    expect(callsTo('/documents/extract')).toHaveLength(0);
+    expect(mockDeleteScan).toHaveBeenCalledWith(scanUri);
+  });
+
+  it('given permission_denied then tells the user to allow the camera and sends no request', async () => {
+    mockCaptureScan.mockResolvedValue({ status: 'permission_denied' });
+    renderDocumentCreateForm();
+    await waitForLimitsLoaded();
+    pressScan();
+    await waitFor(() => {
+      expect(screen.getByTestId('extract-feedback-error')).toBeTruthy();
+    });
+    expect(screen.getByText(/Settings/)).toBeTruthy();
+    expect(callsTo('/documents/extract')).toHaveLength(0);
+    expect(mockDeleteScan).not.toHaveBeenCalled();
+  });
+
+  it('given canceled then shows no banner and sends no request', async () => {
+    mockCaptureScan.mockResolvedValue({ status: 'canceled' });
+    renderDocumentCreateForm();
+    await waitForLimitsLoaded();
+    pressScan();
+    await waitFor(() => {
+      expect(mockCaptureScan).toHaveBeenCalled();
+    });
+    expect(screen.queryByTestId('extract-feedback-error')).toBeNull();
+    expect(screen.queryByTestId('extract-feedback-success')).toBeNull();
+    expect(callsTo('/documents/extract')).toHaveLength(0);
+  });
+
+  it('given the web platform then does not render Scan Document', () => {
+    mockIsScanAvailable.mockReturnValue(false);
+    renderDocumentCreateForm();
+    expect(screen.queryByLabelText('Scan Document')).toBeNull();
+  });
+
+  it('given remaining_today 0 then disables Scan Document', async () => {
+    mockApiRoutes({ limits: () => jsonResponse({ ...defaultLimits, remaining_today: 0 }) });
+    renderDocumentCreateForm();
+    await waitFor(() => {
+      expect(screen.getByText('No extractions left today')).toBeTruthy();
+    });
+    expect(isDisabled('Scan Document')).toBe(true);
+  });
+
+  it('given the limits GET fails then Scan Document stays enabled', async () => {
+    mockApiRoutes({ limits: () => jsonResponse({}, 500) });
+    renderDocumentCreateForm();
+    await waitFor(() => {
+      expect(callsTo('/documents/extract/limits')).toHaveLength(1);
+    });
+    expect(isDisabled('Scan Document')).toBe(false);
+  });
+
+  it('given a capture in progress when the user taps twice then captureScan runs once', async () => {
+    const capture = pendingResponse();
+    mockCaptureScan.mockReturnValue(
+      capture.promise.then(() => scanResult)
+    );
+    renderDocumentCreateForm();
+    await waitForLimitsLoaded();
+    pressScan();
+    pressScan();
+    expect(mockCaptureScan).toHaveBeenCalledTimes(1);
+    capture.resolve(new Response());
+    await waitFor(() => {
+      expect(screen.getByTestId('extract-feedback-success')).toBeTruthy();
+    });
+  });
+
+  it('given a request in flight then both extract buttons are disabled', async () => {
+    const extract = pendingResponse();
+    mockApiRoutes({ extract: () => extract.promise });
+    renderDocumentCreateForm();
+    await waitForLimitsLoaded();
+    pressScan();
+    await waitFor(() => {
+      expect(isDisabled('Scan Document')).toBe(true);
+    });
+    expect(isDisabled('Extract From File')).toBe(true);
+    extract.resolve(extractResponse(fullExtraction));
+    await waitFor(() => {
+      expect(isDisabled('Scan Document')).toBe(false);
+    });
+  });
+
+  it('given a scan when the user submits then the create request has no file part', async () => {
+    renderDocumentCreateForm();
+    await waitForLimitsLoaded();
+    pressScan();
+    await waitFor(() => {
+      expect(screen.getByTestId('extract-feedback-success')).toBeTruthy();
+    });
+    submitForm();
+    await waitFor(() => {
+      expect(createCalls()).toHaveLength(1);
+    });
+    const body = createCalls()[0][1]?.body as FormData;
+    expect(body.has('file')).toBe(false);
+    expect(mockDeleteScan.mock.calls.every(([uri]) => uri === scanUri)).toBe(true);
+  });
+
+  it('given an unmount while the request is pending then deletes the scan after the request ends', async () => {
+    const extract = pendingResponse();
+    mockApiRoutes({ extract: () => extract.promise });
+    const view = renderDocumentCreateForm();
+    await waitForLimitsLoaded();
+    pressScan();
+    await waitFor(() => {
+      expect(callsTo('/documents/extract')).toHaveLength(1);
+    });
+    view.unmount();
+    expect(mockDeleteScan).not.toHaveBeenCalled();
+    extract.resolve(extractResponse(fullExtraction));
+    await waitFor(() => {
+      expect(mockDeleteScan).toHaveBeenCalledTimes(1);
+    });
+    expect(mockDeleteScan).toHaveBeenCalledWith(scanUri);
+  });
+
+  it('given draft mode when the user scans then fills the fields', async () => {
+    render(
+      <TenantThemeTestProvider theme={defaultResolvedTheme}>
+        <DocumentCreateForm onDraft={vi.fn()} />
+      </TenantThemeTestProvider>
+    );
+    pressScan();
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('Document title').props.value).toBe('Home insurance');
+    });
   });
 });
