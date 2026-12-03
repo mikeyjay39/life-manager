@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyExtractionOverwrites,
   buildCreateDocumentCommand,
+  editExtractionBannerMessage,
+  planEditExtraction,
   documentFromDraft,
   extractErrorMessage,
   extractionBannerMessage,
@@ -431,5 +434,107 @@ describe('parseExtractErrorBody', () => {
     expect(parseExtractErrorBody(JSON.stringify({ message: 'Too large' }))).toBeNull();
     expect(parseExtractErrorBody('bad gateway')).toBeNull();
     expect(parseExtractErrorBody('')).toBeNull();
+  });
+});
+
+describe('planEditExtraction', () => {
+  const filled: DocumentFormInput = {
+    title: 'Old title',
+    content: 'Old content',
+    tagsInput: 'a, b',
+    issuedDateInput: '2024-01-01',
+    expireDateInput: '2025-01-01',
+  };
+
+  it('given empty fields when extracted then fills them and lists no overwrite', () => {
+    const plan = planEditExtraction(emptyForm, fullExtraction);
+    expect(plan.filledCount).toBe(5);
+    expect(plan.overwrites).toEqual([]);
+    expect(plan.next.title).toBe('Home insurance');
+  });
+
+  it('given different non-empty values when extracted then lists before and after', () => {
+    const plan = planEditExtraction(filled, fullExtraction);
+    expect(plan.filledCount).toBe(0);
+    expect(plan.next).toEqual(filled);
+    expect(plan.overwrites.map((o) => o.field)).toEqual([
+      'title',
+      'content',
+      'tagsInput',
+      'issuedDateInput',
+      'expireDateInput',
+    ]);
+    expect(plan.overwrites[0]).toEqual({
+      field: 'title',
+      label: 'Title',
+      before: 'Old title',
+      after: 'Home insurance',
+    });
+    expect(plan.overwrites[2].after).toBe('insurance, home');
+  });
+
+  it('given an equal title after trim when extracted then does not list the title', () => {
+    const plan = planEditExtraction(filled, { ...fullExtraction, title: '  Old title ' });
+    expect(plan.overwrites.map((o) => o.field)).not.toContain('title');
+  });
+
+  it('given null or empty extracted values when extracted then lists nothing for them', () => {
+    const plan = planEditExtraction(filled, {
+      title: null,
+      content: '  ',
+      tags: [],
+      issued_date: null,
+      expire_date: '',
+    });
+    expect(plan.overwrites).toEqual([]);
+    expect(plan.next).toEqual(filled);
+  });
+
+  it('given tags that differ only in order or case when extracted then does not list tags', () => {
+    const plan = planEditExtraction(filled, { ...fullExtraction, tags: ['B', 'a'] });
+    expect(plan.overwrites.map((o) => o.field)).not.toContain('tagsInput');
+  });
+
+  it('given empty content and other equal values when extracted then fills content only', () => {
+    const current = { ...filled, content: '' };
+    const plan = planEditExtraction(current, {
+      title: 'Old title',
+      content: 'New content',
+      tags: ['a', 'b'],
+      issued_date: '2024-01-01',
+      expire_date: '2025-01-01',
+    });
+    expect(plan.filledCount).toBe(1);
+    expect(plan.next.content).toBe('New content');
+    expect(plan.overwrites).toEqual([]);
+  });
+});
+
+describe('applyExtractionOverwrites', () => {
+  it('given a selected subset when applied then replaces only those fields', () => {
+    const values = { ...emptyForm, title: 'Old', content: 'Old content' };
+    const next = applyExtractionOverwrites(values, [
+      { field: 'content', label: 'Content', before: 'Old content', after: 'New' },
+    ]);
+    expect(next).toEqual({ ...values, content: 'New' });
+    expect(values.content).toBe('Old content');
+  });
+});
+
+describe('editExtractionBannerMessage', () => {
+  it('given no overwrites then matches the create banner', () => {
+    expect(editExtractionBannerMessage('a.pdf', 2, 0)).toBe(extractionBannerMessage('a.pdf', 2));
+  });
+
+  it('given fills and one overwrite then appends the review prompt', () => {
+    expect(editExtractionBannerMessage('a.pdf', 1, 1)).toBe(
+      'Filled 1 field from a.pdf. Review before you submit. Review 1 proposed change.'
+    );
+  });
+
+  it('given no fills and overwrites then names the proposed changes', () => {
+    expect(editExtractionBannerMessage('a.pdf', 0, 2)).toBe(
+      'Found 2 proposed changes in a.pdf.'
+    );
   });
 });

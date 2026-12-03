@@ -810,6 +810,22 @@ describe('DocumentCreateForm extract from file', () => {
     expect(screen.getByText('2026-01-01')).toBeTruthy();
   });
 
+  it('given a typed title when the extraction returns another title then opens no overwrite modal', async () => {
+    // Given the user typed a title
+    renderDocumentCreateForm();
+    await waitForLimitsLoaded();
+    fireEvent.changeText(screen.getByPlaceholderText('Document title'), 'My policy');
+    pickerReturns(jpegAsset());
+    // When the extraction returns a different title
+    pressExtract();
+    // Then the form fills the empty fields, keeps the title, and shows no modal
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('Document content').props.value).toBe('Policy text');
+    });
+    expect(screen.queryByLabelText('Replace selected')).toBeNull();
+    expect(screen.getByPlaceholderText('Document title').props.value).toBe('My policy');
+  });
+
   it('given the extraction returns no usable fields then the banner says no fields were found', async () => {
     // Given an extraction with no usable values
     mockApiRoutes({ extract: () => extractResponse({ ...emptyExtraction, title: '  ' }) });
