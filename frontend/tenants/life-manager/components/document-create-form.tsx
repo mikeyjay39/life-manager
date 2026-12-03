@@ -27,6 +27,7 @@ import type {
   ExtractedDocumentFieldsDto,
   ExtractionLimitsDto,
 } from '@/lib/api/types';
+import { captureScan, deleteScan, isScanAvailable, type CapturedScan } from '@/lib/document-scan';
 import { useColorPalette } from '@/lib/tenant/TenantThemeContext';
 import {
   buildCreateDocumentCommand,
@@ -44,7 +45,54 @@ import {
 const EXTRACT_FILE_TYPES = ['image/*', 'application/pdf'];
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 
-function appendPickedFile(formData: FormData, asset: DocumentPickerAsset) {
+const SCANNED_PAGE_LABEL = 'the scanned page';
+const CAMERA_PERMISSION_MESSAGE =
+  'Camera access is off. To scan a document, allow the camera for life-manager in your device Settings.';
+const SCAN_UNSUPPORTED_MESSAGE = 'Scanning is not available on this device.';
+
+/** One file to send to POST /documents/extract. */
+type ExtractSource = {
+  uri: string;
+  name: string;
+  mimeType?: string;
+  size?: number;
+  file?: File;
+  /** Text for banners, for example the picked file name or "the scanned page". */
+  displayName: string;
+};
+
+function extractSourceFromAsset(asset: DocumentPickerAsset): ExtractSource {
+  return {
+    uri: asset.uri,
+    name: asset.name,
+    mimeType: asset.mimeType,
+    size: asset.size ?? asset.file?.size,
+    file: asset.file,
+    displayName: asset.name,
+  };
+}
+
+function extractSourceFromScan(scan: CapturedScan): ExtractSource {
+  return {
+    uri: scan.uri,
+    name: scan.name,
+    mimeType: scan.mimeType,
+    size: scan.size,
+    displayName: SCANNED_PAGE_LABEL,
+  };
+}
+
+// A picked file name keeps its exact case. Only the scan label starts a sentence.
+function sentenceStart(displayName: string): string {
+  return displayName === SCANNED_PAGE_LABEL
+    ? displayName.charAt(0).toUpperCase() + displayName.slice(1)
+    : displayName;
+}
+
+function appendPickedFile(
+  formData: FormData,
+  asset: Pick<ExtractSource, 'uri' | 'name' | 'mimeType' | 'file'>
+) {
   if (asset.file) {
     formData.append('file', asset.file);
     return;
@@ -57,15 +105,14 @@ function appendPickedFile(formData: FormData, asset: DocumentPickerAsset) {
 }
 
 function fileTooLargeMessage(
-  asset: DocumentPickerAsset,
+  source: ExtractSource,
   limits: ExtractionLimitsDto | null
 ): string | null {
-  const size = asset.size ?? asset.file?.size;
-  if (!limits || size == null || size <= limits.max_file_bytes) {
+  if (!limits || source.size == null || source.size <= limits.max_file_bytes) {
     return null;
   }
   const maxMegabytes = Number((limits.max_file_bytes / BYTES_PER_MEGABYTE).toFixed(1));
-  return `${asset.name} is larger than ${maxMegabytes} MB.`;
+  return `${sentenceStart(source.displayName)} is larger than ${maxMegabytes} MB.`;
 }
 
 function extractionLimitsHint(limits: ExtractionLimitsDto | null): string | null {
@@ -164,20 +211,25 @@ async function readResponseOrThrow(response: Response): Promise<string> {
  *     | unmounted mid-request --> skip setState and parent callback --> [*]
  * ```
  *
- * Extract From File (create and draft mode; GET /documents/extract/limits on mount only):
+ * Extract From File and Scan Document (create and draft mode; GET /documents/extract/limits on mount only):
  * ```
- * [*] --> Extract From File (busy guard; disabled when remaining_today = 0)
- *     --> pick image or PDF | cancel --> [*]
- *     --> size > max_file_bytes --> error banner --> [*]
+ * [*] --> Extract From File | Scan Document (native only)
+ *         (busy guard; disabled when remaining_today = 0)
+ *     --> Extract: pick image or PDF | cancel --> [*]
+ *     --> Scan: captureScan | canceled --> [*]
+ *                           | permission_denied / unsupported --> error banner --> [*]
+ *     --> size > max_file_bytes --> error banner --> (scan: deleteScan) --> [*]
  *     --> POST /documents/extract (Submit disabled; fields editable)
  *         | unmounted --> ignore --> [*]
  *         | error --> body has limits (429 / 502 / 504)? set limits
- *                   --> error banner; keep values --> [*]
+ *                   --> error banner; keep values
  *         | 200 { fields, limits } --> set limits
- *                   --> mergeExtractedFields (empty fields only) --> banner --> [*]
+ *                   --> mergeExtractedFields (empty fields only) --> banner
+ *     --> request ends --> scan: deleteScan(uri) --> [*]
+ * resetForm / Submit / unmount (no request in flight) --> deleteScan(current scan)
  * ```
  * The POST body carries the limits, so the form sends no second limits GET.
- * The extract file is not the attached file: `pickedFile` does not change.
+ * The extract file and the scan are not the attached file: `pickedFile` does not change.
  *
  * Draft mode has no device-file multipart upload, so it offers an attached
  * file only on web with a Proton session.
@@ -207,6 +259,7 @@ export default function DocumentCreateForm({
   const mountedRef = useRef(true);
   const uploadedProtonFileRef = useRef<UploadedProtonFile | null>(null);
   const extractingRef = useRef(false);
+  const scanUriRef = useRef<string | null>(null);
   const formValuesRef = useRef<DocumentFormInput>({
     title,
     content,
@@ -230,6 +283,24 @@ export default function DocumentCreateForm({
       mountedRef.current = false;
     };
   }, []);
+
+  const discardScan = useCallback(() => {
+    const uri = scanUriRef.current;
+    scanUriRef.current = null;
+    if (uri) {
+      void deleteScan(uri);
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      // Deleting the file during an upload can break the request. The in-flight
+      // scan flow deletes it when the request ends.
+      if (!extractingRef.current) {
+        discardScan();
+      }
+    };
+  }, [discardScan]);
 
   useEffect(() => {
     onSubmittingChange?.(loading);
@@ -365,6 +436,7 @@ export default function DocumentCreateForm({
     uploadedProtonFileRef.current = null;
     setSubmitError(null);
     setExtractFeedback(null);
+    discardScan();
   };
 
   const showSubmitError = (message: string) => {
@@ -500,9 +572,9 @@ export default function DocumentCreateForm({
     });
   };
 
-  const sendExtractRequest = async (asset: DocumentPickerAsset, authToken: string) => {
+  const sendExtractRequest = async (source: ExtractSource, authToken: string) => {
     const formData = new FormData();
-    appendPickedFile(formData, asset);
+    appendPickedFile(formData, source);
     const response = await apiFetch('/documents/extract', {
       method: 'POST',
       headers: { Authorization: `Bearer ${authToken}` },
@@ -532,22 +604,18 @@ export default function DocumentCreateForm({
       return;
     }
     setExtractionLimits(extracted.limits);
-    applyExtractedFields(extracted.fields, asset.name);
+    applyExtractedFields(extracted.fields, source.displayName);
   };
 
-  const runExtraction = async (authToken: string) => {
-    const asset = await pickExtractFile();
-    if (!asset || !mountedRef.current) {
-      return;
-    }
-    const tooLarge = fileTooLargeMessage(asset, extractionLimits);
+  const extractFromSource = async (source: ExtractSource, authToken: string) => {
+    const tooLarge = fileTooLargeMessage(source, extractionLimits);
     if (tooLarge) {
       setExtractFeedback({ tone: 'error', message: tooLarge });
       return;
     }
     setExtracting(true);
     try {
-      await sendExtractRequest(asset, authToken);
+      await sendExtractRequest(source, authToken);
     } catch (err: unknown) {
       console.error(err);
       if (mountedRef.current) {
@@ -561,7 +629,42 @@ export default function DocumentCreateForm({
     }
   };
 
-  const handleExtract = async () => {
+  const runFileExtraction = async (authToken: string) => {
+    const asset = await pickExtractFile();
+    if (!asset || !mountedRef.current) {
+      return;
+    }
+    await extractFromSource(extractSourceFromAsset(asset), authToken);
+  };
+
+  const runScanExtraction = async (authToken: string) => {
+    const result = await captureScan();
+    if (!mountedRef.current) {
+      if (result.status === 'captured') {
+        void deleteScan(result.scan.uri);
+      }
+      return;
+    }
+    switch (result.status) {
+      case 'canceled':
+        return;
+      case 'permission_denied':
+        setExtractFeedback({ tone: 'error', message: CAMERA_PERMISSION_MESSAGE });
+        return;
+      case 'unsupported':
+        setExtractFeedback({ tone: 'error', message: SCAN_UNSUPPORTED_MESSAGE });
+        return;
+      case 'captured':
+        scanUriRef.current = result.scan.uri;
+        try {
+          await extractFromSource(extractSourceFromScan(result.scan), authToken);
+        } finally {
+          discardScan();
+        }
+    }
+  };
+
+  const runExclusiveExtraction = async (work: (authToken: string) => Promise<void>) => {
     // The ref blocks a second click before the `extracting` state renders.
     if (extractingRef.current || loading) {
       return;
@@ -573,16 +676,21 @@ export default function DocumentCreateForm({
         setExtractFeedback({ tone: 'error', message: 'No authentication token available.' });
         return;
       }
-      await runExtraction(token);
+      await work(token);
     } finally {
       extractingRef.current = false;
     }
   };
 
+  const handleExtract = () => runExclusiveExtraction(runFileExtraction);
+
+  const handleScan = () => runExclusiveExtraction(runScanExtraction);
+
   const handleSubmit = async () => {
     if (loading || extracting) {
       return;
     }
+    discardScan();
     setSubmitError(null);
 
     if (!token) {
@@ -637,6 +745,7 @@ export default function DocumentCreateForm({
       : null;
 
   const formRef = useRef<View>(null);
+  const scanAvailable = isScanAvailable();
   const extractHint = extractionLimitsHint(extractionLimits);
 
   useWebFormEnterSubmit(!loading && !extracting, () => {
@@ -660,6 +769,17 @@ export default function DocumentCreateForm({
           style={styles.secondaryButton}
           labelStyle={styles.secondaryButtonText}
         />
+        {scanAvailable ? (
+          <Button
+            variant="secondary"
+            label="Scan Document"
+            onPress={() => void handleScan()}
+            disabled={extracting || loading || noExtractionsLeft}
+            accessibilityLabel="Scan Document"
+            style={styles.secondaryButton}
+            labelStyle={styles.secondaryButtonText}
+          />
+        ) : null}
         {extractHint ? <Text style={styles.hint}>{extractHint}</Text> : null}
       </View>
       {extractFeedback ? (
