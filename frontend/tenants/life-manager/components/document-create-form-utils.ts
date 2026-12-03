@@ -291,6 +291,129 @@ export function mergeExtractedFields(
   return { next, filledCount };
 }
 
+export type ExtractionOverwriteField = keyof DocumentFormInput;
+
+export type ExtractionOverwrite = {
+  field: ExtractionOverwriteField;
+  label: string;
+  /** Current form value (raw form string). */
+  before: string;
+  /** Extracted value. Trimmed. Tags join with ", ". */
+  after: string;
+};
+
+export type EditExtractionPlan = {
+  /** Current values plus fills of empty fields only. */
+  next: DocumentFormInput;
+  filledCount: number;
+  /** Non-empty fields whose extracted value differs. */
+  overwrites: ExtractionOverwrite[];
+};
+
+const OVERWRITE_FIELDS: { field: ExtractionOverwriteField; label: string }[] = [
+  { field: 'title', label: 'Title' },
+  { field: 'content', label: 'Content' },
+  { field: 'tagsInput', label: 'Tags' },
+  { field: 'issuedDateInput', label: 'Issue date' },
+  { field: 'expireDateInput', label: 'Expire date' },
+];
+
+function sortedLowercaseTags(tags: string[]): string[] {
+  return tags.map((tag) => tag.toLowerCase()).sort();
+}
+
+function sameTagSet(left: string[], right: string[]): boolean {
+  const a = sortedLowercaseTags(left);
+  const b = sortedLowercaseTags(right);
+  return a.length === b.length && a.every((tag, index) => tag === b[index]);
+}
+
+/** The extracted value of one field as form text, or null when unusable. */
+function extractedFormValue(
+  field: ExtractionOverwriteField,
+  extracted: ExtractedDocumentFieldsDto
+): string | null {
+  switch (field) {
+    case 'title':
+      return nonEmptyTrimmed(extracted.title);
+    case 'content':
+      return nonEmptyTrimmed(extracted.content);
+    case 'issuedDateInput':
+      return nonEmptyTrimmed(extracted.issued_date);
+    case 'expireDateInput':
+      return nonEmptyTrimmed(extracted.expire_date);
+    case 'tagsInput': {
+      const usable = extracted.tags.map((t) => t.trim()).filter((t) => t !== '');
+      return usable.length === 0 ? null : unionTags(usable);
+    }
+  }
+}
+
+function isDifferentValue(
+  field: ExtractionOverwriteField,
+  currentValue: string,
+  extractedValue: string
+): boolean {
+  if (field === 'tagsInput') {
+    return !sameTagSet(parseTags(currentValue), parseTags(extractedValue));
+  }
+  return currentValue.trim() !== extractedValue;
+}
+
+/**
+ * Plans an edit-form extraction. Empty fields fill at once. A non-empty field
+ * with a different extracted value becomes a proposed overwrite that the user
+ * must confirm.
+ */
+export function planEditExtraction(
+  current: DocumentFormInput,
+  extracted: ExtractedDocumentFieldsDto
+): EditExtractionPlan {
+  const { next, filledCount } = mergeExtractedFields(current, extracted, '');
+  const overwrites: ExtractionOverwrite[] = [];
+
+  for (const { field, label } of OVERWRITE_FIELDS) {
+    const value = extractedFormValue(field, extracted);
+    const currentValue = current[field];
+    if (value === null || currentValue.trim() === '') {
+      continue;
+    }
+    if (isDifferentValue(field, currentValue, value)) {
+      overwrites.push({ field, label, before: currentValue, after: value });
+    }
+  }
+
+  return { next, filledCount, overwrites };
+}
+
+/** Returns the values with each selected proposal applied. */
+export function applyExtractionOverwrites(
+  values: DocumentFormInput,
+  selected: ExtractionOverwrite[]
+): DocumentFormInput {
+  const next = { ...values };
+  for (const overwrite of selected) {
+    next[overwrite.field] = overwrite.after;
+  }
+  return next;
+}
+
+/** Success banner text after an edit-form extraction. */
+export function editExtractionBannerMessage(
+  fileName: string,
+  filledCount: number,
+  overwriteCount: number
+): string {
+  if (overwriteCount === 0) {
+    return extractionBannerMessage(fileName, filledCount);
+  }
+  const noun = overwriteCount === 1 ? 'change' : 'changes';
+  if (filledCount === 0) {
+    return `Found ${overwriteCount} proposed ${noun} in ${fileName}.`;
+  }
+  return `${extractionBannerMessage(fileName, filledCount)} Review ${overwriteCount} proposed ${noun}.`;
+}
+
 /** Success banner text after an extraction. */
 export function extractionBannerMessage(fileName: string, filledCount: number): string {
   if (filledCount === 0) {

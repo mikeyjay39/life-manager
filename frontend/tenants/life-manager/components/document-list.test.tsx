@@ -1138,7 +1138,8 @@ describe('DocumentList edit form extraction', () => {
     storage: null,
   };
   const extractedFields = {
-    title: 'Extracted title',
+    // Equal to the document title, so the extraction opens no overwrite modal.
+    title: 'Doc A',
     content: 'Extracted content',
     tags: ['insurance'],
     issued_date: null,
@@ -1354,5 +1355,213 @@ describe('DocumentList edit form extraction', () => {
       ([path]) => path === '/documents/extract/limits'
     );
     expect(limitsCalls).toHaveLength(1);
+  });
+});
+
+describe('DocumentList edit form overwrite modal', () => {
+  const filledDoc = {
+    id: 'doc-1',
+    title: 'Old title',
+    content: 'Old content',
+    tags: [],
+    created_at: '2026-07-11T00:00:00',
+    issued_date: null,
+    expire_date: '2026-05-05T00:00:00',
+    storage: null,
+  };
+  const baseFields = {
+    title: 'New title',
+    content: 'New content',
+    tags: [] as string[],
+    issued_date: null,
+    expire_date: null,
+  };
+
+  function useExtraction(fields: Partial<typeof baseFields>, doc = filledDoc) {
+    mockAuthenticatedFetch.mockResolvedValue(
+      new Response(JSON.stringify([doc]), { status: 200 })
+    );
+    mockApiRoutes({
+      extract: () =>
+        new Response(JSON.stringify({ fields: { ...baseFields, ...fields }, limits: defaultLimits })),
+      other: () => new Response(JSON.stringify(doc)),
+    });
+  }
+
+  // The open modal hides the form from default queries.
+  const hiddenByModal = { includeHiddenElements: true };
+
+  function isDisabled(label: string): boolean {
+    return Boolean(
+      screen.getByLabelText(label, hiddenByModal).props.accessibilityState?.disabled
+    );
+  }
+
+  async function extractInEditForm() {
+    renderDocumentList();
+    await waitFor(() => {
+      expect(screen.getByText('Old title')).toBeTruthy();
+    });
+    fireEvent.press(screen.getByLabelText('Open document Old title'));
+    fireEvent.press(screen.getByLabelText('Edit document'));
+    await waitFor(() => {
+      expect(screen.getByText('3 of 5 extractions left today')).toBeTruthy();
+    });
+    fireEvent.press(screen.getByLabelText('Extract From File'));
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseAuth.mockReturnValue(defaultAuth());
+    mockUseProtonConnect.mockReturnValue({
+      session: null,
+      isSupported: false,
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+      isConnecting: false,
+    });
+    mockIsScanAvailable.mockReturnValue(false);
+    mockGetDocumentAsync.mockResolvedValue({
+      canceled: false,
+      assets: [{ uri: 'file:///x/photo.png', name: 'photo.png', mimeType: 'image/png', size: 100 }],
+    } as Awaited<ReturnType<typeof DocumentPicker.getDocumentAsync>>);
+    vi.spyOn(Alert, 'alert').mockImplementation(() => {});
+  });
+
+  it('given a changed title when extracted then the modal shows Before and After', async () => {
+    useExtraction({});
+    await extractInEditForm();
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Replace selected')).toBeTruthy();
+    });
+    expect(screen.getAllByText('Before').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Old title').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('New title').length).toBeGreaterThan(0);
+    expect(screen.getByDisplayValue('Old title', hiddenByModal)).toBeTruthy();
+  });
+
+  it('given the modal when Replace selected is pressed then the form shows the new values and the modal closes', async () => {
+    useExtraction({});
+    await extractInEditForm();
+    await waitFor(() => {
+      expect(screen.getByLabelText('Replace selected')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByLabelText('Replace selected'));
+
+    expect(screen.getByDisplayValue('New title')).toBeTruthy();
+    expect(screen.getByDisplayValue('New content')).toBeTruthy();
+    expect(screen.queryByLabelText('Replace selected')).toBeNull();
+  });
+
+  it('given the modal when Cancel is pressed then the form values stay', async () => {
+    useExtraction({});
+    await extractInEditForm();
+    await waitFor(() => {
+      expect(screen.getByLabelText('Replace selected')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByLabelText('Cancel', { exact: true }));
+
+    expect(screen.queryByLabelText('Replace selected')).toBeNull();
+    expect(screen.getByDisplayValue('Old title')).toBeTruthy();
+    expect(screen.getByDisplayValue('Old content')).toBeTruthy();
+  });
+
+  it('given the title row cleared when Replace selected is pressed then only the content changes', async () => {
+    useExtraction({});
+    await extractInEditForm();
+    await waitFor(() => {
+      expect(screen.getByLabelText('Replace selected')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByLabelText('Replace Title'));
+    fireEvent.press(screen.getByLabelText('Replace selected'));
+
+    expect(screen.getByDisplayValue('Old title')).toBeTruthy();
+    expect(screen.getByDisplayValue('New content')).toBeTruthy();
+  });
+
+  it('given every row cleared then Replace selected is disabled', async () => {
+    useExtraction({});
+    await extractInEditForm();
+    await waitFor(() => {
+      expect(screen.getByLabelText('Replace selected')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByLabelText('Replace Title'));
+    fireEvent.press(screen.getByLabelText('Replace Content'));
+
+    expect(isDisabled('Replace selected')).toBe(true);
+  });
+
+  it('given an empty content field and equal other values then content fills and no modal opens', async () => {
+    useExtraction({ title: 'Old title' }, { ...filledDoc, content: '' });
+    await extractInEditForm();
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('New content')).toBeTruthy();
+    });
+    expect(screen.queryByLabelText('Replace selected')).toBeNull();
+  });
+
+  it('given an equal title with spaces and a null expire date then neither is listed', async () => {
+    useExtraction({ title: '  Old title ', expire_date: null });
+    await extractInEditForm();
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Replace selected')).toBeTruthy();
+    });
+    expect(screen.queryByLabelText('Replace Title')).toBeNull();
+    expect(screen.queryByLabelText('Replace Expire date')).toBeNull();
+    expect(screen.getByLabelText('Replace Content')).toBeTruthy();
+  });
+
+  it('given the modal is open then Save and both extract buttons are disabled', async () => {
+    useExtraction({});
+    await extractInEditForm();
+    await waitFor(() => {
+      expect(screen.getByLabelText('Replace selected')).toBeTruthy();
+    });
+
+    expect(isDisabled('Save document')).toBe(true);
+    expect(isDisabled('Extract From File')).toBe(true);
+  });
+
+  it('given web Escape with the modal open then it closes the modal and keeps the document modal', async () => {
+    const originalOs = Platform.OS;
+    const listeners: ((event: { key: string; preventDefault: () => void }) => void)[] = [];
+    Object.defineProperty(Platform, 'OS', { configurable: true, get: () => 'web' });
+    const realWindow = window;
+    vi.stubGlobal('window', {
+      ...realWindow,
+      addEventListener: (_type: string, handler: (typeof listeners)[number]) => {
+        listeners.push(handler);
+      },
+      removeEventListener: (_type: string, handler: (typeof listeners)[number]) => {
+        const index = listeners.indexOf(handler);
+        if (index >= 0) {
+          listeners.splice(index, 1);
+        }
+      },
+    });
+    try {
+      useExtraction({});
+      await extractInEditForm();
+      await waitFor(() => {
+        expect(screen.getByLabelText('Replace selected')).toBeTruthy();
+      });
+
+      listeners.slice().forEach((handler) => handler({ key: 'Escape', preventDefault: vi.fn() }));
+
+      await waitFor(() => {
+        expect(screen.queryByLabelText('Replace selected')).toBeNull();
+      });
+      expect(screen.getByText('Edit document')).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+      Object.defineProperty(Platform, 'OS', { configurable: true, get: () => originalOs });
+    }
   });
 });
