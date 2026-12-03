@@ -17,6 +17,7 @@ Update this file and the hub when frontend conventions change.
 | `hooks/` | Top-level hooks (not under `components/`). `use-web-escape-close.ts` — web Escape closes ConfirmDialog / manager Modals (#201; import `@/hooks/use-web-escape-close`) |
 | `lib/tenant/` | Tenant registry, resolution, `TenantProvider`, `useTenant()` |
 | `lib/proton-drive/` | Web-only Proton Drive SDK integration (`index.web.ts`); native stub in `index.ts` |
+| `lib/document-scan/` | Native camera capture (`captureScan`, expo-image-picker, JPEG) and scan-file delete (`deleteScan`, expo-file-system). `index.web.ts` returns `unsupported`. Use `isScanAvailable()` to check support. |
 | `lib/tenant/theme/` | Theme types, defaults, typography scale (`typography.ts`), `mergeTenantTheme()`, `TenantThemeProvider` |
 | `lib/api/` | `client.ts` — `apiFetch`, `authenticatedFetch`, `apiV1`; `types.ts` — generated API DTOs |
 | `lib/api/generated/` | ts-rs output from Rust — **do not hand-edit** (see `generated/README.md`) |
@@ -205,6 +206,7 @@ Multi-step UI flows (auth → fetch → render, wizards, tenant resolution, etc.
 | Task | Files |
 |------|--------|
 | Tenant config | `tenants/life-manager/meta.ts` (hostnames, API prefix, optional `theme`) |
+| Document scan (camera) | `lib/document-scan/index.ts`, `index.web.ts`, `index.test.ts`, `index.web.test.ts`. No UI yet. Forms use it from #353. |
 | Tenant theme merge | `lib/tenant/theme/merge-theme.ts`, `TenantThemeContext.tsx` |
 | Shared login / signup | `components/auth/login-form.tsx`, `components/auth/signup-form.tsx`, `app/login.tsx`, `app/signup.tsx` |
 | Verify / forgot / reset password UI | `components/auth/verify-email-panel.tsx`, `forgot-password-form.tsx`, `reset-password-form.tsx`; routes `app/verify-email.tsx`, `forgot-password.tsx`, `reset-password.tsx`; API helpers `lib/auth/email-flows.ts` (#219) |
