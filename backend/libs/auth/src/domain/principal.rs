@@ -27,6 +27,11 @@ pub enum UpdatePasswordError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PrincipalReadError {
+    Database,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PrincipalWriteError {
     NotFound,
     Database,
@@ -38,6 +43,12 @@ pub enum PrincipalWriteError {
 #[async_trait]
 pub trait PrincipalRepository: Sync + Send {
     async fn get_principal(&self, username: &str) -> Option<Box<dyn Principal>>;
+
+    /// The active user with this id. `Ok(None)` when no active user has the id.
+    async fn get_principal_by_id(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Option<Box<dyn Principal>>, PrincipalReadError>;
 
     /// Inserts a user and returns the new user id.
     /// `terms_acceptance` is None for tenants without a terms policy.
@@ -76,4 +87,45 @@ pub trait PrincipalRepository: Sync + Send {
         user_id: Uuid,
         acceptance: &TermsAcceptance,
     ) -> Result<(), PrincipalWriteError>;
+}
+
+#[cfg(test)]
+#[derive(Debug, Clone)]
+pub(crate) struct TestPrincipal {
+    pub user_id: Uuid,
+    pub tenant: String,
+    pub password_hash: String,
+    pub terms_version: Option<String>,
+}
+
+#[cfg(test)]
+impl TestPrincipal {
+    /// A user of `tenant` with no accepted Terms.
+    pub fn new(tenant: &str) -> Self {
+        Self {
+            user_id: Uuid::new_v4(),
+            tenant: tenant.to_string(),
+            password_hash: "hash".to_string(),
+            terms_version: None,
+        }
+    }
+}
+
+#[cfg(test)]
+impl Principal for TestPrincipal {
+    fn user_id(&self) -> Uuid {
+        self.user_id
+    }
+
+    fn tenant(&self) -> &str {
+        &self.tenant
+    }
+
+    fn password_hash(&self) -> &str {
+        &self.password_hash
+    }
+
+    fn terms_version(&self) -> Option<&str> {
+        self.terms_version.as_deref()
+    }
 }

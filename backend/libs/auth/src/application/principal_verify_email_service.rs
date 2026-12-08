@@ -206,6 +206,14 @@ mod tests {
             None
         }
 
+        async fn get_principal_by_id(
+            &self,
+            _user_id: uuid::Uuid,
+        ) -> Result<Option<Box<dyn Principal>>, crate::domain::principal::PrincipalReadError>
+        {
+            unreachable!("verify email does not read users by id")
+        }
+
         async fn create_user(
             &self,
             _username: &str,

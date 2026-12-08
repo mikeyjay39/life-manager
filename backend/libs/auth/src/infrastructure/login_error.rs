@@ -6,7 +6,10 @@ use axum::{
 use backend_utils::AppError;
 
 use crate::{
-    domain::jwt::{JwtIssueError, TermsAcceptanceToken},
+    domain::{
+        jwt::{JwtIssueError, TermsAcceptanceToken},
+        login_service::LoginFailure,
+    },
     infrastructure::terms_api_types::TermsAcceptanceRequiredDto,
 };
 
@@ -28,6 +31,15 @@ pub enum LoginError {
 impl From<AppError> for LoginError {
     fn from(error: AppError) -> Self {
         LoginError::App(error)
+    }
+}
+
+impl From<LoginFailure> for LoginError {
+    fn from(failure: LoginFailure) -> Self {
+        match failure {
+            LoginFailure::InvalidCredentials => LoginError::App(AppError::Unauthorized),
+            LoginFailure::TokenIssue(error) => LoginError::App(AppError::from(error)),
+        }
     }
 }
 
@@ -68,9 +80,9 @@ mod tests {
 
     use axum::body::to_bytes;
     use serde_json::{Value, json};
-    use uuid::Uuid;
 
     use super::*;
+    use crate::domain::principal::TestPrincipal;
 
     fn init_test_env() {
         static INIT: Once = Once::new();
@@ -92,7 +104,7 @@ mod tests {
     async fn given_terms_acceptance_required_when_into_response_then_403_with_terms_body() {
         init_test_env();
         // Given
-        let terms_token = TermsAcceptanceToken::issue(Uuid::new_v4(), "life-manager".to_string())
+        let terms_token = TermsAcceptanceToken::issue(&TestPrincipal::new("life-manager"))
             .expect("issue terms token");
         let error = LoginError::TermsAcceptanceRequired {
             current_terms_version: "2026-12-01".to_string(),
@@ -133,5 +145,29 @@ mod tests {
             body,
             json!({ "error": "unauthorized", "message": "Unauthorized" })
         );
+    }
+
+    #[tokio::test]
+    async fn given_invalid_credentials_when_into_response_then_401() {
+        // Given
+        let error = LoginError::from(LoginFailure::InvalidCredentials);
+
+        // When
+        let (status, _) = status_and_body(error).await;
+
+        // Then
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn given_token_issue_failure_when_into_response_then_500() {
+        // Given
+        let error = LoginError::from(LoginFailure::TokenIssue(JwtIssueError::Encode));
+
+        // When
+        let (status, _) = status_and_body(error).await;
+
+        // Then
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     }
 }

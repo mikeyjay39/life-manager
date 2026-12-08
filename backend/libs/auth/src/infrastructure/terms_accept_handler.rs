@@ -4,7 +4,7 @@ use backend_utils::{AppError, AppResponse};
 
 use crate::AuthState;
 use crate::domain::{
-    jwt::{Jwt, TermsAcceptanceToken, TermsAcceptanceTokenError},
+    jwt::{Jwt, JwtVerifyError, TermsAcceptanceToken},
     terms_acceptance_service::TermsAcceptanceError,
 };
 use crate::infrastructure::{
@@ -14,29 +14,31 @@ use crate::infrastructure::{
 
 /// Records acceptance of the current Terms and issues the same JWT as login.
 /// The Terms token from the login 403 proves the identity, so the client sends no password.
+/// The token works one time: the accept, or a password change, makes it stale.
 ///
 /// ```text
-/// Client             accept_terms        TermsAcceptanceToken   TermsAcceptanceService   Jwt
-///   | POST /terms/accept  |                      |                       |                |
-///   | Bearer terms_token  |                      |                       |                |
-///   | { version }         |                      |                       |                |
-///   |-------------------->|                      |                       |                |
-///   | 404 (tenant         |                      |                       |                |
-///   |  without Terms)     |                      |                       |                |
-///   |<--------------------|                      |                       |                |
-///   |                     | verify (aud, exp)    |                       |                |
-///   |                     |--------------------->|                       |                |
-///   | 401 (bad token or   |<-- Err / claims -----|                       |                |
-///   |  tenant != mount)   |                      |                       |                |
-///   |<--------------------|                      |                       |                |
-///   |                     | accept(sub, version) |                       |                |
-///   |                     |--------------------------------------------->| active user?   |
-///   | 401                 |<-- UserInactive -----------------------------| current version?|
-///   | 400 reload Terms    |<-- Outdated (no write) ----------------------| record         |
-///   |<--------------------|<-- Ok ---------------------------------------|                |
-///   |                     |--------------------------------------------------------- issue ->|
-///   | 200 { token }       |<-------------------------------------------------------- Jwt ----|
-///   |<--------------------|                      |                       |                |
+/// Client             accept_terms        TermsAcceptanceToken   TermsAcceptanceService     Jwt
+///   | POST /terms/accept  |                      |                       |                  |
+///   | Bearer terms_token  |                      |                       |                  |
+///   | { version }         |                      |                       |                  |
+///   |-------------------->|                      |                       |                  |
+///   | 404 (tenant         |                      |                       |                  |
+///   |  without Terms)     |                      |                       |                  |
+///   |<--------------------|                      |                       |                  |
+///   |                     | verify (aud, exp)    |                       |                  |
+///   |                     |--------------------->|                       |                  |
+///   | 401 (bad token or   |<-- Err / claims -----|                       |                  |
+///   |  tenant != mount)   |                      |                       |                  |
+///   |<--------------------|                      |                       |                  |
+///   |                     | accept(claims, version)                      |                  |
+///   |                     |--------------------------------------------->| active user?     |
+///   |                     |                      |                       | fingerprint ok?  |
+///   | 401                 |<-- NotAuthorized ----------------------------| current version? |
+///   | 400 reload Terms    |<-- Outdated (no write) ----------------------| record           |
+///   |<--------------------|<-- Ok ---------------------------------------|                  |
+///   |                     |----------------------------------------------------------- issue ->|
+///   | 200 { token }       |<---------------------------------------------------------- Jwt ----|
+///   |<--------------------|                      |                       |                  |
 /// ```
 pub async fn accept_terms(
     State(auth_state): State<AuthState>,
@@ -49,8 +51,8 @@ pub async fn accept_terms(
 
     let token = bearer_token(&headers).ok_or(AppError::Unauthorized)?;
     let claims = TermsAcceptanceToken::verify(token).map_err(|err| match err {
-        TermsAcceptanceTokenError::Invalid => AppError::Unauthorized,
-        TermsAcceptanceTokenError::SecretUnavailable => {
+        JwtVerifyError::Invalid => AppError::Unauthorized,
+        JwtVerifyError::SecretUnavailable => {
             AppError::internal_err_from_msg("JWT secret is not available")
         }
     })?;
@@ -66,10 +68,10 @@ pub async fn accept_terms(
     tracing::info!("Terms accept attempt for user_id: {}", claims.sub);
 
     terms_service
-        .accept(claims.sub, &req.version)
+        .accept(&claims, &req.version)
         .await
         .map_err(|err| match err {
-            TermsAcceptanceError::UserInactive => AppError::Unauthorized,
+            TermsAcceptanceError::NotAuthorized => AppError::Unauthorized,
             TermsAcceptanceError::Outdated(message) => AppError::Validation(message),
             TermsAcceptanceError::Database => {
                 AppError::internal_err_from_msg("Could not record terms acceptance")
@@ -88,18 +90,18 @@ mod tests {
 
     use axum::http::{HeaderValue, header};
     use deadpool_diesel::sqlite::Pool;
-    use jsonwebtoken::{DecodingKey, Validation, decode};
     use uuid::Uuid;
 
     use super::*;
     use crate::{
         AuthStateBuilder,
         domain::{
-            jwt::Claims, jwt_secret::jwt_secret, terms_policy::TERMS_OUTDATED_MESSAGE,
-            terms_policy::TermsPolicy,
+            principal::{PrincipalRepository, TestPrincipal},
+            terms_policy::{TERMS_OUTDATED_MESSAGE, TermsPolicy},
         },
         infrastructure::{
             db::{fresh_test_pool, run_migrations},
+            principal_orm_collection::PrincipalOrmCollection,
             test_support::{get_terms_acceptance, insert_auth_user},
         },
     };
@@ -134,8 +136,21 @@ mod tests {
             .expect("build auth state")
     }
 
-    fn terms_token_for(user_id: Uuid, tenant: &str) -> String {
-        TermsAcceptanceToken::issue(user_id, tenant.to_string())
+    /// The token that login gives to this stored user.
+    async fn login_terms_token(pool: &Arc<Pool>, user_id: Uuid) -> String {
+        let principal = PrincipalOrmCollection::new(pool.clone())
+            .get_principal_by_id(user_id)
+            .await
+            .expect("read user")
+            .expect("active user");
+        TermsAcceptanceToken::issue(principal.as_ref())
+            .expect("issue terms token")
+            .into_string()
+    }
+
+    /// A correctly signed token for a user that is not in the database as written here.
+    fn terms_token_of(principal: &TestPrincipal) -> String {
+        TermsAcceptanceToken::issue(principal)
             .expect("issue terms token")
             .into_string()
     }
@@ -169,7 +184,7 @@ mod tests {
         // Given
         let (pool, user_id) = given_pool_with_user("life-manager", true).await;
         let auth_state = given_terms_auth_state(pool.clone()).await;
-        let headers = bearer(&terms_token_for(user_id, "life-manager"));
+        let headers = bearer(&login_terms_token(&pool, user_id).await);
 
         // When
         let response = accept_terms(
@@ -181,13 +196,7 @@ mod tests {
         .expect("accept should succeed");
 
         // Then
-        let claims = decode::<Claims>(
-            &response.data.token,
-            &DecodingKey::from_secret(jwt_secret().expect("JWT secret")),
-            &Validation::default(),
-        )
-        .expect("Token should decode")
-        .claims;
+        let claims = Jwt::verify(&response.data.token).expect("Token should verify");
         assert_eq!(claims.sub, user_id);
         assert_eq!(claims.tenant, "life-manager");
         let (version, accepted_at) = get_terms_acceptance(&pool, EMAIL)
@@ -247,7 +256,10 @@ mod tests {
         // Given
         let (pool, user_id) = given_pool_with_user("life-manager", true).await;
         let auth_state = given_terms_auth_state(pool.clone()).await;
-        let headers = bearer(&terms_token_for(user_id, "other-tenant"));
+        let headers = bearer(&terms_token_of(&TestPrincipal {
+            user_id,
+            ..TestPrincipal::new("other-tenant")
+        }));
 
         // When
         let result = accept_terms(
@@ -268,7 +280,10 @@ mod tests {
         // Given
         let (pool, user_id) = given_pool_with_user("life-manager", false).await;
         let auth_state = given_terms_auth_state(pool.clone()).await;
-        let headers = bearer(&terms_token_for(user_id, "life-manager"));
+        let headers = bearer(&terms_token_of(&TestPrincipal {
+            user_id,
+            ..TestPrincipal::new("life-manager")
+        }));
 
         // When
         let result = accept_terms(
@@ -289,7 +304,7 @@ mod tests {
         // Given
         let (pool, _) = given_pool_with_user("life-manager", true).await;
         let auth_state = given_terms_auth_state(pool).await;
-        let headers = bearer(&terms_token_for(Uuid::new_v4(), "life-manager"));
+        let headers = bearer(&terms_token_of(&TestPrincipal::new("life-manager")));
 
         // When
         let result = accept_terms(
@@ -304,12 +319,38 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn given_password_changed_after_login_when_accepting_then_unauthorized_and_terms_unchanged()
+     {
+        init_test_env();
+        // Given
+        let (pool, user_id) = given_pool_with_user("life-manager", true).await;
+        let auth_state = given_terms_auth_state(pool.clone()).await;
+        let headers = bearer(&login_terms_token(&pool, user_id).await);
+        PrincipalOrmCollection::new(pool.clone())
+            .update_password(user_id, "new-password-hash")
+            .await
+            .expect("change password");
+
+        // When
+        let result = accept_terms(
+            State(auth_state),
+            headers,
+            accept_request(CURRENT_TERMS_VERSION),
+        )
+        .await;
+
+        // Then
+        assert!(matches!(result, Err(AppError::Unauthorized)));
+        assert_eq!(stored_terms(&pool).await, None);
+    }
+
+    #[tokio::test]
     async fn given_old_version_when_accepting_then_validation_error_and_terms_unchanged() {
         init_test_env();
         // Given
         let (pool, user_id) = given_pool_with_user("life-manager", true).await;
         let auth_state = given_terms_auth_state(pool.clone()).await;
-        let headers = bearer(&terms_token_for(user_id, "life-manager"));
+        let headers = bearer(&login_terms_token(&pool, user_id).await);
 
         // When
         let result = accept_terms(State(auth_state), headers, accept_request("2026-01-01")).await;
@@ -323,12 +364,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn given_accepted_terms_when_accepting_again_then_returns_token() {
+    async fn given_same_terms_token_twice_when_accepting_then_second_is_unauthorized() {
         init_test_env();
         // Given
         let (pool, user_id) = given_pool_with_user("life-manager", true).await;
-        let auth_state = given_terms_auth_state(pool).await;
-        let terms_token = terms_token_for(user_id, "life-manager");
+        let auth_state = given_terms_auth_state(pool.clone()).await;
+        let terms_token = login_terms_token(&pool, user_id).await;
         accept_terms(
             State(auth_state.clone()),
             bearer(&terms_token),
@@ -346,7 +387,11 @@ mod tests {
         .await;
 
         // Then
-        assert!(result.is_ok_and(|response| !response.data.token.is_empty()));
+        assert!(matches!(result, Err(AppError::Unauthorized)));
+        assert_eq!(
+            stored_terms(&pool).await.as_deref(),
+            Some(CURRENT_TERMS_VERSION)
+        );
     }
 
     #[tokio::test]
@@ -358,7 +403,7 @@ mod tests {
             .build("life-manager".to_string(), pool.clone())
             .await
             .expect("build auth state");
-        let headers = bearer(&terms_token_for(user_id, "life-manager"));
+        let headers = bearer(&login_terms_token(&pool, user_id).await);
 
         // When
         let result = accept_terms(

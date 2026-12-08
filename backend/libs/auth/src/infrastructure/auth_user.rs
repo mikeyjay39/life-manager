@@ -2,12 +2,11 @@ use axum::{
     extract::{FromRef, FromRequestParts},
     http::{HeaderMap, StatusCode, request::Parts},
 };
-use jsonwebtoken::{DecodingKey, Validation, decode};
 use uuid::Uuid;
 
 use crate::{
     AuthState,
-    domain::{jwt::Claims, jwt_secret::jwt_secret},
+    domain::jwt::{Jwt, JwtVerifyError},
 };
 
 #[derive(Debug, Clone, Default)]
@@ -27,17 +26,10 @@ where
         let auth_state = AuthState::from_ref(state);
         let token = bearer_token(&parts.headers).ok_or(StatusCode::UNAUTHORIZED)?;
 
-        let secret = jwt_secret().map_err(|err| {
-            tracing::error!("JWT secret is not available: {err}");
-            StatusCode::INTERNAL_SERVER_ERROR
+        let claims = Jwt::verify(token).map_err(|err| match err {
+            JwtVerifyError::Invalid => StatusCode::UNAUTHORIZED,
+            JwtVerifyError::SecretUnavailable => StatusCode::INTERNAL_SERVER_ERROR,
         })?;
-        let claims = decode::<Claims>(
-            token,
-            &DecodingKey::from_secret(secret),
-            &Validation::default(),
-        )
-        .map_err(|_| StatusCode::UNAUTHORIZED)?
-        .claims;
 
         if claims.tenant == auth_state.use_cases.tenant {
             return Ok(AuthUser {
@@ -75,7 +67,13 @@ mod tests {
 
     use super::*;
     use crate::{
-        AuthStateBuilder, domain::jwt::TermsAcceptanceToken, infrastructure::db::test_pool,
+        AuthStateBuilder,
+        domain::{
+            jwt::{Claims, TermsAcceptanceToken},
+            jwt_secret::jwt_secret,
+            principal::TestPrincipal,
+        },
+        infrastructure::db::test_pool,
     };
 
     #[derive(Clone)]
@@ -167,7 +165,7 @@ mod tests {
         init_test_env();
         // Given
         let state = given_auth_state("life-manager").await;
-        let terms_token = TermsAcceptanceToken::issue(Uuid::new_v4(), "life-manager".to_string())
+        let terms_token = TermsAcceptanceToken::issue(&TestPrincipal::new("life-manager"))
             .expect("issue terms token")
             .into_string();
         let mut parts = given_request_parts(&format!("Bearer {terms_token}"));
