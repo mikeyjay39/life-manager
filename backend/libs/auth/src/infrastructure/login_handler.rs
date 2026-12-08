@@ -3,7 +3,7 @@ use backend_utils::app_result::ApiResult;
 use backend_utils::{AppError, AppResponse};
 
 use crate::AuthState;
-use crate::domain::jwt::Jwt;
+use crate::domain::jwt::{Jwt, TermsAcceptanceToken};
 use crate::infrastructure::{
     login_api_types::{LoginRequestDto, LoginResponseDto},
     login_error::LoginError,
@@ -11,6 +11,7 @@ use crate::infrastructure::{
 
 /// Authenticates credentials and issues a JWT for the tenant mount.
 /// The password check comes before the Terms check, so a wrong password never shows Terms state.
+/// The 403 gives a short Terms token, so the client does not keep the password for the accept call.
 ///
 /// ```text
 /// Client            login            LoginService         TermsPolicy        Jwt
@@ -24,8 +25,10 @@ use crate::infrastructure::{
 ///   |                 |<-- LoginResult ----|                    |              |
 ///   |                 | [tenant has Terms] is_accepted(terms_version)?          |
 ///   |                 |---------------------------------------->|              |
-///   | 403 terms_acceptance_required        |<-- no -------------|              |
-///   | (current_terms_version, no token)    |                    |              |
+///   |                 |                    |<-- no -------------|              |
+///   |                 |------------------------------- issue Terms token --->|
+///   | 403 terms_acceptance_required        |                    |              |
+///   | (current_terms_version, terms_token, no session token)    |              |
 ///   |<----------------|                    |                    |              |
 ///   |                 | [accepted, or tenant without Terms]     |              |
 ///   |                 |---------------------------------------------- issue -->|
@@ -48,8 +51,12 @@ pub async fn login(
     if let Some(terms_service) = &auth_state.use_cases.terms_acceptance_service {
         let policy = terms_service.policy();
         if !policy.is_accepted(login_result.terms_version.as_deref()) {
+            let terms_token =
+                TermsAcceptanceToken::issue(login_result.user_id, login_result.tenant)
+                    .map_err(AppError::from)?;
             return Err(LoginError::TermsAcceptanceRequired {
                 current_terms_version: policy.current_version().to_string(),
+                terms_token,
             });
         }
     }
@@ -220,11 +227,17 @@ mod tests {
         .await;
 
         // Then
-        assert!(matches!(
-            result,
-            Err(LoginError::TermsAcceptanceRequired { current_terms_version })
-                if current_terms_version == CURRENT_TERMS_VERSION
-        ));
+        let Err(LoginError::TermsAcceptanceRequired {
+            current_terms_version,
+            terms_token,
+        }) = result
+        else {
+            panic!("expected Terms acceptance required");
+        };
+        assert_eq!(current_terms_version, CURRENT_TERMS_VERSION);
+        let claims = TermsAcceptanceToken::verify(&terms_token.into_string())
+            .expect("Terms token should verify");
+        assert_eq!(claims.tenant, "life-manager");
     }
 
     #[tokio::test]
@@ -306,7 +319,7 @@ mod tests {
         // Then
         assert!(matches!(
             login_result,
-            Err(LoginError::TermsAcceptanceRequired { current_terms_version })
+            Err(LoginError::TermsAcceptanceRequired { current_terms_version, .. })
                 if current_terms_version == "2027-03-01"
         ));
         assert!(auth_user.is_ok());

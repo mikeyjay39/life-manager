@@ -5,7 +5,7 @@ use chrono::Utc;
 use uuid::Uuid;
 
 use crate::domain::{
-    principal::PrincipalRepository,
+    principal::{PrincipalRepository, UpdatePasswordError},
     terms_acceptance_service::{TermsAcceptanceError, TermsAcceptanceService},
     terms_policy::{TERMS_OUTDATED_MESSAGE, TermsAcceptance, TermsPolicy},
 };
@@ -22,6 +22,11 @@ impl TermsAcceptanceService for PrincipalTermsAcceptanceService {
     }
 
     async fn accept(&self, user_id: Uuid, version: &str) -> Result<(), TermsAcceptanceError> {
+        // The Terms token lives up to 10 minutes, so the user can be deactivated after login.
+        if !self.is_active(user_id).await? {
+            return Err(TermsAcceptanceError::UserInactive);
+        }
+
         // A missing version also means the client did not show the current Terms,
         // so both errors ask the user to reload.
         if self.policy.check_accepted_version(Some(version)).is_err() {
@@ -44,13 +49,26 @@ impl TermsAcceptanceService for PrincipalTermsAcceptanceService {
     }
 }
 
+impl PrincipalTermsAcceptanceService {
+    async fn is_active(&self, user_id: Uuid) -> Result<bool, TermsAcceptanceError> {
+        self.principal_repository
+            .is_active(user_id)
+            .await
+            .map_err(|err| match err {
+                UpdatePasswordError::NotFound => TermsAcceptanceError::UserInactive,
+                UpdatePasswordError::Database => {
+                    tracing::error!("Failed to read the active flag of {user_id}");
+                    TermsAcceptanceError::Database
+                }
+            })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
 
-    use crate::domain::principal::{
-        CreateUserError, Principal, PrincipalWriteError, UpdatePasswordError,
-    };
+    use crate::domain::principal::{CreateUserError, Principal, PrincipalWriteError};
 
     use super::*;
 
@@ -59,6 +77,7 @@ mod tests {
     #[derive(Default)]
     struct RecordingRepository {
         recorded: Mutex<Vec<(Uuid, String)>>,
+        inactive: bool,
     }
 
     impl RecordingRepository {
@@ -93,7 +112,7 @@ mod tests {
         }
 
         async fn is_active(&self, _user_id: Uuid) -> Result<bool, UpdatePasswordError> {
-            unreachable!("terms acceptance does not read the active flag")
+            Ok(!self.inactive)
         }
 
         async fn set_user_active_by_id(
@@ -194,5 +213,22 @@ mod tests {
         assert_eq!(first, Ok(()));
         assert_eq!(second, Ok(()));
         assert_eq!(repository.recorded().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn given_inactive_user_when_accepting_then_user_inactive_and_no_write() {
+        // Given
+        let repository = Arc::new(RecordingRepository {
+            inactive: true,
+            ..Default::default()
+        });
+        let service = given_service(repository.clone());
+
+        // When
+        let result = service.accept(Uuid::new_v4(), CURRENT_VERSION).await;
+
+        // Then
+        assert_eq!(result, Err(TermsAcceptanceError::UserInactive));
+        assert!(repository.recorded().is_empty());
     }
 }
