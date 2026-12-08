@@ -176,7 +176,7 @@ For manager lists and read-only detail views, prefer `lib/format/display.ts` —
 - `draft: true` shows a draft banner on the Terms text. Keep it `true` until the owner reviews the text. Set `draft: false` only after that review.
 - `TermsContent` (`components/terms/terms-content.tsx`) shows the Terms. The public `/terms` page and the `/accept-terms` screen both use it.
 - The `version` string must be equal in three places: this module, the backend `LIFE_MANAGER_TERMS_VERSION` (`backend/libs/life-manager/src/life_manager_terms.rs`), and the e2e copy in `e2e/helpers/terms.ts`. A different value breaks signup and the login Terms gate.
-- Keep pending login credentials in `AuthContext` React state only. Never put them in storage, logs, URLs, or route params.
+- Keep only the Terms token of a pending login in `AuthContext` React state. Never keep the password after the login request. Never put the Terms token in storage, logs, URLs, or route params.
 - Steps to change the Terms: [../docs/development_faq.md](../docs/development_faq.md#terms-of-service). Signup and login behavior: see **Multi-tenant** above.
 
 ## API and auth
