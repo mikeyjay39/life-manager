@@ -177,10 +177,13 @@ describe('AuthContext signup', () => {
 
 type AuthContextValue = ReturnType<typeof useAuth>;
 
+const TERMS_TOKEN = 'terms-acceptance-token';
+
 const TERMS_403_BODY = {
   error: 'terms_acceptance_required',
   message: 'Accept the current Terms of Service to continue.',
   current_terms_version: '2026-12-01',
+  terms_token: TERMS_TOKEN,
 };
 
 function jsonResponse(body: unknown, status: number): Response {
@@ -218,12 +221,12 @@ async function loginWithTermsRequired(auth: { current: () => AuthContextValue })
   return result;
 }
 
-function acceptRequestBody(): Record<string, unknown> {
+function acceptRequest(): RequestInit {
   const acceptCall = mockApiFetch.mock.calls.find(([path]) => path === '/auth/terms/accept');
-  if (!acceptCall) {
+  if (!acceptCall?.[1]) {
     throw new Error('No POST /auth/terms/accept call');
   }
-  return JSON.parse(String(acceptCall[1]?.body)) as Record<string, unknown>;
+  return acceptCall[1];
 }
 
 describe('AuthContext Terms gate', () => {
@@ -269,6 +272,24 @@ describe('AuthContext Terms gate', () => {
     expect(auth.current().isTermsPending).toBe(false);
   });
 
+  it('given a Terms 403 without terms_token when logging in then returns a server error and no pending state', async () => {
+    // Given
+    const auth = renderAuthCapture();
+    await waitFor(() => expect(auth.current().isLoading).toBe(false));
+    const { terms_token: _omitted, ...bodyWithoutToken } = TERMS_403_BODY;
+    mockApiFetch.mockResolvedValueOnce(jsonResponse(bodyWithoutToken, 403));
+
+    // When
+    let result: Awaited<ReturnType<AuthContextValue['login']>> | undefined;
+    await act(async () => {
+      result = await auth.current().login('user@example.com', 'secret-password');
+    });
+
+    // Then
+    expect(result).toEqual({ success: false, error: 'Server error. Please try again later.' });
+    expect(auth.current().isTermsPending).toBe(false);
+  });
+
   it('given pending state when accept returns 200 then stores the token and clears pending state', async () => {
     // Given
     const auth = renderAuthCapture();
@@ -283,11 +304,9 @@ describe('AuthContext Terms gate', () => {
 
     // Then
     expect(result).toEqual({ status: 'accepted' });
-    expect(acceptRequestBody()).toEqual({
-      email: 'user@example.com',
-      password: 'secret-password',
-      version: '2026-12-01',
-    });
+    const request = acceptRequest();
+    expect(request.headers).toMatchObject({ Authorization: `Bearer ${TERMS_TOKEN}` });
+    expect(JSON.parse(String(request.body))).toEqual({ version: '2026-12-01' });
     expect(mockSetStoredToken).toHaveBeenCalledWith('life-manager', 'accepted-jwt');
     expect(auth.current().isTermsPending).toBe(false);
     expect(auth.current().isAuthenticated).toBe(true);

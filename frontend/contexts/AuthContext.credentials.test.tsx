@@ -10,8 +10,8 @@ import type { TenantModule } from '@/lib/tenant/types';
 import { lifeManagerTenantMeta } from '@/tenants/life-manager/meta';
 
 /**
- * Pending Terms credentials live in React state only. This file uses the real
- * storage module, so every persistent store under it is a spy.
+ * A login that waits for Terms keeps only the Terms token, never the password.
+ * This file uses the real storage module, so every persistent store under it is a spy.
  */
 vi.mock('@/lib/api/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api/client')>();
@@ -49,7 +49,7 @@ function argumentsOf(mockFn: { mock: { calls: unknown[][] } }): string {
   return JSON.stringify(mockFn.mock.calls);
 }
 
-describe('AuthContext pending Terms credentials', () => {
+describe('AuthContext pending Terms login', () => {
   const localStorageSpy = webStorageSpy();
   const sessionStorageSpy = webStorageSpy();
 
@@ -66,7 +66,7 @@ describe('AuthContext pending Terms credentials', () => {
     vi.restoreAllMocks();
   });
 
-  it('given a Terms 403 and an accept when the flow ends then no store or console got the credentials', async () => {
+  it('given a Terms 403 and an accept when the flow ends then no accept request, store or console got the credentials', async () => {
     // Given
     const consoleSpies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((method) =>
       vi.spyOn(console, method).mockImplementation(() => undefined)
@@ -91,6 +91,7 @@ describe('AuthContext pending Terms credentials', () => {
             error: 'terms_acceptance_required',
             message: 'Accept the current Terms of Service to continue.',
             current_terms_version: '2026-12-01',
+            terms_token: 'terms-acceptance-token',
           }),
           { status: 403 }
         )
@@ -111,7 +112,10 @@ describe('AuthContext pending Terms credentials', () => {
 
     // Then
     expect(auth?.isAuthenticated).toBe(true);
+    const acceptCalls = mockApiFetch.mock.calls.filter(([path]) => path === '/auth/terms/accept');
+    expect(acceptCalls).toHaveLength(2);
     const recorded = [
+      JSON.stringify(acceptCalls),
       argumentsOf(vi.mocked(AsyncStorage.setItem)),
       argumentsOf(vi.mocked(SecureStore.setItemAsync)),
       argumentsOf(localStorageSpy.setItem),
