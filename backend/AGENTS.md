@@ -65,7 +65,7 @@ Domain, application, and infrastructure feature modules live under flat aggregat
 
 `libs/auth/src/` follows the same layer rule as `libs/life-manager/src/`.
 
-- `domain/`: ports and traits (`LoginService`, `SignupService`, `PrincipalRepository`, ...), domain objects (`LoginCredentials`, `SignupCommand`, `AcceptTermsCommand`, `Jwt`), and `TermsPolicy`. No serde or ts-rs DTOs.
+- `domain/`: ports and traits (`LoginService`, `SignupService`, `PrincipalRepository`, ...), domain objects (`LoginCredentials`, `SignupCommand`, `Jwt`, `TermsAcceptanceToken`), and `TermsPolicy`. No serde or ts-rs DTOs.
 - `application/`: use-case implementations of the domain service traits (`Principal*Service`). They use only domain ports.
 - `infrastructure/`: handlers, adapters, and the `*_api_types.rs` DTOs. Each request DTO has `into_domain()` that maps it to a domain object. Response messages live in the DTO constructors, not in the services.
 - `PrincipalLoginService::login` checks the password and that the principal belongs to the mount tenant. Handlers map every `Err` to 401.

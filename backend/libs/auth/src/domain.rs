@@ -1,4 +1,3 @@
-pub mod accept_terms_command;
 pub mod auth_password_hasher;
 pub mod email_message;
 pub mod email_sender;

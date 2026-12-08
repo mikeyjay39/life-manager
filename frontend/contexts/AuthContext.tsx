@@ -33,7 +33,7 @@ type AuthContextType = {
   handleUnauthorized: () => Promise<void>;
   /** True while a login waits for Terms acceptance. */
   isTermsPending: boolean;
-  /** Terms version from the login 403. Never the credentials. */
+  /** Terms version from the login 403. */
   pendingTermsVersion: string | null;
   acceptTerms: (version: string) => Promise<AcceptTermsResult>;
   cancelTermsPending: () => void;
@@ -56,16 +56,15 @@ export type AcceptTermsResult =
   | { status: 'server_error'; error: string };
 
 /**
- * Credentials from a login that got the Terms 403. Keep them in React state
- * only: never pass them to storage, console, router params or URLs.
+ * The short Terms token from a login 403. It can only accept the Terms, so the
+ * client does not keep the password. Keep it in React state only, not in storage.
  */
 type PendingTermsAcceptance = {
-  email: string;
-  password: string;
+  termsToken: string;
   currentTermsVersion: string;
 };
 
-/** Pending credentials expire after this time with no accept. */
+/** Same as the Terms token lifetime on the server. */
 export const TERMS_PENDING_TIMEOUT_MS = 10 * 60 * 1000;
 
 const TERMS_REQUIRED_ERROR = 'terms_acceptance_required';
@@ -88,10 +87,10 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
  * ```
  * User -> LoginForm -> AuthContext.login -> POST /auth/login
  * alt 403 terms_acceptance_required
- *   AuthContext: pending {email,password,version} (React state only, 10 min)
+ *   AuthContext: pending {terms_token,version} (React state only, 10 min)
  *   LoginScreen -> router.replace('/accept-terms')
  *   User -> AcceptTermsScreen "I accept" -> AuthContext.acceptTerms
- *     -> POST /auth/terms/accept {email,password,version}
+ *     -> POST /auth/terms/accept (Bearer terms_token) {version}
  *   200 -> setStoredToken + setToken -> clear pending -> /(tabs)
  *   400 -> reload message (keep pending)
  *   401 -> clear pending + isSignInAgainRequired -> /login "Sign in again."
@@ -160,7 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = async (username: string, password: string): Promise<LoginResult> => {
     // A new login replaces any earlier pending login, so a later accept never
-    // sends the credentials of a different user. The 403 branch sets it again.
+    // sends the Terms token of a different user. The 403 branch sets it again.
     setPendingTerms(null);
     setIsSignInAgainRequired(false);
     try {
@@ -184,8 +183,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const termsBody = await readTermsRequiredBody(response);
         if (termsBody) {
           setPendingTerms({
-            email: username,
-            password,
+            termsToken: termsBody.terms_token,
             currentTermsVersion: termsBody.current_terms_version,
           });
           return { success: false, termsRequired: true };
@@ -274,14 +272,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     version: string
   ): Promise<AcceptTermsResult> => {
     try {
-      const body: AcceptTermsRequest = {
-        email: pending.email,
-        password: pending.password,
-        version,
-      };
+      const body: AcceptTermsRequest = { version };
       const response = await apiFetch('/auth/terms/accept', {
         method: 'POST',
         headers: {
+          Authorization: `Bearer ${pending.termsToken}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(body),
@@ -307,8 +302,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setToken(data.token);
       setPendingTerms(null);
       return { status: 'accepted' };
-    } catch {
-      // Do not log the error: the request body holds the pending password.
+    } catch (error) {
+      console.error('Accept terms error:', error);
       return { status: 'network_error', error: NETWORK_ERROR_MESSAGE };
     }
   };
@@ -354,7 +349,11 @@ async function readTermsRequiredBody(
   response: Response
 ): Promise<TermsAcceptanceRequiredDto | null> {
   const body = (await response.json().catch(() => null)) as TermsAcceptanceRequiredDto | null;
-  if (body?.error !== TERMS_REQUIRED_ERROR || !body.current_terms_version) {
+  if (
+    body?.error !== TERMS_REQUIRED_ERROR ||
+    !body.current_terms_version ||
+    !body.terms_token
+  ) {
     return null;
   }
   return body;

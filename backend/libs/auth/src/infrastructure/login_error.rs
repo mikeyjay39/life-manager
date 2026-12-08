@@ -6,7 +6,8 @@ use axum::{
 use backend_utils::AppError;
 
 use crate::{
-    domain::jwt::JwtIssueError, infrastructure::terms_api_types::TermsAcceptanceRequiredDto,
+    domain::jwt::{JwtIssueError, TermsAcceptanceToken},
+    infrastructure::terms_api_types::TermsAcceptanceRequiredDto,
 };
 
 const TERMS_ACCEPTANCE_REQUIRED_CODE: &str = "terms_acceptance_required";
@@ -20,6 +21,7 @@ pub enum LoginError {
     /// The password is correct, but the user did not accept the current Terms.
     TermsAcceptanceRequired {
         current_terms_version: String,
+        terms_token: TermsAcceptanceToken,
     },
 }
 
@@ -46,11 +48,13 @@ impl IntoResponse for LoginError {
             LoginError::App(error) => error.into_response(),
             LoginError::TermsAcceptanceRequired {
                 current_terms_version,
+                terms_token,
             } => {
                 let body = TermsAcceptanceRequiredDto {
                     error: TERMS_ACCEPTANCE_REQUIRED_CODE.to_string(),
                     message: TERMS_ACCEPTANCE_REQUIRED_MESSAGE.to_string(),
                     current_terms_version,
+                    terms_token: terms_token.into_string(),
                 };
                 (StatusCode::FORBIDDEN, Json(body)).into_response()
             }
@@ -60,10 +64,20 @@ impl IntoResponse for LoginError {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Once;
+
     use axum::body::to_bytes;
     use serde_json::{Value, json};
+    use uuid::Uuid;
 
     use super::*;
+
+    fn init_test_env() {
+        static INIT: Once = Once::new();
+        INIT.call_once(|| unsafe {
+            std::env::set_var("JWT_SECRET", "test-secret");
+        });
+    }
 
     async fn status_and_body(error: LoginError) -> (StatusCode, Value) {
         let response = error.into_response();
@@ -76,16 +90,25 @@ mod tests {
 
     #[tokio::test]
     async fn given_terms_acceptance_required_when_into_response_then_403_with_terms_body() {
+        init_test_env();
         // Given
+        let terms_token = TermsAcceptanceToken::issue(Uuid::new_v4(), "life-manager".to_string())
+            .expect("issue terms token");
         let error = LoginError::TermsAcceptanceRequired {
             current_terms_version: "2026-12-01".to_string(),
+            terms_token,
         };
 
         // When
-        let (status, body) = status_and_body(error).await;
+        let (status, mut body) = status_and_body(error).await;
 
         // Then
         assert_eq!(status, StatusCode::FORBIDDEN);
+        let terms_token = body
+            .as_object_mut()
+            .and_then(|fields| fields.remove("terms_token"))
+            .expect("body should have a terms_token");
+        assert!(terms_token.as_str().is_some_and(|token| !token.is_empty()));
         assert_eq!(
             body,
             json!({
@@ -94,7 +117,6 @@ mod tests {
                 "current_terms_version": "2026-12-01",
             })
         );
-        assert!(body.get("token").is_none());
     }
 
     #[tokio::test]
