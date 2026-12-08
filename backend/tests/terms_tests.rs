@@ -33,7 +33,12 @@ async fn given_user_without_terms_when_logging_in_then_403_terms_acceptance_requ
 
         // Then
         assert_eq!(res.status(), StatusCode::FORBIDDEN);
-        let body: Value = res.json().await.expect("JSON body");
+        let mut body: Value = res.json().await.expect("JSON body");
+        let terms_token = body
+            .as_object_mut()
+            .and_then(|fields| fields.remove("terms_token"))
+            .expect("body should have a terms_token");
+        assert!(terms_token.as_str().is_some_and(|token| !token.is_empty()));
         assert_eq!(
             body,
             json!({
@@ -67,12 +72,14 @@ async fn given_user_without_terms_and_wrong_password_when_logging_in_then_401() 
 #[traced_test]
 async fn given_user_without_terms_when_accepting_current_version_then_jwt_and_next_login_200() {
     run_with_user_without_terms(|server: TestServer, user_id: Uuid| async move {
+        // Given
+        let terms_token = login_for_terms_token(&server).await;
+
         // When
         let accept = do_accept(
             &server,
             LIFE_MANAGER_AUTH_URL,
-            USER_EMAIL,
-            USER_PASSWORD,
+            &terms_token,
             LIFE_MANAGER_TERMS_VERSION,
         )
         .await;
@@ -96,11 +103,11 @@ async fn given_user_without_terms_when_accepting_current_version_then_jwt_and_ne
 async fn given_accepted_terms_when_accepting_again_then_200_with_jwt() {
     run_with_user_without_terms(|server: TestServer, _user_id: Uuid| async move {
         // Given
+        let terms_token = login_for_terms_token(&server).await;
         let first = do_accept(
             &server,
             LIFE_MANAGER_AUTH_URL,
-            USER_EMAIL,
-            USER_PASSWORD,
+            &terms_token,
             LIFE_MANAGER_TERMS_VERSION,
         )
         .await;
@@ -110,8 +117,7 @@ async fn given_accepted_terms_when_accepting_again_then_200_with_jwt() {
         let second = do_accept(
             &server,
             LIFE_MANAGER_AUTH_URL,
-            USER_EMAIL,
-            USER_PASSWORD,
+            &terms_token,
             LIFE_MANAGER_TERMS_VERSION,
         )
         .await;
@@ -126,7 +132,7 @@ async fn given_accepted_terms_when_accepting_again_then_200_with_jwt() {
 #[tokio::test]
 #[serial]
 #[traced_test]
-async fn given_wrong_password_when_accepting_then_401_with_failed_login_body() {
+async fn given_no_terms_token_when_accepting_then_401_with_failed_login_body() {
     run_with_user_without_terms(|server: TestServer, _user_id: Uuid| async move {
         // Given
         let failed_login =
@@ -134,12 +140,10 @@ async fn given_wrong_password_when_accepting_then_401_with_failed_login_body() {
         let failed_login_body = body_of(failed_login).await;
 
         // When
-        let accept = do_accept(
+        let accept = post_json(
             &server,
-            LIFE_MANAGER_AUTH_URL,
-            USER_EMAIL,
-            "badpassword",
-            LIFE_MANAGER_TERMS_VERSION,
+            &format!("{LIFE_MANAGER_AUTH_URL}/terms/accept"),
+            &json!({ "version": LIFE_MANAGER_TERMS_VERSION }),
         )
         .await;
 
@@ -154,14 +158,17 @@ async fn given_wrong_password_when_accepting_then_401_with_failed_login_body() {
 #[tokio::test]
 #[serial]
 #[traced_test]
-async fn given_unknown_email_when_accepting_then_401() {
+async fn given_session_jwt_when_accepting_then_401() {
     run_with_user_without_terms(|server: TestServer, _user_id: Uuid| async move {
+        // Given
+        let admin_login = do_login(&server, LIFE_MANAGER_AUTH_URL, ADMIN, ADMIN_PASSWORD).await;
+        let session_token = token_of(admin_login).await;
+
         // When
         let accept = do_accept(
             &server,
             LIFE_MANAGER_AUTH_URL,
-            "nobody@example.com",
-            USER_PASSWORD,
+            &session_token,
             LIFE_MANAGER_TERMS_VERSION,
         )
         .await;
@@ -176,61 +183,35 @@ async fn given_unknown_email_when_accepting_then_401() {
 #[tokio::test]
 #[serial]
 #[traced_test]
-async fn given_inactive_user_when_accepting_then_401() {
+async fn given_user_deactivated_after_login_when_accepting_then_401() {
+    let pool_holder = Arc::new(Mutex::new(None));
+    let pool_for_setup = pool_holder.clone();
     run_test_with_test_profile_and_db_setup(
-        |pool| async move {
+        move |pool| async move {
             auth::test_support::insert_auth_user(
                 &pool,
-                "inactive@example.com",
-                "password123",
+                USER_EMAIL,
+                USER_PASSWORD,
                 "life-manager",
-                false,
-            )
-            .await
-            .expect("insert user");
-        },
-        |server: TestServer| async move {
-            // When
-            let accept = do_accept(
-                &server,
-                LIFE_MANAGER_AUTH_URL,
-                "inactive@example.com",
-                "password123",
-                LIFE_MANAGER_TERMS_VERSION,
-            )
-            .await;
-
-            // Then
-            assert_eq!(accept.status(), StatusCode::UNAUTHORIZED);
-            assert_eq!(body_of(accept).await, unauthorized_body());
-        },
-    )
-    .await;
-}
-
-#[tokio::test]
-#[serial]
-#[traced_test]
-async fn given_user_of_other_tenant_when_accepting_then_401() {
-    run_test_with_test_profile_and_db_setup(
-        |pool| async move {
-            auth::test_support::insert_auth_user(
-                &pool,
-                "other-user",
-                "password",
-                "other-tenant",
                 true,
             )
             .await
             .expect("insert user");
+            *pool_for_setup.lock().unwrap() = Some(pool);
         },
-        |server: TestServer| async move {
+        move |server: TestServer| async move {
+            // Given
+            let terms_token = login_for_terms_token(&server).await;
+            let pool = pool_holder.lock().unwrap().clone().expect("pool");
+            auth::test_support::set_user_active(&pool, USER_EMAIL, false)
+                .await
+                .expect("deactivate user");
+
             // When
             let accept = do_accept(
                 &server,
                 LIFE_MANAGER_AUTH_URL,
-                "other-user",
-                "password",
+                &terms_token,
                 LIFE_MANAGER_TERMS_VERSION,
             )
             .await;
@@ -248,15 +229,11 @@ async fn given_user_of_other_tenant_when_accepting_then_401() {
 #[traced_test]
 async fn given_old_version_when_accepting_then_400_and_login_still_requires_terms() {
     run_with_user_without_terms(|server: TestServer, _user_id: Uuid| async move {
+        // Given
+        let terms_token = login_for_terms_token(&server).await;
+
         // When
-        let accept = do_accept(
-            &server,
-            LIFE_MANAGER_AUTH_URL,
-            USER_EMAIL,
-            USER_PASSWORD,
-            "2026-01-01",
-        )
-        .await;
+        let accept = do_accept(&server, LIFE_MANAGER_AUTH_URL, &terms_token, "2026-01-01").await;
 
         // Then
         assert_eq!(accept.status(), StatusCode::BAD_REQUEST);
@@ -279,8 +256,7 @@ async fn given_test_tenant_when_logging_in_then_200_and_terms_accept_is_404() {
         let accept = do_accept(
             &server,
             TEST_TENANT_AUTH_URL,
-            ADMIN,
-            ADMIN_PASSWORD,
+            "not-a-token",
             LIFE_MANAGER_TERMS_VERSION,
         )
         .await;
@@ -352,26 +328,35 @@ async fn do_login(server: &TestServer, auth_url: &str, username: &str, password:
     post_json(server, &format!("{auth_url}/login"), &req).await
 }
 
-#[derive(serde::Serialize)]
-struct AcceptTermsRequest {
-    email: String,
-    password: String,
-    version: String,
+/// Logs in the user without Terms and returns the `terms_token` of the 403 body.
+async fn login_for_terms_token(server: &TestServer) -> String {
+    let login = do_login(server, LIFE_MANAGER_AUTH_URL, USER_EMAIL, USER_PASSWORD).await;
+    assert_eq!(login.status(), StatusCode::FORBIDDEN);
+    let body = body_of(login).await;
+    body["terms_token"]
+        .as_str()
+        .expect("403 body should have a terms_token")
+        .to_string()
 }
 
 async fn do_accept(
     server: &TestServer,
     auth_url: &str,
-    email: &str,
-    password: &str,
+    terms_token: &str,
     version: &str,
 ) -> Response {
-    let req = AcceptTermsRequest {
-        email: email.into(),
-        password: password.into(),
-        version: version.into(),
-    };
-    post_json(server, &format!("{auth_url}/terms/accept"), &req).await
+    let url = server
+        .server_url(&format!("{auth_url}/terms/accept"))
+        .expect("Failed to get server URL");
+    ClientBuilder::new()
+        .build()
+        .expect("Failed to build HTTP client")
+        .post(url.as_str())
+        .bearer_auth(terms_token)
+        .json(&json!({ "version": version }))
+        .send()
+        .await
+        .expect("Failed to send request")
 }
 
 async fn post_json<T: serde::Serialize>(server: &TestServer, path: &str, body: &T) -> Response {

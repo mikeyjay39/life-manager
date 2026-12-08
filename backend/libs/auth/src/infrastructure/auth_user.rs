@@ -1,6 +1,6 @@
 use axum::{
     extract::{FromRef, FromRequestParts},
-    http::{StatusCode, request::Parts},
+    http::{HeaderMap, StatusCode, request::Parts},
 };
 use jsonwebtoken::{DecodingKey, Validation, decode};
 use uuid::Uuid;
@@ -25,15 +25,7 @@ where
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
         let auth_state = AuthState::from_ref(state);
-        let auth_header = parts
-            .headers
-            .get(axum::http::header::AUTHORIZATION)
-            .and_then(|v| v.to_str().ok())
-            .ok_or(StatusCode::UNAUTHORIZED)?;
-
-        let token = auth_header
-            .strip_prefix("Bearer ")
-            .ok_or(StatusCode::UNAUTHORIZED)?;
+        let token = bearer_token(&parts.headers).ok_or(StatusCode::UNAUTHORIZED)?;
 
         let secret = jwt_secret().map_err(|err| {
             tracing::error!("JWT secret is not available: {err}");
@@ -64,6 +56,15 @@ where
     }
 }
 
+/// The token of an `Authorization: Bearer <token>` header.
+pub(crate) fn bearer_token(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get(axum::http::header::AUTHORIZATION)?
+        .to_str()
+        .ok()?
+        .strip_prefix("Bearer ")
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Once;
@@ -73,7 +74,9 @@ mod tests {
     use time::{Duration, OffsetDateTime};
 
     use super::*;
-    use crate::{AuthStateBuilder, infrastructure::db::test_pool};
+    use crate::{
+        AuthStateBuilder, domain::jwt::TermsAcceptanceToken, infrastructure::db::test_pool,
+    };
 
     #[derive(Clone)]
     struct TestState(AuthState);
@@ -151,6 +154,23 @@ mod tests {
         let state = given_auth_state("life-manager").await;
         let bearer = given_bearer_token(user_id, "other-tenant");
         let mut parts = given_request_parts(&bearer);
+
+        // When
+        let result = AuthUser::from_request_parts(&mut parts, &state).await;
+
+        // Then
+        assert_eq!(result.err(), Some(StatusCode::UNAUTHORIZED));
+    }
+
+    #[tokio::test]
+    async fn given_terms_acceptance_token_when_extracting_auth_user_then_returns_unauthorized() {
+        init_test_env();
+        // Given
+        let state = given_auth_state("life-manager").await;
+        let terms_token = TermsAcceptanceToken::issue(Uuid::new_v4(), "life-manager".to_string())
+            .expect("issue terms token")
+            .into_string();
+        let mut parts = given_request_parts(&format!("Bearer {terms_token}"));
 
         // When
         let result = AuthUser::from_request_parts(&mut parts, &state).await;

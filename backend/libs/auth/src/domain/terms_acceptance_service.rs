@@ -7,6 +7,8 @@ use crate::domain::terms_policy::TermsPolicy;
 pub enum TermsAcceptanceError {
     /// The version is not the current version. Holds the user message.
     Outdated(String),
+    /// The user is inactive or does not exist.
+    UserInactive,
     Database,
 }
 
