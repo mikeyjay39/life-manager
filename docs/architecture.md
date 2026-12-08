@@ -180,13 +180,14 @@ sequenceDiagram
   alt Terms version is current
     API-->>FE: 200 {token}
   else Terms version is old or NULL
-    API-->>FE: 403 terms_acceptance_required {current_terms_version} (no JWT)
-    Note over FE: Keep email and password in AuthContext memory only.<br/>Open the /accept-terms screen.
+    API-->>FE: 403 terms_acceptance_required {current_terms_version, terms_token} (no session JWT)
+    Note over FE: Keep only the terms_token (10 minutes) in AuthContext memory.<br/>Open the /accept-terms screen.
     U->>FE: Accept the Terms
-    FE->>API: POST .../auth/terms/accept {email, password, version}
+    FE->>API: POST .../auth/terms/accept Bearer terms_token {version}
+    API->>DB: SELECT active (user still active?)
     API->>DB: UPDATE terms_version, terms_accepted_at
     API-->>FE: 200 {token}
-    Note over FE: Store the JWT. Clear the credentials.
+    Note over FE: Store the JWT. Clear the terms_token.
   end
 ```
 
