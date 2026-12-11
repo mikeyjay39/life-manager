@@ -83,6 +83,15 @@ Domain, application, and infrastructure feature modules live under flat aggregat
 - `EmailProvider::Resend { api_key, email_from }` holds Resend credentials (non-optional on that variant)
 - `EmailProvider::Capture { capture_dir }` holds the capture sink path
 
+## Auth Terms of Service
+
+- Domain: `TermsPolicy` (`libs/auth/src/domain/terms_policy.rs`) holds the current Terms version of a tenant. A tenant without a policy (test-tenant) has no Terms.
+- Set the policy with `AuthStateBuilder::with_terms_policy`. life-manager sets it from `LIFE_MANAGER_TERMS_VERSION` in `libs/life-manager/src/life_manager_terms.rs`.
+- Keep `LIFE_MANAGER_TERMS_VERSION` equal to `version` in `frontend/tenants/life-manager/terms.ts` and to `e2e/helpers/terms.ts`.
+- Accept use case: `TermsAcceptanceService` port with the `PrincipalTermsAcceptanceService` implementation (`libs/auth/src/domain/`).
+- Login checks the password with `LoginService::login`. Accept checks a `TermsAcceptanceToken` (`domain/jwt.rs`, `aud = "terms-acceptance"`), never a password. Both issue the session token with `Jwt::issue`. Do not copy the JWT code, and never let `AuthUser` accept a Terms token.
+- Routes, the login `403` body, and the accept fields: [../docs/agents/api.md](../docs/agents/api.md#auth). Steps to change the Terms: [../docs/development_faq.md](../docs/development_faq.md#terms-of-service).
+
 ## API wiring
 
 - `backend/src/lib.rs`: stateless `/api/health`, `/api/version`; nest tenants via `TenantMount::mount`
