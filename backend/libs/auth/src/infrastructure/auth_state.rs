@@ -71,10 +71,10 @@ impl AuthStateBuilder {
     ///         +--> EmailTokenService (SHA-256 hasher + ORM)
     ///         |
     ///         +--> terms policy? --yes--> PrincipalTermsAcceptanceService
-    ///         |                  \--no---> None (login skips the Terms check)
+    ///         |                  \--no---> None (accept route gives 404)
     ///         |
-    ///         +--> AuthUseCases { login, signup (+ terms policy?), verify_email,
-    ///         |                   password_reset, terms_acceptance? }
+    ///         +--> AuthUseCases { login (+ terms policy?), signup (+ terms policy?),
+    ///         |                   verify_email, password_reset, terms_acceptance? }
     ///         |
     ///         +--> AuthState { use_cases, email_sender, app_public_base_url }
     /// ```
@@ -104,6 +104,7 @@ impl AuthStateBuilder {
                     principal_repository: principal_repository.clone(),
                     password_hasher: password_hasher.clone(),
                     tenant: tenant.clone(),
+                    terms_policy: self.terms_policy.clone(),
                 }),
                 Arc::new(PrincipalSignupService {
                     principal_repository: principal_repository.clone(),

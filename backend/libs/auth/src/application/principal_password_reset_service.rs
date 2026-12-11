@@ -74,10 +74,20 @@ impl PasswordResetService for PrincipalPasswordResetService {
             .get_principal(email.as_str())
             .await
         else {
+            tracing::info!(
+                "Password reset requested for non-existent or inactive email: {}",
+                email
+            );
             return Ok(());
         };
 
         if principal.tenant() != self.tenant {
+            tracing::warn!(
+                "Password reset requested for email {} in tenant {}, but service is for tenant {}",
+                email,
+                principal.tenant(),
+                self.tenant
+            );
             return Ok(());
         }
 
@@ -140,14 +150,17 @@ impl PasswordResetService for PrincipalPasswordResetService {
 
         let token = req.token.trim();
         if token.is_empty() {
+            tracing::warn!("Password reset confirmation with empty token");
             return Err(INVALID_TOKEN_MESSAGE.to_string());
         }
 
         let map_token_err = |err: EmailTokenError| match err {
             EmailTokenError::Expired | EmailTokenError::InvalidOrUsed => {
+                tracing::warn!("Password reset confirmation with invalid or expired token");
                 INVALID_TOKEN_MESSAGE.to_string()
             }
             EmailTokenError::Database => {
+                tracing::error!("Database error while validating password reset token");
                 "Could not reset password. Please try again later.".to_string()
             }
         };
@@ -159,6 +172,11 @@ impl PasswordResetService for PrincipalPasswordResetService {
             .map_err(map_token_err)?;
 
         if record.tenant != self.tenant {
+            tracing::warn!(
+                "Password reset confirmation for token in tenant {}, but service is for tenant {}",
+                record.tenant,
+                self.tenant
+            );
             return Err(INVALID_TOKEN_MESSAGE.to_string());
         }
 
@@ -173,6 +191,10 @@ impl PasswordResetService for PrincipalPasswordResetService {
                 }
             })?;
         if !is_active {
+            tracing::warn!(
+                "Password reset confirmation for token with inactive user {}",
+                record.user_id
+            );
             return Err(INVALID_TOKEN_MESSAGE.to_string());
         }
 
@@ -193,8 +215,18 @@ impl PasswordResetService for PrincipalPasswordResetService {
             .update_password(record.user_id, &password_hash)
             .await
             .map_err(|err| match err {
-                UpdatePasswordError::NotFound => INVALID_TOKEN_MESSAGE.to_string(),
+                UpdatePasswordError::NotFound => {
+                    tracing::warn!(
+                        "Password reset confirmation for token with non-existent user {}",
+                        record.user_id
+                    );
+                    INVALID_TOKEN_MESSAGE.to_string()
+                }
                 UpdatePasswordError::Database => {
+                    tracing::error!(
+                        "Database error while updating password for user {}",
+                        record.user_id
+                    );
                     "Could not reset password. Please try again later.".to_string()
                 }
             })?;
@@ -266,6 +298,14 @@ mod tests {
                 tenant: principal.tenant.clone(),
                 hash: principal.hash.clone(),
             }))
+        }
+
+        async fn get_principal_by_id(
+            &self,
+            _user_id: uuid::Uuid,
+        ) -> Result<Option<Box<dyn Principal>>, crate::domain::principal::PrincipalReadError>
+        {
+            unreachable!("password reset does not read users by id")
         }
 
         async fn create_user(

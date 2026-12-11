@@ -21,7 +21,7 @@ export type {
   PasswordResetRequestResponse,
   SignupRequest,
   SignupResponse,
-  TermsAcceptanceRequiredDto,
+  TermsAcceptanceRequired,
   VerifyEmailRequest,
   VerifyEmailResponse,
 } from './generated';

@@ -19,13 +19,15 @@ pub struct AcceptTermsRequestDto {
 #[derive(Serialize, Deserialize, TS)]
 #[ts(
     export,
-    export_to = "../../../../frontend/lib/api/generated/auth/TermsAcceptanceRequiredDto.ts"
+    rename = "TermsAcceptanceRequired",
+    export_to = "../../../../frontend/lib/api/generated/auth/TermsAcceptanceRequired.ts"
 )]
 pub struct TermsAcceptanceRequiredDto {
     pub error: String,
     pub message: String,
     pub current_terms_version: String,
     /// Send it as `Authorization: Bearer` to POST /auth/terms/accept. It is not a session token.
+    /// It works one time, and a password change makes it invalid.
     pub terms_token: String,
 }
 

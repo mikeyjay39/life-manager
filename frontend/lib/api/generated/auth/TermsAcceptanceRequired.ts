@@ -3,8 +3,9 @@
 /**
  * 403 body of POST /auth/login when the user must accept the current Terms first.
  */
-export type TermsAcceptanceRequiredDto = { error: string, message: string, current_terms_version: string, 
+export type TermsAcceptanceRequired = { error: string, message: string, current_terms_version: string, 
 /**
  * Send it as `Authorization: Bearer` to POST /auth/terms/accept. It is not a session token.
+ * It works one time, and a password change makes it invalid.
  */
 terms_token: string, };
