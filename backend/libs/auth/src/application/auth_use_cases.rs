@@ -12,7 +12,7 @@ pub struct AuthUseCases {
     pub signup_service: Arc<dyn SignupService>,
     pub verify_email_service: Arc<dyn VerifyEmailService>,
     pub password_reset_service: Arc<dyn PasswordResetService>,
-    /// None for tenants without Terms of Service. Then login skips the Terms check.
+    /// None for tenants without Terms of Service. Then the accept route gives 404.
     pub terms_acceptance_service: Option<Arc<dyn TermsAcceptanceService>>,
     pub tenant: String,
 }

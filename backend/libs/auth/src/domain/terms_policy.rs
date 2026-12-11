@@ -1,3 +1,5 @@
+use std::fmt::Display;
+
 pub const TERMS_MISSING_MESSAGE: &str = "You must accept the Terms of Service.";
 pub const TERMS_OUTDATED_MESSAGE: &str =
     "The Terms of Service changed. Reload the page and accept the current version.";
@@ -20,6 +22,12 @@ impl TermsVersionError {
             TermsVersionError::Missing => TERMS_MISSING_MESSAGE,
             TermsVersionError::Outdated => TERMS_OUTDATED_MESSAGE,
         }
+    }
+}
+
+impl Display for TermsVersionError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.message())
     }
 }
 
@@ -46,9 +54,15 @@ impl TermsPolicy {
     pub fn check_accepted_version(&self, accepted: Option<&str>) -> Result<(), TermsVersionError> {
         let accepted = accepted.map(str::trim).unwrap_or_default();
         if accepted.is_empty() {
+            tracing::warn!("User did not accept the Terms of Service.");
             return Err(TermsVersionError::Missing);
         }
         if accepted != self.current_version {
+            // The accepted value comes from the client, so it is not logged.
+            tracing::warn!(
+                "User accepted an outdated Terms of Service version. Current version: {}",
+                self.current_version
+            );
             return Err(TermsVersionError::Outdated);
         }
         Ok(())

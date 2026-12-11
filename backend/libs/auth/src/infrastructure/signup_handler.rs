@@ -151,6 +151,14 @@ mod tests {
             None
         }
 
+        async fn get_principal_by_id(
+            &self,
+            _user_id: uuid::Uuid,
+        ) -> Result<Option<Box<dyn Principal>>, crate::domain::principal::PrincipalReadError>
+        {
+            unreachable!("signup does not read users by id")
+        }
+
         async fn create_user(
             &self,
             _username: &str,
@@ -229,6 +237,7 @@ mod tests {
                     principal_repository: Arc::new(PrincipalOrmCollection::new(pool.clone())),
                     password_hasher: Arc::new(ArgonPasswordHasher),
                     tenant: "life-manager".to_string(),
+                    terms_policy: Some(TermsPolicy::new(CURRENT_TERMS_VERSION)),
                 }),
                 Arc::new(PrincipalSignupService {
                     principal_repository: Arc::new(DuplicateRepository),

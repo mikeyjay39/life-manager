@@ -100,7 +100,7 @@ async fn given_user_without_terms_when_accepting_current_version_then_jwt_and_ne
 #[tokio::test]
 #[serial]
 #[traced_test]
-async fn given_accepted_terms_when_accepting_again_then_200_with_jwt() {
+async fn given_accepted_terms_when_accepting_again_with_same_token_then_401_and_next_login_200() {
     run_with_user_without_terms(|server: TestServer, _user_id: Uuid| async move {
         // Given
         let terms_token = login_for_terms_token(&server).await;
@@ -121,10 +121,13 @@ async fn given_accepted_terms_when_accepting_again_then_200_with_jwt() {
             LIFE_MANAGER_TERMS_VERSION,
         )
         .await;
+        let login = do_login(&server, LIFE_MANAGER_AUTH_URL, USER_EMAIL, USER_PASSWORD).await;
 
         // Then
-        assert_eq!(second.status(), StatusCode::OK);
-        assert!(!token_of(second).await.is_empty());
+        assert_eq!(second.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(body_of(second).await, unauthorized_body());
+        assert_eq!(login.status(), StatusCode::OK);
+        assert!(!token_of(login).await.is_empty());
     })
     .await;
 }
@@ -219,6 +222,66 @@ async fn given_user_deactivated_after_login_when_accepting_then_401() {
             // Then
             assert_eq!(accept.status(), StatusCode::UNAUTHORIZED);
             assert_eq!(body_of(accept).await, unauthorized_body());
+        },
+    )
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[traced_test]
+async fn given_password_reset_after_login_when_accepting_then_401_and_terms_unchanged() {
+    let pool_holder = Arc::new(Mutex::new(None));
+    let pool_for_setup = pool_holder.clone();
+    run_test_with_test_profile_and_db_setup(
+        move |pool| async move {
+            auth::test_support::insert_auth_user(
+                &pool,
+                USER_EMAIL,
+                USER_PASSWORD,
+                "life-manager",
+                true,
+            )
+            .await
+            .expect("insert user");
+            *pool_for_setup.lock().unwrap() = Some(pool);
+        },
+        move |server: TestServer| async move {
+            // Given
+            let terms_token = login_for_terms_token(&server).await;
+            let pool = pool_holder.lock().unwrap().clone().expect("pool");
+            let user_id = auth::test_support::get_user_id_by_username(&pool, USER_EMAIL)
+                .await
+                .expect("read user id")
+                .expect("user exists");
+            let reset_token =
+                auth::test_support::issue_password_reset_token(&pool, user_id, "life-manager")
+                    .await
+                    .expect("issue reset token");
+            let confirm = post_json(
+                &server,
+                &format!("{LIFE_MANAGER_AUTH_URL}/password-reset/confirm"),
+                &json!({ "token": reset_token, "new_password": "newpassword1" }),
+            )
+            .await;
+            assert_eq!(confirm.status(), StatusCode::OK);
+
+            // When
+            let accept = do_accept(
+                &server,
+                LIFE_MANAGER_AUTH_URL,
+                &terms_token,
+                LIFE_MANAGER_TERMS_VERSION,
+            )
+            .await;
+
+            // Then
+            assert_eq!(accept.status(), StatusCode::UNAUTHORIZED);
+            assert_eq!(body_of(accept).await, unauthorized_body());
+            let (version, _) = auth::test_support::get_terms_acceptance(&pool, USER_EMAIL)
+                .await
+                .expect("read terms");
+            assert_eq!(version, None);
         },
     )
     .await;

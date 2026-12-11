@@ -15,7 +15,7 @@ import type {
   LoginResponse,
   SignupRequest,
   SignupResponse,
-  TermsAcceptanceRequiredDto,
+  TermsAcceptanceRequired,
 } from '@/lib/api/types';
 import { useTenant } from '@/lib/tenant/TenantContext';
 
@@ -347,8 +347,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 async function readTermsRequiredBody(
   response: Response
-): Promise<TermsAcceptanceRequiredDto | null> {
-  const body = (await response.json().catch(() => null)) as TermsAcceptanceRequiredDto | null;
+): Promise<TermsAcceptanceRequired | null> {
+  const body = (await response.json().catch(() => null)) as TermsAcceptanceRequired | null;
   if (
     body?.error !== TERMS_REQUIRED_ERROR ||
     !body.current_terms_version ||

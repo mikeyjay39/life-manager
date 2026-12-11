@@ -3,37 +3,38 @@ use backend_utils::app_result::ApiResult;
 use backend_utils::{AppError, AppResponse};
 
 use crate::AuthState;
-use crate::domain::jwt::{Jwt, TermsAcceptanceToken};
+use crate::domain::{jwt::Jwt, login_service::LoginOutcome};
 use crate::infrastructure::{
     login_api_types::{LoginRequestDto, LoginResponseDto},
     login_error::LoginError,
 };
 
 /// Authenticates credentials and issues a JWT for the tenant mount.
-/// The password check comes before the Terms check, so a wrong password never shows Terms state.
+/// `LoginService` checks the password before the Terms, so a wrong password never shows Terms state.
 /// The 403 gives a short Terms token, so the client does not keep the password for the accept call.
 ///
 /// ```text
-/// Client            login            LoginService         TermsPolicy        Jwt
-///   | POST /login     |                    |                    |              |
-///   |---------------->| LoginRequestDto -> LoginCredentials     |              |
-///   |                 |------------------->| active user +      |              |
-///   |                 |                    | password +         |              |
-///   |                 |                    | tenant == mount?   |              |
-///   | 401             |<-- Err ------------|                    |              |
-///   |<----------------|                    |                    |              |
-///   |                 |<-- LoginResult ----|                    |              |
-///   |                 | [tenant has Terms] is_accepted(terms_version)?          |
-///   |                 |---------------------------------------->|              |
-///   |                 |                    |<-- no -------------|              |
-///   |                 |------------------------------- issue Terms token --->|
-///   | 403 terms_acceptance_required        |                    |              |
-///   | (current_terms_version, terms_token, no session token)    |              |
-///   |<----------------|                    |                    |              |
-///   |                 | [accepted, or tenant without Terms]     |              |
-///   |                 |---------------------------------------------- issue -->|
-///   | 200 { token }   |<------------------------------------------- Jwt -------|
-///   |<----------------|                    |                    |              |
+/// Client            login            LoginService                     TermsPolicy     Jwt
+///   | POST /login     |                    |                               |            |
+///   |---------------->| LoginRequestDto -> LoginCredentials                |            |
+///   |                 |------------------->| active user + password +      |            |
+///   |                 |                    | tenant == mount?              |            |
+///   | 401             |<-- InvalidCreds ---|                               |            |
+///   |<----------------|                    |                               |            |
+///   |                 |                    | [tenant has Terms]            |            |
+///   |                 |                    | is_accepted(terms_version)? ->|            |
+///   |                 |                    |<-- no ------------------------|            |
+///   |                 |                    | issue Terms token             |            |
+///   |                 |                    | (fingerprint of password      |            |
+///   |                 |                    |  hash + Terms version)        |            |
+///   |                 |<-- TermsAcceptanceRequired                         |            |
+///   | 403 terms_acceptance_required        |                               |            |
+///   | (current_terms_version, terms_token, no session token)               |            |
+///   |<----------------|                    |                               |            |
+///   |                 |<-- SignedIn -------| [accepted, or no Terms]       |            |
+///   |                 |---------------------------------------------------------- issue ->|
+///   | 200 { token }   |<--------------------------------------------------------- Jwt ----|
+///   |<----------------|                    |                               |            |
 /// ```
 pub async fn login(
     State(auth_state): State<AuthState>,
@@ -41,30 +42,26 @@ pub async fn login(
 ) -> ApiResult<LoginResponseDto, LoginError> {
     tracing::info!("Login attempt for user: {}", req.username);
 
-    let login_result = auth_state
+    let outcome = auth_state
         .use_cases
         .login_service
         .login(&req.into_domain())
-        .await
-        .map_err(|_| AppError::Unauthorized)?;
+        .await?;
 
-    if let Some(terms_service) = &auth_state.use_cases.terms_acceptance_service {
-        let policy = terms_service.policy();
-        if !policy.is_accepted(login_result.terms_version.as_deref()) {
-            let terms_token =
-                TermsAcceptanceToken::issue(login_result.user_id, login_result.tenant)
-                    .map_err(AppError::from)?;
-            return Err(LoginError::TermsAcceptanceRequired {
-                current_terms_version: policy.current_version().to_string(),
-                terms_token,
-            });
+    match outcome {
+        LoginOutcome::SignedIn(signed_in) => {
+            let token = Jwt::issue(signed_in.user_id, signed_in.tenant).map_err(AppError::from)?;
+            Ok(AppResponse::ok(LoginResponseDto {
+                token: token.into_string(),
+            })?)
+        }
+        LoginOutcome::TermsAcceptanceRequired(required) => {
+            Err(LoginError::TermsAcceptanceRequired {
+                current_terms_version: required.current_terms_version,
+                terms_token: required.terms_token,
+            })
         }
     }
-
-    let token = Jwt::issue(login_result.user_id, login_result.tenant).map_err(AppError::from)?;
-    Ok(AppResponse::ok(LoginResponseDto {
-        token: token.into_string(),
-    })?)
 }
 
 #[cfg(test)]
@@ -80,12 +77,11 @@ mod tests {
     };
     use backend_utils::AppError;
     use deadpool_diesel::sqlite::Pool;
-    use jsonwebtoken::{DecodingKey, Validation, decode};
 
     use super::*;
     use crate::{
         AuthStateBuilder,
-        domain::{jwt::Claims, jwt_secret::jwt_secret, terms_policy::TermsPolicy},
+        domain::{jwt::UnverifiedToken, terms_policy::TermsPolicy},
         infrastructure::{
             auth_user::AuthUser,
             auth_user_seeder::admin_user_uuid,
@@ -127,13 +123,9 @@ mod tests {
             .await
             .expect("Login should succeed");
 
-        let claims = decode::<Claims>(
-            &response.data.token,
-            &DecodingKey::from_secret(jwt_secret().expect("JWT secret")),
-            &Validation::default(),
-        )
-        .expect("Token should decode")
-        .claims;
+        let claims = UnverifiedToken::new(response.data.token.clone())
+            .verify_session()
+            .expect("Token should verify");
 
         // Then
         assert_eq!(claims.tenant, auth_state.use_cases.tenant);
@@ -235,7 +227,8 @@ mod tests {
             panic!("expected Terms acceptance required");
         };
         assert_eq!(current_terms_version, CURRENT_TERMS_VERSION);
-        let claims = TermsAcceptanceToken::verify(&terms_token.into_string())
+        let claims = UnverifiedToken::new(terms_token.into_string())
+            .verify_terms_acceptance()
             .expect("Terms token should verify");
         assert_eq!(claims.tenant, "life-manager");
     }
