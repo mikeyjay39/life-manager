@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::{
     AuthState,
-    domain::jwt::{Jwt, JwtVerifyError},
+    domain::jwt::{JwtVerifyError, UnverifiedToken},
 };
 
 #[derive(Debug, Clone, Default)]
@@ -26,7 +26,7 @@ where
         let auth_state = AuthState::from_ref(state);
         let token = bearer_token(&parts.headers).ok_or(StatusCode::UNAUTHORIZED)?;
 
-        let claims = Jwt::verify(token).map_err(|err| match err {
+        let claims = token.verify_session().map_err(|err| match err {
             JwtVerifyError::Invalid => StatusCode::UNAUTHORIZED,
             JwtVerifyError::SecretUnavailable => StatusCode::INTERNAL_SERVER_ERROR,
         })?;
@@ -49,12 +49,13 @@ where
 }
 
 /// The token of an `Authorization: Bearer <token>` header.
-pub(crate) fn bearer_token(headers: &HeaderMap) -> Option<&str> {
+pub(crate) fn bearer_token(headers: &HeaderMap) -> Option<UnverifiedToken> {
     headers
         .get(axum::http::header::AUTHORIZATION)?
         .to_str()
         .ok()?
         .strip_prefix("Bearer ")
+        .map(|token| UnverifiedToken::new(token.to_string()))
 }
 
 #[cfg(test)]

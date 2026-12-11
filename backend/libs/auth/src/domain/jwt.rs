@@ -1,6 +1,5 @@
 use jsonwebtoken::{DecodingKey, EncodingKey, Header, Validation, decode, encode};
-use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
@@ -8,7 +7,7 @@ use crate::domain::jwt_secret::jwt_secret;
 use crate::domain::principal::Principal;
 
 /// The `aud` claim of a Terms acceptance token. A session JWT has no `aud`, and
-/// `Validation::default()` rejects a token with an `aud`, so `Jwt::verify` never accepts this token.
+/// `Validation::default()` rejects a token with an `aud`, so `verify_session` never accepts this token.
 const TERMS_ACCEPTANCE_AUDIENCE: &str = "terms-acceptance";
 
 /// Same as the time that the client keeps a pending Terms login.
@@ -34,6 +33,47 @@ pub enum JwtVerifyError {
     Invalid,
 }
 
+/// A token that a client sent. Its claims are available only through a `verify_*` method.
+pub struct UnverifiedToken(String);
+
+impl UnverifiedToken {
+    pub fn new(token: String) -> Self {
+        Self(token)
+    }
+
+    /// Accepts only a session token. A Terms acceptance token has an `aud`, so it is `Invalid` here.
+    pub fn verify_session(&self) -> Result<Claims, JwtVerifyError> {
+        self.verify_with(&Validation::default())
+    }
+
+    /// Checks the signature, expiry and audience only. The caller must also call
+    /// `TermsAcceptanceClaims::matches` with the current user.
+    pub fn verify_terms_acceptance(&self) -> Result<TermsAcceptanceClaims, JwtVerifyError> {
+        let mut validation = Validation::default();
+        validation.set_audience(&[TERMS_ACCEPTANCE_AUDIENCE]);
+        self.verify_with(&validation)
+    }
+
+    fn verify_with<T: DeserializeOwned>(
+        &self,
+        validation: &Validation,
+    ) -> Result<T, JwtVerifyError> {
+        let secret = jwt_secret().map_err(|err| {
+            tracing::error!("JWT secret is not available: {err}");
+            JwtVerifyError::SecretUnavailable
+        })?;
+        decode::<T>(&self.0, &DecodingKey::from_secret(secret), validation)
+            .map(|data| data.claims)
+            .map_err(|_| JwtVerifyError::Invalid)
+    }
+}
+
+impl std::fmt::Debug for UnverifiedToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("UnverifiedToken(<redacted>)")
+    }
+}
+
 /// A signed one-hour session token. Login and Terms accept both issue it.
 #[derive(Debug)]
 pub struct Jwt(String);
@@ -46,11 +86,6 @@ impl Jwt {
             tenant,
         };
         sign(&claims).map(Jwt)
-    }
-
-    /// Accepts only a session token. A Terms acceptance token has an `aud`, so it is `Invalid` here.
-    pub fn verify(token: &str) -> Result<Claims, JwtVerifyError> {
-        verify_with(token, &Validation::default())
     }
 
     pub fn into_string(self) -> String {
@@ -72,7 +107,7 @@ impl TermsAcceptanceClaims {
     /// False after a password change or after a recorded acceptance, so the token works one time
     /// and a password reset revokes it.
     pub fn matches(&self, principal: &dyn Principal) -> bool {
-        self.sub == principal.user_id() && self.fpr == credential_fingerprint(principal)
+        self.sub == principal.user_id() && self.fpr == principal.credential_fingerprint()
     }
 }
 
@@ -87,17 +122,9 @@ impl TermsAcceptanceToken {
             exp: expiry_after(Duration::minutes(TERMS_ACCEPTANCE_TOKEN_MINUTES)),
             tenant: principal.tenant().to_string(),
             aud: TERMS_ACCEPTANCE_AUDIENCE.to_string(),
-            fpr: credential_fingerprint(principal),
+            fpr: principal.credential_fingerprint(),
         };
         sign(&claims).map(TermsAcceptanceToken)
-    }
-
-    /// Checks the signature, expiry and audience only. The caller must also call
-    /// `TermsAcceptanceClaims::matches` with the current user.
-    pub fn verify(token: &str) -> Result<TermsAcceptanceClaims, JwtVerifyError> {
-        let mut validation = Validation::default();
-        validation.set_audience(&[TERMS_ACCEPTANCE_AUDIENCE]);
-        verify_with(token, &validation)
     }
 
     pub fn into_string(self) -> String {
@@ -109,16 +136,6 @@ impl std::fmt::Debug for TermsAcceptanceToken {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("TermsAcceptanceToken(<redacted>)")
     }
-}
-
-/// The password hash is an argon2 PHC string with a random salt, so this digest gives a
-/// token holder nothing to brute-force. The token is signed, so the holder cannot change it.
-fn credential_fingerprint(principal: &dyn Principal) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(principal.password_hash().as_bytes());
-    hasher.update(b"\n");
-    hasher.update(principal.terms_version().unwrap_or_default().as_bytes());
-    format!("{:x}", hasher.finalize())
 }
 
 fn expiry_after(duration: Duration) -> usize {
@@ -139,19 +156,6 @@ fn sign<T: Serialize>(claims: &T) -> Result<String, JwtIssueError> {
         tracing::error!("JWT encoding failed: {err}");
         JwtIssueError::Encode
     })
-}
-
-fn verify_with<T: serde::de::DeserializeOwned>(
-    token: &str,
-    validation: &Validation,
-) -> Result<T, JwtVerifyError> {
-    let secret = jwt_secret().map_err(|err| {
-        tracing::error!("JWT secret is not available: {err}");
-        JwtVerifyError::SecretUnavailable
-    })?;
-    decode::<T>(token, &DecodingKey::from_secret(secret), validation)
-        .map(|data| data.claims)
-        .map_err(|_| JwtVerifyError::Invalid)
 }
 
 #[cfg(test)]
@@ -187,7 +191,9 @@ mod tests {
             .into_string();
 
         // Then
-        let claims = Jwt::verify(&token).expect("Token should verify");
+        let claims = UnverifiedToken::new(token.clone())
+            .verify_session()
+            .expect("Token should verify");
         assert_eq!(claims.sub, user_id);
         assert_eq!(claims.tenant, "life-manager");
         assert!((claims.exp as i64 - expected_exp).abs() <= 5);
@@ -202,7 +208,9 @@ mod tests {
         let token = terms_token_for(&principal);
 
         // When
-        let claims = TermsAcceptanceToken::verify(&token).expect("Token should verify");
+        let claims = UnverifiedToken::new(token.clone())
+            .verify_terms_acceptance()
+            .expect("Token should verify");
 
         // Then
         assert_eq!(claims.sub, principal.user_id);
@@ -218,7 +226,7 @@ mod tests {
         let token = terms_token_for(&TestPrincipal::new("life-manager"));
 
         // When
-        let result = Jwt::verify(&token);
+        let result = UnverifiedToken::new(token.clone()).verify_session();
 
         // Then
         assert!(matches!(result, Err(JwtVerifyError::Invalid)));
@@ -233,7 +241,7 @@ mod tests {
             .into_string();
 
         // When
-        let result = TermsAcceptanceToken::verify(&token);
+        let result = UnverifiedToken::new(token.clone()).verify_terms_acceptance();
 
         // Then
         assert!(matches!(result, Err(JwtVerifyError::Invalid)));
@@ -249,12 +257,12 @@ mod tests {
             exp: expiry_after(Duration::minutes(-5)),
             tenant: "life-manager".to_string(),
             aud: TERMS_ACCEPTANCE_AUDIENCE.to_string(),
-            fpr: credential_fingerprint(&principal),
+            fpr: principal.credential_fingerprint(),
         };
         let token = sign(&claims).expect("sign");
 
         // When
-        let result = TermsAcceptanceToken::verify(&token);
+        let result = UnverifiedToken::new(token.clone()).verify_terms_acceptance();
 
         // Then
         assert!(matches!(result, Err(JwtVerifyError::Invalid)));
@@ -265,7 +273,9 @@ mod tests {
         init_test_env();
         // Given
         let principal = TestPrincipal::new("life-manager");
-        let claims = TermsAcceptanceToken::verify(&terms_token_for(&principal)).expect("verify");
+        let claims = UnverifiedToken::new(terms_token_for(&principal).clone())
+            .verify_terms_acceptance()
+            .expect("verify");
         let after_reset = TestPrincipal {
             password_hash: "new-hash".to_string(),
             ..principal
@@ -283,7 +293,9 @@ mod tests {
         init_test_env();
         // Given
         let principal = TestPrincipal::new("life-manager");
-        let claims = TermsAcceptanceToken::verify(&terms_token_for(&principal)).expect("verify");
+        let claims = UnverifiedToken::new(terms_token_for(&principal).clone())
+            .verify_terms_acceptance()
+            .expect("verify");
         let after_accept = TestPrincipal {
             terms_version: Some("2026-12-01".to_string()),
             ..principal
@@ -301,7 +313,9 @@ mod tests {
         init_test_env();
         // Given
         let principal = TestPrincipal::new("life-manager");
-        let claims = TermsAcceptanceToken::verify(&terms_token_for(&principal)).expect("verify");
+        let claims = UnverifiedToken::new(terms_token_for(&principal).clone())
+            .verify_terms_acceptance()
+            .expect("verify");
         let other_user = TestPrincipal {
             user_id: Uuid::new_v4(),
             ..principal

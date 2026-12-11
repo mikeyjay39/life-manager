@@ -94,7 +94,7 @@ mod tests {
     use uuid::Uuid;
 
     use crate::domain::{
-        jwt::TermsAcceptanceToken,
+        jwt::{TermsAcceptanceToken, UnverifiedToken},
         principal::{CreateUserError, TestPrincipal, UpdatePasswordError},
     };
 
@@ -219,7 +219,9 @@ mod tests {
         let token = TermsAcceptanceToken::issue(principal)
             .expect("issue terms token")
             .into_string();
-        TermsAcceptanceToken::verify(&token).expect("verify terms token")
+        UnverifiedToken::new(token.clone())
+            .verify_terms_acceptance()
+            .expect("verify terms token")
     }
 
     fn given_user() -> TestPrincipal {

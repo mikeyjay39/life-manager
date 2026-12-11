@@ -90,7 +90,7 @@ mod tests {
 
     use crate::domain::{
         auth_password_hasher::PasswordHashError,
-        jwt::TermsAcceptanceToken,
+        jwt::UnverifiedToken,
         principal::{
             CreateUserError, PrincipalReadError, PrincipalWriteError, TestPrincipal,
             UpdatePasswordError,
@@ -251,7 +251,8 @@ mod tests {
             panic!("expected TermsAcceptanceRequired, got {outcome:?}");
         };
         assert_eq!(required.current_terms_version, CURRENT_TERMS_VERSION);
-        let claims = TermsAcceptanceToken::verify(&required.terms_token.into_string())
+        let claims = UnverifiedToken::new(required.terms_token.into_string())
+            .verify_terms_acceptance()
             .expect("Terms token should verify");
         assert!(claims.matches(&user));
     }

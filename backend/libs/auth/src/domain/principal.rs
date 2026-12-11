@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::domain::terms_policy::TermsAcceptance;
@@ -12,6 +13,16 @@ pub trait Principal: Sync + Send {
     fn password_hash(&self) -> &str;
     /// The Terms version the user accepted. None when the user never accepted Terms.
     fn terms_version(&self) -> Option<&str>;
+
+    /// Changes when the password or the accepted Terms version changes. The password hash is an
+    /// argon2 PHC string with a random salt, so this digest gives nothing to brute-force.
+    fn credential_fingerprint(&self) -> String {
+        let mut hasher = Sha256::new();
+        hasher.update(self.password_hash().as_bytes());
+        hasher.update(b"\n");
+        hasher.update(self.terms_version().unwrap_or_default().as_bytes());
+        format!("{:x}", hasher.finalize())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

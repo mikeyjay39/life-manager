@@ -42,6 +42,7 @@ impl VerifyEmailService for PrincipalVerifyEmailService {
     async fn verify_email(&self, token: &str) -> Result<(), VerifyEmailError> {
         let token = token.trim();
         if token.is_empty() {
+            tracing::warn!("Email verification rejected: the token is empty");
             return Err(VerifyEmailError::Validation(
                 "Verification token is required.".to_string(),
             ));
@@ -51,29 +52,38 @@ impl VerifyEmailService for PrincipalVerifyEmailService {
             .email_token_service
             .find_valid(token, EmailTokenPurpose::SignupVerify)
             .await
-            .map_err(|err| match err {
-                EmailTokenError::Expired => {
-                    VerifyEmailError::Validation("This verification link has expired.".to_string())
+            .map_err(|err| {
+                tracing::warn!("Email verification failed at the token lookup: {err:?}");
+                match err {
+                    EmailTokenError::Expired => VerifyEmailError::Validation(
+                        "This verification link has expired.".to_string(),
+                    ),
+                    EmailTokenError::InvalidOrUsed => VerifyEmailError::Validation(
+                        "This verification link is invalid or already used.".to_string(),
+                    ),
+                    EmailTokenError::Database => VerifyEmailError::Internal(
+                        "Could not verify email. Please try again later.".to_string(),
+                    ),
                 }
-                EmailTokenError::InvalidOrUsed => VerifyEmailError::Validation(
-                    "This verification link is invalid or already used.".to_string(),
-                ),
-                EmailTokenError::Database => VerifyEmailError::Internal(
-                    "Could not verify email. Please try again later.".to_string(),
-                ),
             })?;
 
         // Activate before consume so a later consume failure does not strand the account.
         self.principal_repository
             .set_user_active_by_id(record.user_id, true)
             .await
-            .map_err(|err| match err {
-                PrincipalWriteError::NotFound => VerifyEmailError::Validation(
-                    "This verification link is invalid or already used.".to_string(),
-                ),
-                PrincipalWriteError::Database => VerifyEmailError::Internal(
-                    "Could not verify email. Please try again later.".to_string(),
-                ),
+            .map_err(|err| {
+                tracing::warn!(
+                    "Email verification failed to activate user_id {}: {err:?}",
+                    record.user_id
+                );
+                match err {
+                    PrincipalWriteError::NotFound => VerifyEmailError::Validation(
+                        "This verification link is invalid or already used.".to_string(),
+                    ),
+                    PrincipalWriteError::Database => VerifyEmailError::Internal(
+                        "Could not verify email. Please try again later.".to_string(),
+                    ),
+                }
             })?;
 
         if let Err(err) = self

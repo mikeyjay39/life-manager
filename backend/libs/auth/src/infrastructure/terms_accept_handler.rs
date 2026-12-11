@@ -4,7 +4,7 @@ use backend_utils::{AppError, AppResponse};
 
 use crate::AuthState;
 use crate::domain::{
-    jwt::{Jwt, JwtVerifyError, TermsAcceptanceToken},
+    jwt::{Jwt, JwtVerifyError},
     terms_acceptance_service::TermsAcceptanceError,
 };
 use crate::infrastructure::{
@@ -17,7 +17,7 @@ use crate::infrastructure::{
 /// The token works one time: the accept, or a password change, makes it stale.
 ///
 /// ```text
-/// Client             accept_terms        TermsAcceptanceToken   TermsAcceptanceService     Jwt
+/// Client             accept_terms        UnverifiedToken        TermsAcceptanceService     Jwt
 ///   | POST /terms/accept  |                      |                       |                  |
 ///   | Bearer terms_token  |                      |                       |                  |
 ///   | { version }         |                      |                       |                  |
@@ -50,7 +50,7 @@ pub async fn accept_terms(
     };
 
     let token = bearer_token(&headers).ok_or(AppError::Unauthorized)?;
-    let claims = TermsAcceptanceToken::verify(token).map_err(|err| match err {
+    let claims = token.verify_terms_acceptance().map_err(|err| match err {
         JwtVerifyError::Invalid => AppError::Unauthorized,
         JwtVerifyError::SecretUnavailable => {
             AppError::internal_err_from_msg("JWT secret is not available")
@@ -93,6 +93,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
+    use crate::domain::jwt::{TermsAcceptanceToken, UnverifiedToken};
     use crate::{
         AuthStateBuilder,
         domain::{
@@ -196,7 +197,9 @@ mod tests {
         .expect("accept should succeed");
 
         // Then
-        let claims = Jwt::verify(&response.data.token).expect("Token should verify");
+        let claims = UnverifiedToken::new(response.data.token.clone())
+            .verify_session()
+            .expect("Token should verify");
         assert_eq!(claims.sub, user_id);
         assert_eq!(claims.tenant, "life-manager");
         let (version, accepted_at) = get_terms_acceptance(&pool, EMAIL)

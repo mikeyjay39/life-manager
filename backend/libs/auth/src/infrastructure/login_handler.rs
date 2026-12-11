@@ -81,7 +81,7 @@ mod tests {
     use super::*;
     use crate::{
         AuthStateBuilder,
-        domain::{jwt::TermsAcceptanceToken, terms_policy::TermsPolicy},
+        domain::{jwt::UnverifiedToken, terms_policy::TermsPolicy},
         infrastructure::{
             auth_user::AuthUser,
             auth_user_seeder::admin_user_uuid,
@@ -123,7 +123,9 @@ mod tests {
             .await
             .expect("Login should succeed");
 
-        let claims = Jwt::verify(&response.data.token).expect("Token should verify");
+        let claims = UnverifiedToken::new(response.data.token.clone())
+            .verify_session()
+            .expect("Token should verify");
 
         // Then
         assert_eq!(claims.tenant, auth_state.use_cases.tenant);
@@ -225,7 +227,8 @@ mod tests {
             panic!("expected Terms acceptance required");
         };
         assert_eq!(current_terms_version, CURRENT_TERMS_VERSION);
-        let claims = TermsAcceptanceToken::verify(&terms_token.into_string())
+        let claims = UnverifiedToken::new(terms_token.into_string())
+            .verify_terms_acceptance()
             .expect("Terms token should verify");
         assert_eq!(claims.tenant, "life-manager");
     }
