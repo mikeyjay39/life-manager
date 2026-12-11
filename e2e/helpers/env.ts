@@ -49,6 +49,20 @@ export function frontendUrl(): string {
   return `http://localhost:${port}`;
 }
 
+/**
+ * Seeded admin from `.e2e.env`. The seeder writes NULL accepted Terms, so the
+ * admin is the e2e user for the login Terms gate. Do not print the password.
+ */
+export function adminCredentials(): { username: string; password: string } {
+  loadE2eEnvFile();
+  const username = process.env.ADMIN_USERNAME;
+  const password = process.env.ADMIN_PASSWORD;
+  if (!username || !password) {
+    throw new Error('ADMIN_USERNAME and ADMIN_PASSWORD must be set (run e2e/scripts/generate-env.sh)');
+  }
+  return { username, password };
+}
+
 export function e2eDbPath(): string {
   loadE2eEnvFile();
   return process.env.E2E_DB_PATH || path.join(REPO_ROOT, 'backend/data/e2e.db');
