@@ -9,7 +9,11 @@ type AuthContextType = {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (username: string, password: string) => Promise<LoginResult>;
-  signup: (email: string, password: string) => Promise<SignupResult>;
+  signup: (
+    email: string,
+    password: string,
+    acceptedTermsVersion?: string
+  ) => Promise<SignupResult>;
   logout: () => Promise<void>;
   handleUnauthorized: () => Promise<void>;
 };
@@ -114,9 +118,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const signup = async (email: string, password: string): Promise<SignupResult> => {
+  const signup = async (
+    email: string,
+    password: string,
+    acceptedTermsVersion?: string
+  ): Promise<SignupResult> => {
     try {
-      const body: SignupRequest = { email, password };
+      // Omit the key for a tenant without Terms; the backend ignores it there.
+      const body: SignupRequest = {
+        email,
+        password,
+        ...(acceptedTermsVersion ? { accepted_terms_version: acceptedTermsVersion } : {}),
+      };
       const response = await apiFetch('/auth/signup', {
         method: 'POST',
         headers: {
