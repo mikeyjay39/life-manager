@@ -61,6 +61,17 @@ In-memory `<Aggregate>Collection` repositories (for example `CarCollection`, `Do
 
 Domain, application, and infrastructure feature modules live under flat aggregate folders (`…/car`, `…/document`, `…/health`). Import as `crate::<layer>::<aggregate>::<module>::…` (for example `crate::domain::health::health_member::HealthMember`, `crate::application::car::create_car_command::CreateCarCommand`, `crate::infrastructure::health::health_member_handler::…`). The car and document domain aggregate roots re-export their primary types at `crate::domain::car::…` and `crate::domain::document::…`.
 
+## Auth crate layers
+
+`libs/auth/src/` follows the same layer rule as `libs/life-manager/src/`.
+
+- `domain/`: ports and traits (`LoginService`, `SignupService`, `PrincipalRepository`, ...), domain objects (`LoginCredentials`, `SignupCommand`, `Jwt`, `TermsAcceptanceToken`), and `TermsPolicy`. No serde or ts-rs DTOs.
+- `application/`: use-case implementations of the domain service traits (`Principal*Service`). They use only domain ports.
+- `infrastructure/`: handlers, adapters, and the `*_api_types.rs` DTOs. A request DTO that maps to a domain object has `into_domain()`. A request DTO with one field can pass that field to the service. Success messages live in the response DTO constructors. A 4xx user message is a constant next to the code that returns it (for example `TERMS_OUTDATED_MESSAGE` in `domain/terms_policy.rs`).
+- `PrincipalLoginService::login` checks the password, then that the principal belongs to the mount tenant, then the Terms (tenants with a policy). It returns `LoginOutcome::SignedIn` or `LoginOutcome::TermsAcceptanceRequired` with the Terms token. Every credential failure is `LoginFailure::InvalidCredentials`, which the handler maps to 401.
+- Session JWTs: `Jwt::issue` and `UnverifiedToken::verify_session` in `domain/jwt.rs`. Do not decode a session JWT anywhere else.
+- Integration tests: the seeded `admin` of the life-manager tenant has accepted the current Terms (`accept_terms_for_seeded_admin` in `tests/common/setup.rs`). Only `tests/terms_tests.rs` uses a user without Terms.
+
 ## Auth email (port)
 
 - Domain port: `EmailSender` + `EmailMessage` in `libs/auth/src/domain/`
@@ -102,7 +113,7 @@ Rust is the source of truth for **HTTP contract types** (request/response DTOs).
 
 | Crate | Annotated types | Output |
 |-------|-----------------|--------|
-| `auth` | `LoginRequest`, `LoginResponse` in `domain/login_request.rs`; `SignupRequest`, `SignupResponse` in `domain/signup_request.rs`; `VerifyEmailRequest`, `VerifyEmailResponse` in `domain/verify_email_request.rs`; `PasswordResetRequestRequest`, `PasswordResetRequestResponse`, `PasswordResetConfirmRequest`, `PasswordResetConfirmResponse` in `domain/password_reset_request.rs` | `frontend/lib/api/generated/auth/` |
+| `auth` | `LoginRequestDto`, `LoginResponseDto` in `infrastructure/login_api_types.rs`; `SignupRequestDto`, `SignupResponseDto` in `infrastructure/signup_api_types.rs`; `VerifyEmailRequestDto`, `VerifyEmailResponseDto` in `infrastructure/verify_email_api_types.rs`; the four password-reset DTOs in `infrastructure/password_reset_api_types.rs`; `AcceptTermsRequestDto`, `TermsAcceptanceRequiredDto` in `infrastructure/terms_api_types.rs`. Each `#[ts(rename = "...")]` keeps the TS name without the `Dto` suffix. | `frontend/lib/api/generated/auth/` |
 | `life-manager` | Document DTOs in `infrastructure/document/`; HealthMember / HealthReading / DoctorVisit DTOs in `infrastructure/health/`; Car / CarMaintenanceEvent DTOs in `infrastructure/car/` | `frontend/lib/api/generated/life-manager/` |
 
 **Do not** export domain aggregates (e.g. `Document` with `user_id`) or server-only types (e.g. JWT `Claims`).

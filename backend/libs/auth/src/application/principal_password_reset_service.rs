@@ -10,18 +10,12 @@ use crate::domain::{
     email_token::EmailTokenError,
     email_token_purpose::EmailTokenPurpose,
     email_token_service::EmailTokenService,
-    password_reset_request::{
-        PasswordResetConfirmRequest, PasswordResetConfirmResponse, PasswordResetRequestRequest,
-        PasswordResetRequestResponse,
-    },
+    password_reset_confirmation::PasswordResetConfirmation,
     password_reset_service::PasswordResetService,
     principal::{PrincipalRepository, UpdatePasswordError},
 };
 
 const MIN_PASSWORD_LEN: usize = 8;
-const GENERIC_REQUEST_MESSAGE: &str =
-    "If an account exists for that email, we sent a password reset link.";
-const CONFIRM_SUCCESS_MESSAGE: &str = "Password updated. You can sign in with your new password.";
 const INVALID_TOKEN_MESSAGE: &str = "This reset link is invalid or has expired.";
 
 pub struct PrincipalPasswordResetService {
@@ -72,35 +66,36 @@ impl PasswordResetService for PrincipalPasswordResetService {
     ///     | generic success          |                                  |
     ///     |<-------------------------|                                  |
     /// ```
-    async fn request_reset(
-        &self,
-        req: &PasswordResetRequestRequest,
-    ) -> Result<PasswordResetRequestResponse, String> {
-        let email = parse_email(&req.email)?;
+    async fn request_reset(&self, email: &str) -> Result<(), String> {
+        let email = parse_email(email)?;
 
         let Some(principal) = self
             .principal_repository
             .get_principal(email.as_str())
             .await
         else {
-            return Ok(PasswordResetRequestResponse {
-                message: GENERIC_REQUEST_MESSAGE.to_string(),
-            });
+            tracing::info!(
+                "Password reset requested for non-existent or inactive email: {}",
+                email
+            );
+            return Ok(());
         };
 
         if principal.tenant() != self.tenant {
-            return Ok(PasswordResetRequestResponse {
-                message: GENERIC_REQUEST_MESSAGE.to_string(),
-            });
+            tracing::warn!(
+                "Password reset requested for email {} in tenant {}, but service is for tenant {}",
+                email,
+                principal.tenant(),
+                self.tenant
+            );
+            return Ok(());
         }
 
         let Some(base_url) = self.app_public_base_url.as_ref() else {
             tracing::warn!(
                 "APP_PUBLIC_BASE_URL is unset; skipping password-reset email for active user"
             );
-            return Ok(PasswordResetRequestResponse {
-                message: GENERIC_REQUEST_MESSAGE.to_string(),
-            });
+            return Ok(());
         };
 
         let raw_token = match self
@@ -115,9 +110,7 @@ impl PasswordResetService for PrincipalPasswordResetService {
             Ok(raw) => raw,
             Err(err) => {
                 tracing::error!("Failed to issue password-reset token: {err:?}");
-                return Ok(PasswordResetRequestResponse {
-                    message: GENERIC_REQUEST_MESSAGE.to_string(),
-                });
+                return Ok(());
             }
         };
 
@@ -134,9 +127,7 @@ impl PasswordResetService for PrincipalPasswordResetService {
             tracing::error!("Failed to send password-reset email: {err}");
         }
 
-        Ok(PasswordResetRequestResponse {
-            message: GENERIC_REQUEST_MESSAGE.to_string(),
-        })
+        Ok(())
     }
 
     /// Confirm a password reset with a one-time token.
@@ -154,22 +145,22 @@ impl PasswordResetService for PrincipalPasswordResetService {
     ///     | success / invalid error  |                                  |
     ///     |<-------------------------|                                  |
     /// ```
-    async fn confirm_reset(
-        &self,
-        req: &PasswordResetConfirmRequest,
-    ) -> Result<PasswordResetConfirmResponse, String> {
+    async fn confirm_reset(&self, req: &PasswordResetConfirmation) -> Result<(), String> {
         validate_password(&req.new_password)?;
 
         let token = req.token.trim();
         if token.is_empty() {
+            tracing::warn!("Password reset confirmation with empty token");
             return Err(INVALID_TOKEN_MESSAGE.to_string());
         }
 
         let map_token_err = |err: EmailTokenError| match err {
             EmailTokenError::Expired | EmailTokenError::InvalidOrUsed => {
+                tracing::warn!("Password reset confirmation with invalid or expired token");
                 INVALID_TOKEN_MESSAGE.to_string()
             }
             EmailTokenError::Database => {
+                tracing::error!("Database error while validating password reset token");
                 "Could not reset password. Please try again later.".to_string()
             }
         };
@@ -181,6 +172,11 @@ impl PasswordResetService for PrincipalPasswordResetService {
             .map_err(map_token_err)?;
 
         if record.tenant != self.tenant {
+            tracing::warn!(
+                "Password reset confirmation for token in tenant {}, but service is for tenant {}",
+                record.tenant,
+                self.tenant
+            );
             return Err(INVALID_TOKEN_MESSAGE.to_string());
         }
 
@@ -195,6 +191,10 @@ impl PasswordResetService for PrincipalPasswordResetService {
                 }
             })?;
         if !is_active {
+            tracing::warn!(
+                "Password reset confirmation for token with inactive user {}",
+                record.user_id
+            );
             return Err(INVALID_TOKEN_MESSAGE.to_string());
         }
 
@@ -215,15 +215,23 @@ impl PasswordResetService for PrincipalPasswordResetService {
             .update_password(record.user_id, &password_hash)
             .await
             .map_err(|err| match err {
-                UpdatePasswordError::NotFound => INVALID_TOKEN_MESSAGE.to_string(),
+                UpdatePasswordError::NotFound => {
+                    tracing::warn!(
+                        "Password reset confirmation for token with non-existent user {}",
+                        record.user_id
+                    );
+                    INVALID_TOKEN_MESSAGE.to_string()
+                }
                 UpdatePasswordError::Database => {
+                    tracing::error!(
+                        "Database error while updating password for user {}",
+                        record.user_id
+                    );
                     "Could not reset password. Please try again later.".to_string()
                 }
             })?;
 
-        Ok(PasswordResetConfirmResponse {
-            message: CONFIRM_SUCCESS_MESSAGE.to_string(),
-        })
+        Ok(())
     }
 }
 
@@ -266,6 +274,10 @@ mod tests {
         fn password_hash(&self) -> &str {
             &self.hash
         }
+
+        fn terms_version(&self) -> Option<&str> {
+            None
+        }
     }
 
     #[derive(Default)]
@@ -286,6 +298,14 @@ mod tests {
                 tenant: principal.tenant.clone(),
                 hash: principal.hash.clone(),
             }))
+        }
+
+        async fn get_principal_by_id(
+            &self,
+            _user_id: uuid::Uuid,
+        ) -> Result<Option<Box<dyn Principal>>, crate::domain::principal::PrincipalReadError>
+        {
+            unreachable!("password reset does not read users by id")
         }
 
         async fn create_user(
@@ -325,6 +345,14 @@ mod tests {
         }
 
         async fn delete_user_by_id(&self, _user_id: Uuid) -> Result<(), PrincipalWriteError> {
+            Ok(())
+        }
+
+        async fn record_terms_acceptance(
+            &self,
+            _user_id: uuid::Uuid,
+            _acceptance: &crate::domain::terms_policy::TermsAcceptance,
+        ) -> Result<(), crate::domain::principal::PrincipalWriteError> {
             Ok(())
         }
     }
@@ -490,15 +518,14 @@ mod tests {
             }),
             Some("https://life-manager.jeszenka.com"),
         );
-        let req = PasswordResetRequestRequest {
-            email: "user@example.com".to_string(),
-        };
 
         // When
-        let response = service.request_reset(&req).await.expect("request");
+        service
+            .request_reset("user@example.com")
+            .await
+            .expect("request");
 
         // Then
-        assert_eq!(response.message, GENERIC_REQUEST_MESSAGE);
         let sent = sender.sent.lock().unwrap();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].to.as_str(), "user@example.com");
@@ -513,15 +540,14 @@ mod tests {
     async fn given_unknown_email_when_requesting_reset_then_same_success_and_no_mail() {
         // Given
         let (service, sender, _, _) = given_service(None, Some("https://example.com"));
-        let req = PasswordResetRequestRequest {
-            email: "missing@example.com".to_string(),
-        };
 
         // When
-        let response = service.request_reset(&req).await.expect("request");
+        service
+            .request_reset("missing@example.com")
+            .await
+            .expect("request");
 
         // Then
-        assert_eq!(response.message, GENERIC_REQUEST_MESSAGE);
         assert!(sender.sent.lock().unwrap().is_empty());
     }
 
@@ -544,8 +570,8 @@ mod tests {
             .expect("issue");
 
         // When
-        let response = service
-            .confirm_reset(&PasswordResetConfirmRequest {
+        service
+            .confirm_reset(&PasswordResetConfirmation {
                 token: raw.clone(),
                 new_password: "newpassword1".to_string(),
             })
@@ -553,7 +579,6 @@ mod tests {
             .expect("confirm");
 
         // Then
-        assert_eq!(response.message, CONFIRM_SUCCESS_MESSAGE);
         {
             let updates = repo.updated_hashes.lock().unwrap();
             assert_eq!(updates.len(), 1);
@@ -562,7 +587,7 @@ mod tests {
         }
 
         let reuse = service
-            .confirm_reset(&PasswordResetConfirmRequest {
+            .confirm_reset(&PasswordResetConfirmation {
                 token: raw,
                 new_password: "anotherpass1".to_string(),
             })
@@ -596,7 +621,7 @@ mod tests {
 
         // When
         let result = service
-            .confirm_reset(&PasswordResetConfirmRequest {
+            .confirm_reset(&PasswordResetConfirmation {
                 token: "expired-token".to_string(),
                 new_password: "newpassword1".to_string(),
             })
@@ -614,7 +639,7 @@ mod tests {
 
         // When
         let result = service
-            .confirm_reset(&PasswordResetConfirmRequest {
+            .confirm_reset(&PasswordResetConfirmation {
                 token: "any".to_string(),
                 new_password: "short".to_string(),
             })

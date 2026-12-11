@@ -9,6 +9,7 @@ use crate::common::setup::{
 };
 use auth::test_support;
 use axum_test::TestServer;
+use life_manager::LIFE_MANAGER_TERMS_VERSION;
 use reqwest::{ClientBuilder, Error, Response, StatusCode};
 use serial_test::serial;
 use tracing_test::traced_test;
@@ -163,6 +164,9 @@ async fn given_valid_token_when_confirming_then_password_changes_and_token_not_r
                 test_support::insert_auth_user(&pool, email, old_password, "life-manager", true)
                     .await
                     .expect("insert user");
+            test_support::set_terms_acceptance(&pool, email, LIFE_MANAGER_TERMS_VERSION)
+                .await
+                .expect("accept terms");
             let raw = test_support::issue_password_reset_token(&pool, user_id, "life-manager")
                 .await
                 .expect("issue token");
@@ -216,6 +220,9 @@ async fn given_bad_token_when_confirming_then_errors_and_hash_unchanged() {
             test_support::insert_auth_user(&pool, email, "oldpassword", "life-manager", true)
                 .await
                 .expect("insert user");
+            test_support::set_terms_acceptance(&pool, email, LIFE_MANAGER_TERMS_VERSION)
+                .await
+                .expect("accept terms");
             *pool_holder_clone.lock().unwrap() = Some(pool);
         },
         move |server: TestServer| async move {

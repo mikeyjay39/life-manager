@@ -60,4 +60,8 @@ impl Principal for AuthUserEntity {
     fn password_hash(&self) -> &str {
         &self.password_hash
     }
+
+    fn terms_version(&self) -> Option<&str> {
+        self.terms_version.as_deref()
+    }
 }

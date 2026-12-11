@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use axum_test::{TestServer, TestServerConfig, Transport};
 use life_manager::{
-    LifeManagerDeps, LifeManagerStateBuilder,
+    LIFE_MANAGER_TERMS_VERSION, LifeManagerDeps, LifeManagerStateBuilder,
     infrastructure::shared::db::{create_connection_pool_from_url, run_migrations},
 };
 use mikeyjay_server::{build_app_with_life_manager_state, build_app_with_tenant_states};
@@ -198,11 +198,12 @@ where
     tracing::info!("Building backend app...");
     let state = LifeManagerStateBuilder::new()
         .build(LifeManagerDeps {
-            db_pool: Some(pool),
+            db_pool: Some(pool.clone()),
             ..LifeManagerDeps::default()
         })
         .await
         .expect("build life-manager state");
+    accept_terms_for_seeded_admin(&pool).await;
     let app = build_app_with_life_manager_state(state).await;
     let config = TestServerConfig {
         transport: Some(Transport::HttpRandomPort),
@@ -261,11 +262,12 @@ where
     tracing::info!("Building backend app with both tenants...");
     let life_manager_state = LifeManagerStateBuilder::new()
         .build(LifeManagerDeps {
-            db_pool: Some(life_manager_pool),
+            db_pool: Some(life_manager_pool.clone()),
             ..LifeManagerDeps::default()
         })
         .await
         .expect("build life-manager state");
+    accept_terms_for_seeded_admin(&life_manager_pool).await;
     let test_tenant_state = TestTenantStateBuilder::new()
         .build(TestTenantDeps {
             db_pool: Some(test_tenant_pool),
@@ -286,6 +288,14 @@ where
 
     wait_for_service_to_be_ready(health_url.as_str(), "Life Manager Backend").await;
     server
+}
+
+/// The state builder seeds the admin without Terms. Only `terms_tests` needs that state, and
+/// it adds its own user. Every other suite logs in as an admin who accepted the current Terms.
+async fn accept_terms_for_seeded_admin(pool: &Arc<deadpool_diesel::sqlite::Pool>) {
+    auth::test_support::set_terms_acceptance(pool, "admin", LIFE_MANAGER_TERMS_VERSION)
+        .await
+        .expect("accept terms for seeded admin");
 }
 
 pub async fn wait_for_service_to_be_ready(url: &str, service_name: &str) {
@@ -313,6 +323,7 @@ pub async fn build_auth_header(server: &TestServer) -> String {
     build_auth_header_at(server, LIFE_MANAGER_AUTH_URL).await
 }
 
+/// Logs in as the seeded admin. The life-manager admin already accepted the current Terms.
 pub async fn build_auth_header_at(server: &TestServer, auth_url: &str) -> String {
     let username = "admin";
     let password = "password";

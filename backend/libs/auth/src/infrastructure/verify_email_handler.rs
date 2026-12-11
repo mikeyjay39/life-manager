@@ -3,7 +3,9 @@ use backend_utils::app_result::ApiResult;
 use backend_utils::{AppError, AppResponse};
 
 use crate::AuthState;
-use crate::domain::verify_email_request::{VerifyEmailRequest, VerifyEmailResponse};
+use crate::infrastructure::verify_email_api_types::{
+    VerifyEmailRequestDto, VerifyEmailResponseDto,
+};
 
 /// Activates a user after a valid signup_verify token.
 /// +--------+     +--------------------------+     +------------------+     +--------+
@@ -12,11 +14,11 @@ use crate::domain::verify_email_request::{VerifyEmailRequest, VerifyEmailRespons
 /// +--------+     +--------------------------+     +------------------+     +--------+
 pub async fn verify_email(
     State(auth_state): State<AuthState>,
-    Json(req): Json<VerifyEmailRequest>,
-) -> ApiResult<VerifyEmailResponse> {
+    Json(req): Json<VerifyEmailRequestDto>,
+) -> ApiResult<VerifyEmailResponseDto> {
     tracing::info!("Verify-email attempt");
 
-    let response = auth_state
+    auth_state
         .use_cases
         .verify_email_service
         .verify_email(&req.token)
@@ -31,7 +33,7 @@ pub async fn verify_email(
             }
         })?;
 
-    AppResponse::ok(response)
+    AppResponse::ok(VerifyEmailResponseDto::verified())
 }
 
 #[cfg(test)]
@@ -42,8 +44,8 @@ mod tests {
 
     use super::*;
     use crate::{
-        AuthStateBuilder, domain::verify_email_request::VerifyEmailRequest,
-        infrastructure::db::test_pool,
+        AuthStateBuilder, infrastructure::db::test_pool,
+        infrastructure::verify_email_api_types::VerifyEmailRequestDto,
     };
 
     fn init_test_env() {
@@ -64,7 +66,7 @@ mod tests {
             .build("life-manager".to_string(), test_pool())
             .await
             .expect("build auth state");
-        let req = VerifyEmailRequest {
+        let req = VerifyEmailRequestDto {
             token: "not-a-real-token".to_string(),
         };
 
