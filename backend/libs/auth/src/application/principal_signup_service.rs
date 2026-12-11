@@ -141,7 +141,10 @@ impl PrincipalSignupService {
         };
         policy
             .check_accepted_version(signup_req.accepted_terms_version.as_deref())
-            .map_err(|err| SignupError::Validation(err.message().to_string()))?;
+            .map_err(|err| {
+                tracing::error!("Terms acceptance check failed: {err}");
+                SignupError::Validation(err.message().to_string())
+            })?;
         Ok(Some(TermsAcceptance {
             version: policy.current_version().to_string(),
             accepted_at: Utc::now().naive_utc(),
@@ -212,6 +215,14 @@ mod tests {
     impl PrincipalRepository for StubRepository {
         async fn get_principal(&self, _username: &str) -> Option<Box<dyn Principal>> {
             None
+        }
+
+        async fn get_principal_by_id(
+            &self,
+            _user_id: uuid::Uuid,
+        ) -> Result<Option<Box<dyn Principal>>, crate::domain::principal::PrincipalReadError>
+        {
+            unreachable!("signup does not read users by id")
         }
 
         async fn create_user(

@@ -67,8 +67,9 @@ Domain, application, and infrastructure feature modules live under flat aggregat
 
 - `domain/`: ports and traits (`LoginService`, `SignupService`, `PrincipalRepository`, ...), domain objects (`LoginCredentials`, `SignupCommand`, `Jwt`, `TermsAcceptanceToken`), and `TermsPolicy`. No serde or ts-rs DTOs.
 - `application/`: use-case implementations of the domain service traits (`Principal*Service`). They use only domain ports.
-- `infrastructure/`: handlers, adapters, and the `*_api_types.rs` DTOs. Each request DTO has `into_domain()` that maps it to a domain object. Response messages live in the DTO constructors, not in the services.
-- `PrincipalLoginService::login` checks the password and that the principal belongs to the mount tenant. Handlers map every `Err` to 401.
+- `infrastructure/`: handlers, adapters, and the `*_api_types.rs` DTOs. A request DTO that maps to a domain object has `into_domain()`. A request DTO with one field can pass that field to the service. Success messages live in the response DTO constructors. A 4xx user message is a constant next to the code that returns it (for example `TERMS_OUTDATED_MESSAGE` in `domain/terms_policy.rs`).
+- `PrincipalLoginService::login` checks the password, then that the principal belongs to the mount tenant, then the Terms (tenants with a policy). It returns `LoginOutcome::SignedIn` or `LoginOutcome::TermsAcceptanceRequired` with the Terms token. Every credential failure is `LoginFailure::InvalidCredentials`, which the handler maps to 401.
+- Session JWTs: `Jwt::issue` and `UnverifiedToken::verify_session` in `domain/jwt.rs`. Do not decode a session JWT anywhere else.
 - Integration tests: the seeded `admin` of the life-manager tenant has accepted the current Terms (`accept_terms_for_seeded_admin` in `tests/common/setup.rs`). Only `tests/terms_tests.rs` uses a user without Terms.
 
 ## Auth email (port)
