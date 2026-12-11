@@ -14,6 +14,8 @@ pub struct AuthUserEntity {
     pub tenant: String,
     pub active: bool,
     pub created_at: chrono::NaiveDateTime,
+    pub terms_version: Option<String>,
+    pub terms_accepted_at: Option<chrono::NaiveDateTime>,
 }
 
 #[derive(Insertable, Debug, Clone)]
@@ -25,6 +27,8 @@ pub struct NewAuthUserEntity {
     pub tenant: String,
     pub active: bool,
     pub created_at: chrono::NaiveDateTime,
+    pub terms_version: Option<String>,
+    pub terms_accepted_at: Option<chrono::NaiveDateTime>,
 }
 
 impl Principal for AuthUserEntity {
@@ -55,5 +59,9 @@ impl Principal for AuthUserEntity {
 
     fn password_hash(&self) -> &str {
         &self.password_hash
+    }
+
+    fn terms_version(&self) -> Option<&str> {
+        self.terms_version.as_deref()
     }
 }

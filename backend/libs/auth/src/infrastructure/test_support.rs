@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use anyhow::Context;
-use chrono::Utc;
+use chrono::{NaiveDateTime, Utc};
 use deadpool_diesel::sqlite::Pool;
 use diesel::{ExpressionMethods, OptionalExtension, QueryDsl, RunQueryDsl, SelectableHelper};
 use uuid::Uuid;
@@ -42,6 +42,8 @@ pub async fn insert_auth_user(
         tenant: tenant.to_string(),
         active,
         created_at: Utc::now().naive_utc(),
+        terms_version: None,
+        terms_accepted_at: None,
     };
 
     let conn = pool
@@ -104,6 +106,55 @@ pub async fn get_user_id_by_username(
         )),
         None => Ok(None),
     }
+}
+
+/// Marks a user as having accepted a Terms version now (test setup only).
+pub async fn set_terms_acceptance(
+    pool: &Arc<Pool>,
+    username: &str,
+    version: &str,
+) -> anyhow::Result<()> {
+    let username = username.to_string();
+    let version = version.to_string();
+    let conn = pool
+        .get()
+        .await
+        .context("Failed to get database connection from pool")?;
+    conn.interact(move |conn| {
+        diesel::update(auth_users::table.filter(auth_users::username.eq(username)))
+            .set((
+                auth_users::terms_version.eq(Some(version)),
+                auth_users::terms_accepted_at.eq(Some(Utc::now().naive_utc())),
+            ))
+            .execute(conn)
+    })
+    .await
+    .map_err(|err| anyhow::anyhow!("Failed to set terms acceptance: {err:?}"))?
+    .context("Database error setting terms acceptance")?;
+    Ok(())
+}
+
+/// Reads the stored Terms version and acceptance time for a username (test assertions only).
+pub async fn get_terms_acceptance(
+    pool: &Arc<Pool>,
+    username: &str,
+) -> anyhow::Result<(Option<String>, Option<NaiveDateTime>)> {
+    let username = username.to_string();
+    let conn = pool
+        .get()
+        .await
+        .context("Failed to get database connection from pool")?;
+    let terms = conn
+        .interact(move |conn| {
+            auth_users::table
+                .filter(auth_users::username.eq(username))
+                .select((auth_users::terms_version, auth_users::terms_accepted_at))
+                .first::<(Option<String>, Option<NaiveDateTime>)>(conn)
+        })
+        .await
+        .map_err(|err| anyhow::anyhow!("Failed to read terms acceptance: {err:?}"))?
+        .context("Database error reading terms acceptance")?;
+    Ok(terms)
 }
 
 /// Issues a fresh signup_verify token for tests (replaces any unused token).
