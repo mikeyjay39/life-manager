@@ -67,7 +67,7 @@ Prefer these over copy-paste locals in new scenarios.
 | Area | Spec path | Notes |
 |------|-----------|--------|
 | Smoke | `tests/smoke.spec.ts` | Sign-in to manager hub (#254) |
-| Auth UI | `tests/auth-signup-verify.spec.ts`, `tests/auth-password-reset.spec.ts` | Capture mail (#259) |
+| Auth UI | `tests/auth-signup-verify.spec.ts`, `tests/auth-password-reset.spec.ts` | Capture mail (#259). Signup: Terms checkbox blocks submit with no `POST /auth/signup`, Terms link opens `/terms`, checked signup sends `accepted_terms_version` and reaches the hub (#341) |
 | Health | `health/happy-path.spec.ts` | Member, reading, visit (#256) |
 | Documents | `documents/documents-happy-path.spec.ts` | Open + edit seeded doc (#255) |
 | Car | `car/happy-path.spec.ts` | Create, maintenance, edit, deactivate, delete (#257) |
