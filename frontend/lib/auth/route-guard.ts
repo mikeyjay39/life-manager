@@ -22,8 +22,8 @@ const PROTECTED_ROUTES = new Set(['(tabs)', 'modal']);
 /**
  * Decide where the root layout sends the user. Returns null to stay.
  *
- * Pending Terms acceptance wins: the accept screen holds the credentials, so
- * only that screen, the Terms page and sign in stay open.
+ * Pending Terms acceptance wins: the user has no session until they accept, so
+ * only the accept screen, the Terms page and sign in stay open.
  */
 export function resolveAuthRedirect({
   route,
