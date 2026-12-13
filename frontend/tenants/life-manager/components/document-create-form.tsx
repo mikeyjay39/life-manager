@@ -153,21 +153,21 @@ type DocumentCreateFormBaseProps = {
 
 type DocumentCreateFormModeProps =
   | {
-      /** Create mode: fires after POST /documents with the created DocumentDto. */
-      onDocumentCreated?: (document: DocumentDto) => void;
-      onDraft?: never;
-    }
+    /** Create mode: fires after POST /documents with the created DocumentDto. */
+    onDocumentCreated?: (document: DocumentDto) => void;
+    onDraft?: never;
+  }
   | {
-      /**
-       * Draft mode: the form does not POST /documents. It gives the payload to
-       * the parent, which sends it inside its own write. The form stays busy
-       * until the returned promise settles. Reject with an Error to keep the
-       * form open: it shows the message, keeps its values, and the next Submit
-       * reuses the uploaded Proton file.
-       */
-      onDraft: (draft: CreateDocumentCommand) => void | Promise<void>;
-      onDocumentCreated?: never;
-    };
+    /**
+     * Draft mode: the form does not POST /documents. It gives the payload to
+     * the parent, which sends it inside its own write. The form stays busy
+     * until the returned promise settles. Reject with an Error to keep the
+     * form open: it shows the message, keeps its values, and the next Submit
+     * reuses the uploaded Proton file.
+     */
+    onDraft: (draft: CreateDocumentCommand) => void | Promise<void>;
+    onDocumentCreated?: never;
+  };
 
 type DocumentCreateFormProps = DocumentCreateFormBaseProps & DocumentCreateFormModeProps;
 
@@ -639,13 +639,14 @@ export default function DocumentCreateForm({
 
   const runScanExtraction = async (authToken: string) => {
     const result = await captureScan();
+    const { status } = result;
     if (!mountedRef.current) {
       if (result.status === 'captured') {
         void deleteScan(result.scan.uri);
       }
       return;
     }
-    switch (result.status) {
+    switch (status) {
       case 'canceled':
         return;
       case 'permission_denied':
@@ -661,6 +662,8 @@ export default function DocumentCreateForm({
         } finally {
           discardScan();
         }
+        return;
+      default: status satisfies never;
     }
   };
 
