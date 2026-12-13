@@ -201,6 +201,31 @@ sqlite3 ./data/dev-test.db \
 
 See `frontend/AGENTS.md` for layout conventions (`tenants/<id>/` vs shared code) and theme hooks.
 
+## Terms of Service
+
+The life-manager tenant has Terms of Service. The test-tenant has no Terms. Each user accepts the current Terms version at signup and at login. API detail: [agents/api.md](./agents/api.md#auth).
+
+Change the Terms if a change adds a feature, a new third-party service (for example AI, OCR, storage, email), new collection or use of personal data, or a significant change to liability. Small fixes, refactors, and test-only changes do not need a Terms change.
+
+### How to change the Terms and bump the version
+
+1. Edit the life-manager Terms text in `frontend/tenants/life-manager/terms.ts`.
+2. Set a new `version` string in that module.
+3. Set the same string in the backend constant `LIFE_MANAGER_TERMS_VERSION` (`backend/libs/life-manager/src/life_manager_terms.rs`).
+4. Set the same string in `e2e/helpers/terms.ts`.
+5. Set `lastUpdated` in the module to the date of the change.
+6. Keep `draft: true` until the owner reviews the text. Set `draft: false` only after the owner review.
+7. Deploy. All users must accept the new Terms at the next login. A JWT from before the change works until it expires (1 hour).
+
+The draft text needs an owner review before production use.
+
+To see who accepted which version, read `auth_users.terms_version` and `auth_users.terms_accepted_at`. Use `SELECT` only:
+
+```bash
+sqlite3 ./data/dev-test.db \
+  "SELECT username, tenant, terms_version, terms_accepted_at FROM auth_users;"
+```
+
 ## Change document extraction limits (owner only)
 
 The backend reads the document extraction limits from the single row in `document_extraction_limits` (`id = 1`). It reads the row on each request. A change applies on the next request, with no rebuild or restart. The migration seeds these values: 20 units each user each day, 10485760 bytes (10 MB), and 5 PDF pages.
