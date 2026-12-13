@@ -291,13 +291,32 @@ export function mergeExtractedFields(
   return { next, filledCount };
 }
 
+export type FileName = string;
+
+/** Where the extracted fields came from. */
+export type ExtractOrigin = { kind: 'file'; fileName: FileName } | { kind: 'scan' };
+
+/** Text for the origin in the middle of a banner sentence. */
+export function describeExtractOrigin(origin: ExtractOrigin): string {
+  const { kind } = origin;
+  switch (kind) {
+    case 'file':
+      return origin.fileName;
+    case 'scan':
+      return 'the scanned page';
+    default:
+      return kind satisfies never;
+  }
+}
+
 /** Success banner text after an extraction. */
-export function extractionBannerMessage(fileName: string, filledCount: number): string {
+export function extractionBannerMessage(origin: ExtractOrigin, filledCount: number): string {
+  const source = describeExtractOrigin(origin);
   if (filledCount === 0) {
-    return `No fields found in ${fileName}.`;
+    return `No fields found in ${source}.`;
   }
   const noun = filledCount === 1 ? 'field' : 'fields';
-  return `Filled ${filledCount} ${noun} from ${fileName}. Review before you submit.`;
+  return `Filled ${filledCount} ${noun} from ${source}. Review before you submit.`;
 }
 
 function asJsonObject(value: unknown): Record<string, unknown> | null {

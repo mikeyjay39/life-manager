@@ -41,6 +41,7 @@ import { DocumentExtractControls } from './document-extract-controls';
 import { useDocumentExtraction } from './use-document-extraction';
 import {
   extractionBannerMessage,
+  type ExtractOrigin,
   formatIsoDateForInput,
   mergeExtractedFields,
   type DocumentFormInput,
@@ -141,7 +142,7 @@ export default function DocumentList({
   // Empty initial tags: the edit form fills tags only when the tags field is empty.
   const applyEditExtractedFields = (
     fields: ExtractedDocumentFieldsDto,
-    sourceName: string
+    origin: ExtractOrigin
   ): ManagerFeedbackState => {
     const { next, filledCount } = mergeExtractedFields(editValuesRef.current, fields, '');
     setEditTitle(next.title);
@@ -150,7 +151,7 @@ export default function DocumentList({
     setEditIssuedDateInput(next.issuedDateInput);
     setEditExpireDateInput(next.expireDateInput);
     editValuesRef.current = next;
-    return { tone: 'success', message: extractionBannerMessage(sourceName, filledCount) };
+    return { tone: 'success', message: extractionBannerMessage(origin, filledCount) };
   };
 
   const extraction = useDocumentExtraction({

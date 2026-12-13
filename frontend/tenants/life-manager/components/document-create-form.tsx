@@ -30,6 +30,7 @@ import { useColorPalette } from '@/lib/tenant/TenantThemeContext';
 import {
   buildCreateDocumentCommand,
   extractionBannerMessage,
+  type ExtractOrigin,
   mergeExtractedFields,
   parseCreatedDocumentResponse,
   storageRefFromProtonUpload,
@@ -178,7 +179,7 @@ export default function DocumentCreateForm({
   });
   const applyExtractedFields = (
     fields: ExtractedDocumentFieldsDto,
-    sourceName: string
+    origin: ExtractOrigin
   ): ManagerFeedbackState => {
     const current = formValuesRef.current;
     const { next, filledCount } = mergeExtractedFields(current, fields, initialTags);
@@ -188,7 +189,7 @@ export default function DocumentCreateForm({
     setIssuedDateInput(next.issuedDateInput);
     setExpireDateInput(next.expireDateInput);
     formValuesRef.current = next;
-    return { tone: 'success', message: extractionBannerMessage(sourceName, filledCount) };
+    return { tone: 'success', message: extractionBannerMessage(origin, filledCount) };
   };
 
   const extraction = useDocumentExtraction({

@@ -320,20 +320,26 @@ describe('mergeExtractedFields', () => {
 });
 
 describe('extractionBannerMessage', () => {
+  const SCAN_FILE = { kind: 'file', fileName: 'scan.jpg' } as const;
+
   it('uses the plural for more than one field', () => {
-    expect(extractionBannerMessage('scan.jpg', 4)).toBe(
+    expect(extractionBannerMessage(SCAN_FILE, 4)).toBe(
       'Filled 4 fields from scan.jpg. Review before you submit.'
     );
   });
 
   it('uses the singular for one field', () => {
-    expect(extractionBannerMessage('scan.jpg', 1)).toBe(
+    expect(extractionBannerMessage(SCAN_FILE, 1)).toBe(
       'Filled 1 field from scan.jpg. Review before you submit.'
     );
   });
 
   it('says no fields were found for zero', () => {
-    expect(extractionBannerMessage('scan.jpg', 0)).toBe('No fields found in scan.jpg.');
+    expect(extractionBannerMessage(SCAN_FILE, 0)).toBe('No fields found in scan.jpg.');
+  });
+
+  it('names the scanned page for a camera scan', () => {
+    expect(extractionBannerMessage({ kind: 'scan' }, 0)).toBe('No fields found in the scanned page.');
   });
 });
 

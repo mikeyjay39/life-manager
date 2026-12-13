@@ -123,7 +123,7 @@ describe('useDocumentExtraction', () => {
       await result.current.extractFromFile();
     });
 
-    expect(onFieldsExtracted).toHaveBeenCalledWith(fields, 'a.png');
+    expect(onFieldsExtracted).toHaveBeenCalledWith(fields, { kind: 'file', fileName: 'a.png' });
     expect(result.current.feedback).toEqual(successBanner);
     expect(result.current.limits?.remaining_today).toBe(2);
   });
@@ -138,7 +138,7 @@ describe('useDocumentExtraction', () => {
       await result.current.scanDocument();
     });
 
-    expect(onFieldsExtracted).toHaveBeenCalledWith(fields, 'the scanned page');
+    expect(onFieldsExtracted).toHaveBeenCalledWith(fields, { kind: 'scan' });
     expect(mockDeleteScan).toHaveBeenCalledWith(scanUri);
   });
 

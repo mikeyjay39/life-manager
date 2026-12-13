@@ -7,16 +7,17 @@ import { apiFetch } from '@/lib/api/client';
 import type { ExtractedDocumentFieldsDto, ExtractionLimitsDto } from '@/lib/api/types';
 import { captureScan, deleteScan, isScanAvailable, type CapturedScan } from '@/lib/document-scan';
 import {
+  describeExtractOrigin,
   extractErrorMessage,
   parseExtractErrorBody,
   parseExtractResponse,
   parseExtractionLimits,
+  type ExtractOrigin,
 } from './document-create-form-utils';
 
 const EXTRACT_FILE_TYPES = ['image/*', 'application/pdf'];
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 
-const SCANNED_PAGE_LABEL = 'the scanned page';
 const CAMERA_PERMISSION_MESSAGE =
   'Camera access is off. To scan a document, allow the camera for life-manager in your device Settings.';
 const SCAN_UNSUPPORTED_MESSAGE = 'Scanning is not available on this device.';
@@ -28,8 +29,7 @@ type ExtractSource = {
   mimeType?: string;
   size?: number;
   file?: File;
-  /** Text for banners, for example the picked file name or "the scanned page". */
-  displayName: string;
+  origin: ExtractOrigin;
 };
 
 function extractSourceFromAsset(asset: DocumentPickerAsset): ExtractSource {
@@ -39,7 +39,7 @@ function extractSourceFromAsset(asset: DocumentPickerAsset): ExtractSource {
     mimeType: asset.mimeType,
     size: asset.size ?? asset.file?.size,
     file: asset.file,
-    displayName: asset.name,
+    origin: { kind: 'file', fileName: asset.name },
   };
 }
 
@@ -49,15 +49,16 @@ function extractSourceFromScan(scan: CapturedScan): ExtractSource {
     name: scan.name,
     mimeType: scan.mimeType,
     size: scan.size,
-    displayName: SCANNED_PAGE_LABEL,
+    origin: { kind: 'scan' },
   };
 }
 
-// A picked file name keeps its exact case. Only the scan label starts a sentence.
-function sentenceStart(displayName: string): string {
-  return displayName === SCANNED_PAGE_LABEL
-    ? displayName.charAt(0).toUpperCase() + displayName.slice(1)
-    : displayName;
+// A picked file name keeps its exact case. Only the scan text gets a capital letter.
+function describeAtSentenceStart(origin: ExtractOrigin): string {
+  const description = describeExtractOrigin(origin);
+  return origin.kind === 'scan'
+    ? description.charAt(0).toUpperCase() + description.slice(1)
+    : description;
 }
 
 export function appendPickedFile(
@@ -83,7 +84,7 @@ function fileTooLargeMessage(
     return null;
   }
   const maxMegabytes = Number((limits.max_file_bytes / BYTES_PER_MEGABYTE).toFixed(1));
-  return `${sentenceStart(source.displayName)} is larger than ${maxMegabytes} MB.`;
+  return `${describeAtSentenceStart(source.origin)} is larger than ${maxMegabytes} MB.`;
 }
 
 function extractionLimitsHint(limits: ExtractionLimitsDto | null): string | null {
@@ -99,7 +100,7 @@ function extractionLimitsHint(limits: ExtractionLimitsDto | null): string | null
 /** The form applies the fields to its own state and returns the banner to show. */
 export type ExtractedFieldsHandler = (
   fields: ExtractedDocumentFieldsDto,
-  sourceName: string
+  origin: ExtractOrigin
 ) => ManagerFeedbackState;
 
 export type UseDocumentExtractionOptions = {
@@ -140,7 +141,7 @@ export type DocumentExtraction = {
  *  |          |--POST /documents/extract (file part)--->|                    |
  *  |          |<--200 { fields, limits } | error body    |                    |
  *  |          |--stale (reset or unmount)? skip state   |                    |
- *  |<--onFieldsExtracted(fields, name)--|               |                    |
+ *  |<--onFieldsExtracted(fields, origin)--|               |                    |
  *  |--banner->|                         |               |                    |
  *  |          |--request ends: scan? -------------------------------------->|
  *  |--reset()-|--clear banner; no request in flight? ---------------------->|
@@ -269,7 +270,7 @@ export function useDocumentExtraction({
       return;
     }
     setLimits(extracted.limits);
-    setFeedback(onFieldsExtractedRef.current(extracted.fields, source.displayName));
+    setFeedback(onFieldsExtractedRef.current(extracted.fields, source.origin));
   };
 
   const extractFromSource = async (
