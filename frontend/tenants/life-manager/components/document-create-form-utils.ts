@@ -364,6 +364,8 @@ function extractedFormValue(
       const usable = extracted.tags.map((t) => t.trim()).filter((t) => t !== '');
       return usable.length === 0 ? null : unionTags(usable);
     }
+    default:
+      return field satisfies never;
   }
 }
 
