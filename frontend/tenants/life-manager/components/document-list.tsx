@@ -38,12 +38,15 @@ import DocumentGrid, { DOCUMENT_GRID_WIDTH } from './document-grid';
 import DocumentProtonPreview from './document-proton-preview';
 import { formatDisplayDate as formatLocaleDisplayDate } from '@/lib/format/display';
 import { DocumentExtractControls } from './document-extract-controls';
+import { ExtractionOverwriteModal } from './extraction-overwrite-modal';
 import { useDocumentExtraction } from './use-document-extraction';
 import {
-  extractionBannerMessage,
+  applyExtractionOverwrites,
+  editExtractionBannerMessage,
   type ExtractOrigin,
   formatIsoDateForInput,
-  mergeExtractedFields,
+  planEditExtraction,
+  type ExtractionOverwrite,
   type DocumentFormInput,
   parseOptionalDateInput,
   parseDocumentDto,
@@ -119,6 +122,7 @@ export default function DocumentList({
   const [cachedFullFileBlob, setCachedFullFileBlob] = useState<Blob | null>(null);
   const [deleteDialogVisible, setDeleteDialogVisible] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [overwriteProposal, setOverwriteProposal] = useState<ExtractionOverwrite[] | null>(null);
   const { feedback, showSuccess, showError, dismiss, clearError } = useManagerFeedback();
   // The extract merge runs after an await, so it reads the latest values here.
   const editValuesRef = useRef<DocumentFormInput>({
@@ -139,19 +143,49 @@ export default function DocumentList({
     };
   }, [editTitle, editContent, editTagsInput, editIssuedDateInput, editExpireDateInput]);
 
-  // Empty initial tags: the edit form fills tags only when the tags field is empty.
+  const setEditValues = (values: DocumentFormInput) => {
+    setEditTitle(values.title);
+    setEditContent(values.content);
+    setEditTagsInput(values.tagsInput);
+    setEditIssuedDateInput(values.issuedDateInput);
+    setEditExpireDateInput(values.expireDateInput);
+    editValuesRef.current = values;
+  };
+
+  /**
+   * Edit-form extraction result.
+   *
+   * ```text
+   * extraction returns fields
+   *   -> fill empty form fields at once
+   *   -> any non-empty field with a different value?
+   *        no  -> banner only
+   *        yes -> open ExtractionOverwriteModal (Before / After)
+   *                 Replace selected -> apply the checked rows, close
+   *                 Cancel / Escape / back -> close, form unchanged
+   * ```
+   *
+   * The unit is already used when the request ends. The edit form fills tags
+   * only when the tags field is empty (empty initial tags).
+   */
   const applyEditExtractedFields = (
     fields: ExtractedDocumentFieldsDto,
     origin: ExtractOrigin
   ): ManagerFeedbackState => {
-    const { next, filledCount } = mergeExtractedFields(editValuesRef.current, fields, '');
-    setEditTitle(next.title);
-    setEditContent(next.content);
-    setEditTagsInput(next.tagsInput);
-    setEditIssuedDateInput(next.issuedDateInput);
-    setEditExpireDateInput(next.expireDateInput);
-    editValuesRef.current = next;
-    return { tone: 'success', message: extractionBannerMessage(origin, filledCount) };
+    const plan = planEditExtraction(editValuesRef.current, fields);
+    setEditValues(plan.next);
+    if (plan.overwrites.length > 0) {
+      setOverwriteProposal(plan.overwrites);
+    }
+    return {
+      tone: 'success',
+      message: editExtractionBannerMessage(origin, plan.filledCount, plan.overwrites.length),
+    };
+  };
+
+  const confirmOverwrites = (selected: ExtractionOverwrite[]) => {
+    setEditValues(applyExtractionOverwrites(editValuesRef.current, selected));
+    setOverwriteProposal(null);
   };
 
   const extraction = useDocumentExtraction({
@@ -414,12 +448,16 @@ export default function DocumentList({
     setCachedFullFileBlob(null);
     setDeleteDialogVisible(false);
     setDeleting(false);
+    setOverwriteProposal(null);
     dismiss();
     resetExtraction();
   }, [dismiss, resetExtraction]);
 
   // Skip while ConfirmDialog owns Escape (delete confirm).
-  useWebEscapeClose(selected !== null && !deleteDialogVisible, closeModal);
+  useWebEscapeClose(
+    selected !== null && !deleteDialogVisible && overwriteProposal === null,
+    closeModal
+  );
 
   useEffect(() => {
     if (!selected || isEditing || !isProtonStorage || !selected.storage) {
@@ -536,6 +574,7 @@ export default function DocumentList({
     }
     populateEditDrafts(selected);
     resetExtraction();
+    setOverwriteProposal(null);
     setIsEditing(true);
   }, [populateEditDrafts, resetExtraction, selected]);
 
@@ -546,6 +585,7 @@ export default function DocumentList({
     setIsEditing(false);
     setPickedFile(null);
     resetExtraction();
+    setOverwriteProposal(null);
   }, [populateEditDrafts, resetExtraction, selected]);
 
   /**
@@ -764,6 +804,7 @@ export default function DocumentList({
       setIsEditing(false);
       setPickedFile(null);
       extraction.reset();
+      setOverwriteProposal(null);
       onDocumentUpdated?.();
       showSuccess(`Document "${updated.title}" updated.`);
     } catch (err: unknown) {
@@ -887,7 +928,10 @@ export default function DocumentList({
                 <>
                   <Text style={styles.modalTitle}>Edit document</Text>
 
-                  <DocumentExtractControls extraction={extraction} disabled={saving} />
+                  <DocumentExtractControls
+                    extraction={extraction}
+                    disabled={saving || overwriteProposal !== null}
+                  />
 
                   <FieldLabel label="Title" required style={styles.label} />
                   <TextInput
@@ -1010,7 +1054,7 @@ export default function DocumentList({
                     variant="outline"
                     label={saving ? 'Saving…' : 'Save'}
                     onPress={() => void handleSave()}
-                    disabled={saving || extraction.extracting}
+                    disabled={saving || extraction.extracting || overwriteProposal !== null}
                     accessibilityLabel="Save document"
                     style={styles.modalActionButton}
                     labelStyle={styles.modalActionText}
@@ -1082,6 +1126,12 @@ export default function DocumentList({
           </View>
         </View>
       </Modal>
+      <ExtractionOverwriteModal
+        visible={overwriteProposal !== null}
+        overwrites={overwriteProposal ?? []}
+        onConfirm={confirmOverwrites}
+        onCancel={() => setOverwriteProposal(null)}
+      />
       <ConfirmDialog
         visible={deleteDialogVisible}
         title="Delete document?"
