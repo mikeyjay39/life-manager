@@ -5,8 +5,8 @@ describe('lifeManagerTerms', () => {
     expect(lifeManagerTerms.version).toBe('2026-12-01');
   });
 
-  it('is a draft until the owner reviews it', () => {
-    expect(lifeManagerTerms.draft).toBe(true);
+  it('is not a draft because the owner approved the text', () => {
+    expect(lifeManagerTerms.draft).toBe(false);
   });
 
   it('has every required section heading', () => {
