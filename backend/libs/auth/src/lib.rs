@@ -9,6 +9,7 @@ pub use domain::email_token_purpose::EmailTokenPurpose;
 pub use domain::email_token_repository::EmailTokenRepository;
 pub use domain::email_token_service::EmailTokenService;
 pub use domain::opaque_token_hasher::{OpaqueTokenGenerator, OpaqueTokenHasher};
+pub use domain::terms_policy::TermsPolicy;
 pub use infrastructure::auth_state::{AuthState, AuthStateBuilder};
 pub use infrastructure::auth_user::AuthUser;
 pub use infrastructure::email_token_orm_collection::EmailTokenOrmCollection;

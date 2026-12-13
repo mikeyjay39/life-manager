@@ -1,19 +1,10 @@
 use async_trait::async_trait;
 
-use crate::domain::password_reset_request::{
-    PasswordResetConfirmRequest, PasswordResetConfirmResponse, PasswordResetRequestRequest,
-    PasswordResetRequestResponse,
-};
+use crate::domain::password_reset_confirmation::PasswordResetConfirmation;
 
 #[async_trait]
 pub trait PasswordResetService: Sync + Send {
-    async fn request_reset(
-        &self,
-        req: &PasswordResetRequestRequest,
-    ) -> Result<PasswordResetRequestResponse, String>;
+    async fn request_reset(&self, email: &str) -> Result<(), String>;
 
-    async fn confirm_reset(
-        &self,
-        req: &PasswordResetConfirmRequest,
-    ) -> Result<PasswordResetConfirmResponse, String>;
+    async fn confirm_reset(&self, confirmation: &PasswordResetConfirmation) -> Result<(), String>;
 }

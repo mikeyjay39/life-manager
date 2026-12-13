@@ -7,8 +7,12 @@ use diesel::{ExpressionMethods, OptionalExtension, QueryDsl, RunQueryDsl, Select
 use uuid::Uuid;
 
 use crate::{
-    domain::principal::{
-        CreateUserError, Principal, PrincipalRepository, PrincipalWriteError, UpdatePasswordError,
+    domain::{
+        principal::{
+            CreateUserError, Principal, PrincipalReadError, PrincipalRepository,
+            PrincipalWriteError, UpdatePasswordError,
+        },
+        terms_policy::TermsAcceptance,
     },
     infrastructure::auth_user_entity::{AuthUserEntity, NewAuthUserEntity},
     schema::auth_users,
@@ -62,12 +66,45 @@ impl PrincipalRepository for PrincipalOrmCollection {
         };
     }
 
+    async fn get_principal_by_id(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Option<Box<dyn Principal>>, PrincipalReadError> {
+        let user_id_str = user_id.to_string();
+        let conn = self.pool.get().await.map_err(|e| {
+            tracing::error!("Failed to get database connection from pool: {}", e);
+            PrincipalReadError::Database
+        })?;
+
+        let entity = conn
+            .interact(move |conn| {
+                auth_users::table
+                    .filter(auth_users::id.eq(user_id_str))
+                    .filter(auth_users::active.eq(true))
+                    .select(AuthUserEntity::as_select())
+                    .first(conn)
+                    .optional()
+            })
+            .await
+            .map_err(|e| {
+                tracing::error!("Database interact error: {}", e);
+                PrincipalReadError::Database
+            })?
+            .map_err(|e| {
+                tracing::error!("Failed to read user {user_id}: {}", e);
+                PrincipalReadError::Database
+            })?;
+
+        Ok(entity.map(|entity| Box::new(entity) as Box<dyn Principal>))
+    }
+
     async fn create_user(
         &self,
         username: &str,
         password_hash: &str,
         tenant: &str,
         active: bool,
+        terms_acceptance: Option<&TermsAcceptance>,
     ) -> Result<Uuid, CreateUserError> {
         let user_id = Uuid::new_v4();
         let new_user = NewAuthUserEntity {
@@ -77,6 +114,8 @@ impl PrincipalRepository for PrincipalOrmCollection {
             tenant: tenant.to_string(),
             active,
             created_at: Utc::now().naive_utc(),
+            terms_version: terms_acceptance.map(|terms| terms.version.clone()),
+            terms_accepted_at: terms_acceptance.map(|terms| terms.accepted_at),
         };
 
         let conn = self.pool.get().await.map_err(|e| {
@@ -231,6 +270,50 @@ impl PrincipalRepository for PrincipalOrmCollection {
         }
         Ok(())
     }
+
+    async fn record_terms_acceptance(
+        &self,
+        user_id: Uuid,
+        acceptance: &TermsAcceptance,
+    ) -> Result<(), PrincipalWriteError> {
+        let user_id = user_id.to_string();
+        let version = acceptance.version.clone();
+        let accepted_at = acceptance.accepted_at;
+        let conn = self.pool.get().await.map_err(|e| {
+            tracing::error!("Failed to get database connection from pool: {}", e);
+            PrincipalWriteError::Database
+        })?;
+
+        let user_id_clone = user_id.clone();
+
+        let updated = conn
+            .interact(move |conn| {
+                diesel::update(auth_users::table.filter(auth_users::id.eq(user_id)))
+                    .set((
+                        auth_users::terms_version.eq(Some(version)),
+                        auth_users::terms_accepted_at.eq(Some(accepted_at)),
+                    ))
+                    .execute(conn)
+            })
+            .await
+            .map_err(|e| {
+                tracing::error!("Database interact error: {}", e);
+                PrincipalWriteError::Database
+            })?
+            .map_err(|e| {
+                tracing::error!("Failed to record terms acceptance: {}", e);
+                PrincipalWriteError::Database
+            })?;
+
+        if updated == 0 {
+            tracing::error!(
+                "Failed to record terms acceptance for user {}: user not found",
+                user_id_clone
+            );
+            return Err(PrincipalWriteError::NotFound);
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -336,6 +419,62 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn given_active_user_when_getting_principal_by_id_then_returns_user() {
+        init_test_env();
+        // Given
+        let pool = fresh_test_pool();
+        run_migrations(pool.as_ref()).await.expect("run migrations");
+        let user_id = insert_auth_user(&pool, "user@example.com", "password", "life-manager", true)
+            .await
+            .expect("insert user");
+        let repository = PrincipalOrmCollection::new(pool);
+
+        // When
+        let principal = repository
+            .get_principal_by_id(user_id)
+            .await
+            .expect("read user")
+            .expect("Active user should exist");
+
+        // Then
+        assert_eq!(principal.user_id(), user_id);
+        assert_eq!(principal.tenant(), "life-manager");
+    }
+
+    #[tokio::test]
+    async fn given_inactive_user_when_getting_principal_by_id_then_returns_none() {
+        init_test_env();
+        // Given
+        let pool = fresh_test_pool();
+        run_migrations(pool.as_ref()).await.expect("run migrations");
+        let user_id = insert_auth_user(&pool, "inactive", "password", "life-manager", false)
+            .await
+            .expect("insert user");
+        let repository = PrincipalOrmCollection::new(pool);
+
+        // When
+        let principal = repository.get_principal_by_id(user_id).await;
+
+        // Then
+        assert!(matches!(principal, Ok(None)));
+    }
+
+    #[tokio::test]
+    async fn given_unknown_user_id_when_getting_principal_by_id_then_returns_none() {
+        init_test_env();
+        // Given
+        let pool = fresh_test_pool();
+        run_migrations(pool.as_ref()).await.expect("run migrations");
+        let repository = PrincipalOrmCollection::new(pool);
+
+        // When
+        let principal = repository.get_principal_by_id(Uuid::new_v4()).await;
+
+        // Then
+        assert!(matches!(principal, Ok(None)));
+    }
+
+    #[tokio::test]
     async fn given_new_user_when_creating_user_then_inserts_inactive_row() {
         init_test_env();
         // Given
@@ -350,6 +489,7 @@ mod tests {
                 "hashed-password",
                 "life-manager",
                 false,
+                None,
             )
             .await
             .expect("create_user should succeed");
@@ -369,6 +509,99 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn given_terms_acceptance_when_creating_user_then_stores_version_and_time() {
+        init_test_env();
+        // Given
+        let pool = fresh_test_pool();
+        run_migrations(pool.as_ref()).await.expect("run migrations");
+        let repository = PrincipalOrmCollection::new(pool.clone());
+        let accepted_at = chrono::NaiveDate::from_ymd_opt(2026, 12, 1)
+            .and_then(|date| date.and_hms_opt(10, 0, 0))
+            .expect("valid date");
+        let terms = TermsAcceptance {
+            version: "2026-12-01".to_string(),
+            accepted_at,
+        };
+
+        // When
+        repository
+            .create_user(
+                "terms@example.com",
+                "hashed-password",
+                "life-manager",
+                false,
+                Some(&terms),
+            )
+            .await
+            .expect("create_user should succeed");
+
+        // Then
+        let stored =
+            crate::infrastructure::test_support::get_terms_acceptance(&pool, "terms@example.com")
+                .await
+                .expect("read terms");
+        assert_eq!(stored, (Some("2026-12-01".to_string()), Some(accepted_at)));
+    }
+
+    #[tokio::test]
+    async fn given_existing_user_when_recording_terms_acceptance_then_stores_version_and_time() {
+        init_test_env();
+        // Given
+        let pool = fresh_test_pool();
+        run_migrations(pool.as_ref()).await.expect("run migrations");
+        let user_id = insert_auth_user(&pool, "accept@example.com", "pw", "life-manager", true)
+            .await
+            .expect("insert user");
+        let repository = PrincipalOrmCollection::new(pool.clone());
+        let accepted_at = chrono::NaiveDate::from_ymd_opt(2026, 12, 1)
+            .and_then(|date| date.and_hms_opt(10, 0, 0))
+            .expect("valid date");
+        let terms = TermsAcceptance {
+            version: "2026-12-01".to_string(),
+            accepted_at,
+        };
+
+        // When
+        repository
+            .record_terms_acceptance(user_id, &terms)
+            .await
+            .expect("record terms acceptance");
+
+        // Then
+        let stored =
+            crate::infrastructure::test_support::get_terms_acceptance(&pool, "accept@example.com")
+                .await
+                .expect("read terms");
+        assert_eq!(stored, (Some("2026-12-01".to_string()), Some(accepted_at)));
+        let principal = repository
+            .get_principal("accept@example.com")
+            .await
+            .expect("user should exist");
+        assert_eq!(principal.terms_version(), Some("2026-12-01"));
+    }
+
+    #[tokio::test]
+    async fn given_unknown_user_id_when_recording_terms_acceptance_then_returns_not_found() {
+        init_test_env();
+        // Given
+        let pool = fresh_test_pool();
+        run_migrations(pool.as_ref()).await.expect("run migrations");
+        let repository = PrincipalOrmCollection::new(pool);
+        let terms = TermsAcceptance {
+            version: "2026-12-01".to_string(),
+            accepted_at: Utc::now().naive_utc(),
+        };
+
+        // When
+        let result = repository
+            .record_terms_acceptance(Uuid::new_v4(), &terms)
+            .await;
+
+        // Then
+        assert_eq!(result, Err(PrincipalWriteError::NotFound));
+    }
+
+    #[tokio::test]
     async fn given_duplicate_username_when_creating_user_then_returns_duplicate_error() {
         init_test_env();
         // Given
@@ -381,7 +614,7 @@ mod tests {
 
         // When
         let result = repository
-            .create_user("dup@example.com", "other-hash", "life-manager", false)
+            .create_user("dup@example.com", "other-hash", "life-manager", false, None)
             .await;
 
         // Then

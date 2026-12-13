@@ -132,6 +132,9 @@ Use a gherkin fenced block in the real issue body:
 ## Edge cases
 - ...
 
+## Terms impact
+None (or: <short description of the Terms change; bump the terms version>)
+
 ## Suggested branch
 `feature/<epic-slug>-<story-slug>`
 

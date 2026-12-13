@@ -1,5 +1,6 @@
 import { apiBaseUrl, assertEmailProviderIsCapture } from './env';
 import { extractAuthLink, waitForCapturedMail } from './mail';
+import { LIFE_MANAGER_TERMS_VERSION } from './terms';
 
 export type EphemeralUser = {
   email: string;
@@ -12,7 +13,7 @@ export type EphemeralUser = {
  * Uses signup + capture mail + verify (no Resend, no SQLite activate hack).
  *
  * ```
- * Harness -> API : POST /auth/signup
+ * Harness -> API : POST /auth/signup { email, password, accepted_terms_version }
  * Backend -> EMAIL_CAPTURE_DIR : write verify .eml
  * Harness -> read capture : extract /verify-email?token=
  * Harness -> API : POST /auth/verify-email
@@ -32,7 +33,7 @@ export async function createEphemeralUser(): Promise<EphemeralUser> {
   const response = await fetch(`${apiBaseUrl()}/life-manager/api/v1/auth/signup`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, accepted_terms_version: LIFE_MANAGER_TERMS_VERSION }),
   });
 
   if (!response.ok) {

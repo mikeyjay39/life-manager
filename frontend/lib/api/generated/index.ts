@@ -1,3 +1,4 @@
+export type { AcceptTermsRequest } from './auth/AcceptTermsRequest';
 export type { LoginRequest } from './auth/LoginRequest';
 export type { LoginResponse } from './auth/LoginResponse';
 export type { PasswordResetConfirmRequest } from './auth/PasswordResetConfirmRequest';
@@ -6,6 +7,7 @@ export type { PasswordResetRequestRequest } from './auth/PasswordResetRequestReq
 export type { PasswordResetRequestResponse } from './auth/PasswordResetRequestResponse';
 export type { SignupRequest } from './auth/SignupRequest';
 export type { SignupResponse } from './auth/SignupResponse';
+export type { TermsAcceptanceRequired } from './auth/TermsAcceptanceRequired';
 export type { VerifyEmailRequest } from './auth/VerifyEmailRequest';
 export type { VerifyEmailResponse } from './auth/VerifyEmailResponse';
 export type { CarDto } from './life-manager/CarDto';

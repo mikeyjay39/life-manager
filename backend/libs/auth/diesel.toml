@@ -1,6 +1,8 @@
 [print_schema]
 file = "src/schema.rs"
 custom_type_derives = ["diesel::query_builder::QueryId", "Clone"]
+# SQLite stores auth_users.active as INTEGER, so Diesel infers Integer. The code reads it as bool.
+patch_file = "src/schema.patch"
 
 [migrations_directory]
 dir = "migrations"

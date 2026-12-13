@@ -3,9 +3,9 @@ use backend_utils::app_result::ApiResult;
 use backend_utils::{AppError, AppResponse};
 
 use crate::AuthState;
-use crate::domain::password_reset_request::{
-    PasswordResetConfirmRequest, PasswordResetConfirmResponse, PasswordResetRequestRequest,
-    PasswordResetRequestResponse,
+use crate::infrastructure::password_reset_api_types::{
+    PasswordResetConfirmRequestDto, PasswordResetConfirmResponseDto,
+    PasswordResetRequestRequestDto, PasswordResetRequestResponseDto,
 };
 
 /// Starts a password-reset email flow without revealing whether the email exists.
@@ -20,18 +20,18 @@ use crate::domain::password_reset_request::{
 /// ```
 pub async fn password_reset_request(
     State(auth_state): State<AuthState>,
-    Json(req): Json<PasswordResetRequestRequest>,
-) -> ApiResult<PasswordResetRequestResponse> {
+    Json(req): Json<PasswordResetRequestRequestDto>,
+) -> ApiResult<PasswordResetRequestResponseDto> {
     tracing::info!("Password-reset request for email: {}", req.email);
 
-    let response = auth_state
+    auth_state
         .use_cases
         .password_reset_service
-        .request_reset(&req)
+        .request_reset(&req.email)
         .await
         .map_err(AppError::Validation)?;
 
-    AppResponse::ok(response)
+    AppResponse::ok(PasswordResetRequestResponseDto::accepted())
 }
 
 /// Confirms a password reset with a one-time token and a new password.
@@ -46,18 +46,18 @@ pub async fn password_reset_request(
 /// ```
 pub async fn password_reset_confirm(
     State(auth_state): State<AuthState>,
-    Json(req): Json<PasswordResetConfirmRequest>,
-) -> ApiResult<PasswordResetConfirmResponse> {
+    Json(req): Json<PasswordResetConfirmRequestDto>,
+) -> ApiResult<PasswordResetConfirmResponseDto> {
     tracing::info!("Password-reset confirm attempt");
 
-    let response = auth_state
+    auth_state
         .use_cases
         .password_reset_service
-        .confirm_reset(&req)
+        .confirm_reset(&req.into_domain())
         .await
         .map_err(AppError::Validation)?;
 
-    AppResponse::ok(response)
+    AppResponse::ok(PasswordResetConfirmResponseDto::confirmed())
 }
 
 #[cfg(test)]
@@ -109,7 +109,7 @@ mod tests {
             .build("life-manager".to_string(), pool)
             .await
             .expect("build auth state");
-        let req = PasswordResetRequestRequest {
+        let req = PasswordResetRequestRequestDto {
             email: email.to_string(),
         };
 
@@ -130,7 +130,7 @@ mod tests {
         init_test_env();
         // Given
         let auth_state = given_auth_state().await;
-        let req = PasswordResetRequestRequest {
+        let req = PasswordResetRequestRequestDto {
             email: "missing@example.com".to_string(),
         };
 
@@ -169,7 +169,7 @@ mod tests {
         // When
         let response = password_reset_confirm(
             State(auth_state),
-            Json(PasswordResetConfirmRequest {
+            Json(PasswordResetConfirmRequestDto {
                 token: raw,
                 new_password: "newpassword1".to_string(),
             }),
@@ -191,7 +191,7 @@ mod tests {
         // When
         let result = password_reset_confirm(
             State(auth_state),
-            Json(PasswordResetConfirmRequest {
+            Json(PasswordResetConfirmRequestDto {
                 token: "not-a-real-token".to_string(),
                 new_password: "newpassword1".to_string(),
             }),

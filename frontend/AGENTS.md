@@ -10,7 +10,7 @@ Update this file and the hub when frontend conventions change.
 |------|------|
 | `app/` | Expo Router shell (`(tabs)/`, `login.tsx`, `signup.tsx`, `verify-email.tsx`, `forgot-password.tsx`, `reset-password.tsx`, `_layout.tsx`) — routes are shared across tenants |
 | `components/` | Shared UI; co-locate `*.test.tsx` |
-| `components/ui/` | Shared primitives: `button.tsx`, manager layout/form/list/feedback helpers (see **Manager UX conventions**), `confirm-dialog.tsx`, `date-picker.tsx` / `date-picker.web.tsx`, `field-label.tsx`, `text-input.tsx` / `text-input.web.tsx` (editable web keeps real `input`/`textarea` for Vimium; locked web fields use `View`+`Text`). Web focus helpers (`web-focus-ring.ts`, `web-form-enter-submit.ts`) — #201 |
+| `components/ui/` | Shared primitives: `button.tsx`, manager layout/form/list/feedback helpers (see **Manager UX conventions**), `confirm-dialog.tsx`, `date-picker.tsx` / `date-picker.web.tsx`, `field-label.tsx`, `checkbox.tsx` (role `checkbox` + `accessibilityState.checked`; label sits next to the box so a link in it does not toggle), `text-input.tsx` / `text-input.web.tsx` (editable web keeps real `input`/`textarea` for Vimium; locked web fields use `View`+`Text`). Web focus helpers (`web-focus-ring.ts`, `web-form-enter-submit.ts`) — #201 |
 | `components/auth/` | Shared auth UI (`login-form.tsx`, `signup-form.tsx`, `verify-email-panel.tsx`, `forgot-password-form.tsx`, `reset-password-form.tsx`) |
 | `lib/auth/` | Token storage plus unauthenticated email flows (`email-flows.ts`: verify / password-reset request+confirm) |
 | `contexts/` | `AuthContext` (tenant-scoped token + login), `ProtonConnectContext` (web Proton Drive session) |
@@ -40,6 +40,8 @@ Use `@/` path alias (`tsconfig.json`).
 - Optional `screens.Documents` / `Health` / `Car` register manager routes (life-manager; test-tenant omits them).
 - Hub tiles and `AppMenuBar` manager links both read `tenants/life-manager/manager-registry.ts` (`LIFE_MANAGER_MANAGERS`) for labels/icons/routes. Shared icon chrome: see **Icons (menu and hub)** under Manager UX. Hub may show Coming soon; the menu lists only registered managers. Always keep **Home** and **Log Out**. Documents label is **Documents**.
 - test-tenant has no optional screens → menu is **Home** + **Log Out** only.
+- Optional `terms` (`TenantTerms`: version, title, lastUpdated, draft, sections) drives the public `/terms` page (`components/terms/`), the **Terms of Service** link on login/signup (`TermsLink`), and the signup Terms checkbox. `SignupForm` gets `termsVersion={tenant.terms?.version}`; when set, submit needs the checkbox ("You must accept the Terms of Service.") and `signup()` sends `accepted_terms_version`. A tenant without terms shows no checkbox and sends no such key. life-manager sets it in `tenants/life-manager/terms.ts`; test-tenant omits it (no link; `/terms` shows a fallback). Keep `version` equal to the backend `LIFE_MANAGER_TERMS_VERSION` and `e2e/helpers/terms.ts`. `/terms` is public whether logged in or not (`app/_layout.tsx` guard).
+- Login Terms gate: a login `403 terms_acceptance_required` keeps `{ termsToken, currentTermsVersion }` in `AuthContext` React state only (never storage, URL or route params; cleared after `TERMS_PENDING_TIMEOUT_MS`, 10 minutes, the same as the server token lifetime). The client never keeps the password. `app/login.tsx` opens `/accept-terms` (`components/terms/accept-terms-screen.tsx`), which calls `acceptTerms(tenant.terms.version)`. That sends `Authorization: Bearer <termsToken>` and `{ version }`. The Terms token is not a session token: do not store it or use it for other calls. 200 stores the JWT like login; 400 or a network error keeps the pending login; 401 clears the pending login and sets `isSignInAgainRequired` in `AuthContext`, so `/login` shows "Sign in again." until the next login. Do not use a URL flag for this: the route guard can replace the URL before the login screen reads it. The route decision is the pure `resolveAuthRedirect` in `lib/auth/route-guard.ts`: while pending, only `accept-terms`, `terms` and `login` stay open; with no pending login, `accept-terms` goes to `/login`.
 - Follow-up: if the menu bar gets crowded with more managers, consider compact overflow; do not add a hamburger in MVP unless needed.
 - Local dev options: [../docs/development_faq.md](../docs/development_faq.md#multi-tenant-frontend-dev).
 
@@ -167,6 +169,15 @@ Convention (#201): interactive controls show a visible tint focus ring on web (`
 ### Locale date and number formatting
 
 For manager lists and read-only detail views, prefer `lib/format/display.ts` — `formatDisplayDate`, `formatUsdFromCents`, `formatDisplayInteger`, `DISPLAY_EMPTY`. Locale follows the device/browser (`navigator.language`, then `Intl`); pass an explicit locale in tests. Wire/API values stay `YYYY-MM-DD` and cents. Do not build ad-hoc `$` strings or raw `toLocaleDateString` in manager rows. Car cost currency stays USD; grouping/symbol follow locale. Empty/missing values use the shared em dash (`DISPLAY_EMPTY`). Action accessibility labels may keep wire ISO dates for stable targeting.
+
+## Terms of Service
+
+- The life-manager Terms module is `tenants/life-manager/terms.ts` (`frontend/tenants/life-manager/terms.ts`). Its type is `TenantTerms` in `lib/tenant/types.ts`. test-tenant has no Terms.
+- `draft: true` shows a draft banner on the Terms text. Keep it `true` until the owner reviews the text. Set `draft: false` only after that review.
+- `TermsContent` (`components/terms/terms-content.tsx`) shows the Terms. The public `/terms` page and the `/accept-terms` screen both use it.
+- The `version` string must be equal in three places: this module, the backend `LIFE_MANAGER_TERMS_VERSION` (`backend/libs/life-manager/src/life_manager_terms.rs`), and the e2e copy in `e2e/helpers/terms.ts`. A different value breaks signup and the login Terms gate.
+- Keep only the Terms token of a pending login in `AuthContext` React state. Never keep the password after the login request. Never put the Terms token in storage, logs, URLs, or route params.
+- Steps to change the Terms: [../docs/development_faq.md](../docs/development_faq.md#terms-of-service). Signup and login behavior: see **Multi-tenant** above.
 
 ## API and auth
 

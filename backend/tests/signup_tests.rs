@@ -9,6 +9,7 @@ use crate::common::setup::{
 };
 use auth::test_support;
 use axum_test::TestServer;
+use life_manager::LIFE_MANAGER_TERMS_VERSION;
 use reqwest::{ClientBuilder, Error, Response, StatusCode};
 use serial_test::serial;
 use tracing_test::traced_test;
@@ -19,6 +20,8 @@ const AUTH_URL: &str = "/life-manager/api/v1/auth";
 struct SignupRequest {
     email: String,
     password: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    accepted_terms_version: Option<String>,
 }
 
 #[derive(serde::Serialize)]
@@ -41,7 +44,7 @@ async fn given_valid_signup_when_creating_user_then_sends_verify_email_and_login
             *pool_holder_clone.lock().unwrap() = Some(pool);
         },
         move |server: TestServer| async move {
-            let signup_res = do_signup(&server, email, password)
+            let signup_res = do_signup(&server, email, password, Some(LIFE_MANAGER_TERMS_VERSION))
                 .await
                 .expect("Failed to send signup request");
             assert_eq!(signup_res.status(), StatusCode::CREATED);
@@ -93,7 +96,7 @@ async fn given_signup_when_verifying_email_then_login_succeeds() {
             *pool_holder_clone.lock().unwrap() = Some(pool);
         },
         move |server: TestServer| async move {
-            let signup_res = do_signup(&server, email, password)
+            let signup_res = do_signup(&server, email, password, Some(LIFE_MANAGER_TERMS_VERSION))
                 .await
                 .expect("Failed to send signup request");
             assert_eq!(signup_res.status(), StatusCode::CREATED);
@@ -163,7 +166,7 @@ async fn given_inactive_signup_when_activated_manually_then_login_succeeds() {
             *pool_holder_clone.lock().unwrap() = Some(pool);
         },
         move |server: TestServer| async move {
-            let signup_res = do_signup(&server, email, password)
+            let signup_res = do_signup(&server, email, password, Some(LIFE_MANAGER_TERMS_VERSION))
                 .await
                 .expect("Failed to send signup request");
             assert_eq!(signup_res.status(), StatusCode::CREATED);
@@ -194,12 +197,12 @@ async fn given_duplicate_email_when_signing_up_then_returns_validation_error() {
         let email = "duplicate@example.com";
         let password = "password123";
 
-        let first = do_signup(&server, email, password)
+        let first = do_signup(&server, email, password, Some(LIFE_MANAGER_TERMS_VERSION))
             .await
             .expect("Failed to send signup request");
         assert_eq!(first.status(), StatusCode::CREATED);
 
-        let second = do_signup(&server, email, password)
+        let second = do_signup(&server, email, password, Some(LIFE_MANAGER_TERMS_VERSION))
             .await
             .expect("Failed to send signup request");
         assert_eq!(second.status(), StatusCode::BAD_REQUEST);
@@ -209,7 +212,141 @@ async fn given_duplicate_email_when_signing_up_then_returns_validation_error() {
     .await;
 }
 
-async fn do_signup(server: &TestServer, email: &str, password: &str) -> Result<Response, Error> {
+#[tokio::test]
+#[serial]
+#[traced_test]
+async fn given_current_terms_version_when_signing_up_then_stores_terms_acceptance() {
+    let pool_holder: Arc<Mutex<Option<Arc<deadpool_diesel::sqlite::Pool>>>> =
+        Arc::new(Mutex::new(None));
+    let pool_holder_clone = pool_holder.clone();
+    let email = "terms-user@example.com";
+
+    run_test_with_test_profile_and_db_setup(
+        move |pool| async move {
+            *pool_holder_clone.lock().unwrap() = Some(pool);
+        },
+        move |server: TestServer| async move {
+            // Given
+            assert_eq!(LIFE_MANAGER_TERMS_VERSION, "2026-12-01");
+
+            // When
+            let signup_res = do_signup(&server, email, "password123", Some("2026-12-01"))
+                .await
+                .expect("Failed to send signup request");
+
+            // Then
+            assert_eq!(signup_res.status(), StatusCode::CREATED);
+            let body: serde_json::Value = signup_res.json().await.expect("signup JSON");
+            assert!(
+                body["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Check your email")
+            );
+            let pool = pool_holder
+                .lock()
+                .unwrap()
+                .clone()
+                .expect("pool should be set");
+            let (version, accepted_at) = test_support::get_terms_acceptance(&pool, email)
+                .await
+                .expect("read terms");
+            assert_eq!(version.as_deref(), Some("2026-12-01"));
+            assert!(accepted_at.is_some());
+        },
+    )
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[traced_test]
+async fn given_missing_terms_version_when_signing_up_then_returns_validation_error() {
+    let pool_holder: Arc<Mutex<Option<Arc<deadpool_diesel::sqlite::Pool>>>> =
+        Arc::new(Mutex::new(None));
+    let pool_holder_clone = pool_holder.clone();
+    let email = "no-terms-user@example.com";
+
+    run_test_with_test_profile_and_db_setup(
+        move |pool| async move {
+            *pool_holder_clone.lock().unwrap() = Some(pool);
+        },
+        move |server: TestServer| async move {
+            for accepted in [None, Some(""), Some("   ")] {
+                // When
+                let res = do_signup(&server, email, "password123", accepted)
+                    .await
+                    .expect("Failed to send signup request");
+
+                // Then
+                assert_validation_error(res, "You must accept the Terms of Service.").await;
+            }
+            let pool = pool_holder
+                .lock()
+                .unwrap()
+                .clone()
+                .expect("pool should be set");
+            let user_id = test_support::get_user_id_by_username(&pool, email)
+                .await
+                .expect("lookup user");
+            assert!(user_id.is_none(), "rejected signup must not create a user");
+        },
+    )
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[traced_test]
+async fn given_outdated_terms_version_when_signing_up_then_returns_reload_error() {
+    let pool_holder: Arc<Mutex<Option<Arc<deadpool_diesel::sqlite::Pool>>>> =
+        Arc::new(Mutex::new(None));
+    let pool_holder_clone = pool_holder.clone();
+    let email = "old-terms-user@example.com";
+
+    run_test_with_test_profile_and_db_setup(
+        move |pool| async move {
+            *pool_holder_clone.lock().unwrap() = Some(pool);
+        },
+        move |server: TestServer| async move {
+            // When
+            let res = do_signup(&server, email, "password123", Some("2026-01-01"))
+                .await
+                .expect("Failed to send signup request");
+
+            // Then
+            assert_validation_error(
+                res,
+                "The Terms of Service changed. Reload the page and accept the current version.",
+            )
+            .await;
+            let pool = pool_holder
+                .lock()
+                .unwrap()
+                .clone()
+                .expect("pool should be set");
+            let user_id = test_support::get_user_id_by_username(&pool, email)
+                .await
+                .expect("lookup user");
+            assert!(user_id.is_none(), "rejected signup must not create a user");
+        },
+    )
+    .await;
+}
+
+async fn assert_validation_error(res: Response, expected_message: &str) {
+    assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+    let body: serde_json::Value = res.json().await.expect("error JSON");
+    assert_eq!(body["error"], "validation_error");
+    assert_eq!(body["message"], expected_message);
+}
+
+async fn do_signup(
+    server: &TestServer,
+    email: &str,
+    password: &str,
+    accepted_terms_version: Option<&str>,
+) -> Result<Response, Error> {
     let url_result = server
         .server_url(format!("{AUTH_URL}/signup").as_str())
         .expect("Failed to get server URL");
@@ -217,6 +354,7 @@ async fn do_signup(server: &TestServer, email: &str, password: &str) -> Result<R
     let req = SignupRequest {
         email: email.into(),
         password: password.into(),
+        accepted_terms_version: accepted_terms_version.map(str::to_string),
     };
     let client = ClientBuilder::new()
         .build()

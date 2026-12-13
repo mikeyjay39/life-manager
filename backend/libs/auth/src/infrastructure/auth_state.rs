@@ -3,14 +3,18 @@ use std::sync::Arc;
 use deadpool_diesel::sqlite::Pool;
 
 use crate::{
-    application::auth_use_cases::AuthUseCases,
+    application::{
+        auth_use_cases::AuthUseCases, principal_login_service::PrincipalLoginService,
+        principal_password_reset_service::PrincipalPasswordResetService,
+        principal_signup_service::PrincipalSignupService,
+        principal_terms_acceptance_service::PrincipalTermsAcceptanceService,
+        principal_verify_email_service::PrincipalVerifyEmailService,
+    },
     domain::email_sender::EmailSender,
     domain::email_token_service::EmailTokenService,
     domain::jwt_secret::jwt_secret,
-    domain::principal_login_service::PrincipalLoginService,
-    domain::principal_password_reset_service::PrincipalPasswordResetService,
-    domain::principal_signup_service::PrincipalSignupService,
-    domain::verify_email_service::PrincipalVerifyEmailService,
+    domain::terms_acceptance_service::TermsAcceptanceService,
+    domain::terms_policy::TermsPolicy,
     infrastructure::{
         argon_password_hasher::ArgonPasswordHasher,
         auth_user_seeder::ensure_default_admin_user,
@@ -35,11 +39,20 @@ pub struct AuthState {
     pub(crate) app_public_base_url: Option<String>,
 }
 
-pub struct AuthStateBuilder;
+pub struct AuthStateBuilder {
+    terms_policy: Option<TermsPolicy>,
+}
 
 impl AuthStateBuilder {
     pub fn new() -> Self {
-        Self
+        Self { terms_policy: None }
+    }
+
+    /// Makes signup, login, and Terms accept require the policy's current Terms version.
+    /// Tenants without Terms skip this.
+    pub fn with_terms_policy(mut self, policy: TermsPolicy) -> Self {
+        self.terms_policy = Some(policy);
+        self
     }
 
     /// Composes auth use cases, email tokens, and the configured email sender.
@@ -57,7 +70,11 @@ impl AuthStateBuilder {
     ///         |
     ///         +--> EmailTokenService (SHA-256 hasher + ORM)
     ///         |
-    ///         +--> AuthUseCases { login, signup, verify_email, password_reset }
+    ///         +--> terms policy? --yes--> PrincipalTermsAcceptanceService
+    ///         |                  \--no---> None (accept route gives 404)
+    ///         |
+    ///         +--> AuthUseCases { login (+ terms policy?), signup (+ terms policy?),
+    ///         |                   verify_email, password_reset, terms_acceptance? }
     ///         |
     ///         +--> AuthState { use_cases, email_sender, app_public_base_url }
     /// ```
@@ -75,11 +92,19 @@ impl AuthStateBuilder {
             hasher: Arc::new(Sha256TokenHasher),
             generator: Arc::new(OsRngOpaqueTokenGenerator),
         });
+        let terms_acceptance_service = self.terms_policy.clone().map(|policy| {
+            Arc::new(PrincipalTermsAcceptanceService {
+                principal_repository: principal_repository.clone(),
+                policy,
+            }) as Arc<dyn TermsAcceptanceService>
+        });
         Ok(AuthState {
             use_cases: Arc::new(AuthUseCases::new(
                 Arc::new(PrincipalLoginService {
                     principal_repository: principal_repository.clone(),
                     password_hasher: password_hasher.clone(),
+                    tenant: tenant.clone(),
+                    terms_policy: self.terms_policy.clone(),
                 }),
                 Arc::new(PrincipalSignupService {
                     principal_repository: principal_repository.clone(),
@@ -88,6 +113,7 @@ impl AuthStateBuilder {
                     email_sender: email_sender.clone(),
                     app_public_base_url: app_public_base_url.clone(),
                     tenant: tenant.clone(),
+                    terms_policy: self.terms_policy.clone(),
                 }),
                 Arc::new(PrincipalVerifyEmailService {
                     email_token_service: email_token_service.clone(),
@@ -101,6 +127,7 @@ impl AuthStateBuilder {
                     app_public_base_url: app_public_base_url.clone(),
                     tenant: tenant.clone(),
                 }),
+                terms_acceptance_service,
                 tenant,
             )),
             pool,

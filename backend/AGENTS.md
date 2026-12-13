@@ -61,6 +61,17 @@ In-memory `<Aggregate>Collection` repositories (for example `CarCollection`, `Do
 
 Domain, application, and infrastructure feature modules live under flat aggregate folders (`…/car`, `…/document`, `…/health`). Import as `crate::<layer>::<aggregate>::<module>::…` (for example `crate::domain::health::health_member::HealthMember`, `crate::application::car::create_car_command::CreateCarCommand`, `crate::infrastructure::health::health_member_handler::…`). The car and document domain aggregate roots re-export their primary types at `crate::domain::car::…` and `crate::domain::document::…`.
 
+## Auth crate layers
+
+`libs/auth/src/` follows the same layer rule as `libs/life-manager/src/`.
+
+- `domain/`: ports and traits (`LoginService`, `SignupService`, `PrincipalRepository`, ...), domain objects (`LoginCredentials`, `SignupCommand`, `Jwt`, `TermsAcceptanceToken`), and `TermsPolicy`. No serde or ts-rs DTOs.
+- `application/`: use-case implementations of the domain service traits (`Principal*Service`). They use only domain ports.
+- `infrastructure/`: handlers, adapters, and the `*_api_types.rs` DTOs. A request DTO that maps to a domain object has `into_domain()`. A request DTO with one field can pass that field to the service. Success messages live in the response DTO constructors. A 4xx user message is a constant next to the code that returns it (for example `TERMS_OUTDATED_MESSAGE` in `domain/terms_policy.rs`).
+- `PrincipalLoginService::login` checks the password, then that the principal belongs to the mount tenant, then the Terms (tenants with a policy). It returns `LoginOutcome::SignedIn` or `LoginOutcome::TermsAcceptanceRequired` with the Terms token. Every credential failure is `LoginFailure::InvalidCredentials`, which the handler maps to 401.
+- Session JWTs: `Jwt::issue` and `UnverifiedToken::verify_session` in `domain/jwt.rs`. Do not decode a session JWT anywhere else.
+- Integration tests: the seeded `admin` of the life-manager tenant has accepted the current Terms (`accept_terms_for_seeded_admin` in `tests/common/setup.rs`). Only `tests/terms_tests.rs` uses a user without Terms.
+
 ## Auth email (port)
 
 - Domain port: `EmailSender` + `EmailMessage` in `libs/auth/src/domain/`
@@ -71,6 +82,15 @@ Domain, application, and infrastructure feature modules live under flat aggregat
 - Do not log `RESEND_API_KEY`; log adapter redacts body content; capture writes full bodies under `EMAIL_CAPTURE_DIR` (do not commit)
 - `EmailProvider::Resend { api_key, email_from }` holds Resend credentials (non-optional on that variant)
 - `EmailProvider::Capture { capture_dir }` holds the capture sink path
+
+## Auth Terms of Service
+
+- Domain: `TermsPolicy` (`libs/auth/src/domain/terms_policy.rs`) holds the current Terms version of a tenant. A tenant without a policy (test-tenant) has no Terms.
+- Set the policy with `AuthStateBuilder::with_terms_policy`. life-manager sets it from `LIFE_MANAGER_TERMS_VERSION` in `libs/life-manager/src/life_manager_terms.rs`.
+- Keep `LIFE_MANAGER_TERMS_VERSION` equal to `version` in `frontend/tenants/life-manager/terms.ts` and to `e2e/helpers/terms.ts`.
+- Accept use case: `TermsAcceptanceService` port with the `PrincipalTermsAcceptanceService` implementation (`libs/auth/src/domain/`).
+- Login checks the password with `LoginService::login`. Accept checks a `TermsAcceptanceToken` (`domain/jwt.rs`, `aud = "terms-acceptance"`), never a password. Both issue the session token with `Jwt::issue`. Do not copy the JWT code, and never let `AuthUser` accept a Terms token.
+- Routes, the login `403` body, and the accept fields: [../docs/agents/api.md](../docs/agents/api.md#auth). Steps to change the Terms: [../docs/development_faq.md](../docs/development_faq.md#terms-of-service).
 
 ## API wiring
 
@@ -102,7 +122,7 @@ Rust is the source of truth for **HTTP contract types** (request/response DTOs).
 
 | Crate | Annotated types | Output |
 |-------|-----------------|--------|
-| `auth` | `LoginRequest`, `LoginResponse` in `domain/login_request.rs`; `SignupRequest`, `SignupResponse` in `domain/signup_request.rs`; `VerifyEmailRequest`, `VerifyEmailResponse` in `domain/verify_email_request.rs`; `PasswordResetRequestRequest`, `PasswordResetRequestResponse`, `PasswordResetConfirmRequest`, `PasswordResetConfirmResponse` in `domain/password_reset_request.rs` | `frontend/lib/api/generated/auth/` |
+| `auth` | `LoginRequestDto`, `LoginResponseDto` in `infrastructure/login_api_types.rs`; `SignupRequestDto`, `SignupResponseDto` in `infrastructure/signup_api_types.rs`; `VerifyEmailRequestDto`, `VerifyEmailResponseDto` in `infrastructure/verify_email_api_types.rs`; the four password-reset DTOs in `infrastructure/password_reset_api_types.rs`; `AcceptTermsRequestDto`, `TermsAcceptanceRequiredDto` in `infrastructure/terms_api_types.rs`. Each `#[ts(rename = "...")]` keeps the TS name without the `Dto` suffix. | `frontend/lib/api/generated/auth/` |
 | `life-manager` | Document DTOs in `infrastructure/document/`; HealthMember / HealthReading / DoctorVisit DTOs in `infrastructure/health/`; Car / CarMaintenanceEvent DTOs in `infrastructure/car/` | `frontend/lib/api/generated/life-manager/` |
 
 **Do not** export domain aggregates (e.g. `Document` with `user_id`) or server-only types (e.g. JWT `Claims`).
@@ -128,6 +148,7 @@ CI runs the same export tests and fails if `frontend/lib/api/generated/` is stal
   rmdir "$tmp"
   ```
 
+- The auth `diesel.toml` sets `patch_file = "src/schema.patch"`. Diesel applies the patch after it prints the schema. The patch maps `auth_users.active` (an SQLite `INTEGER` column) to `Bool`, because the code reads it as `bool`. If a new auth migration moves the `active` line, regenerate the patch from the new Diesel output.
 - User applies migrations per [../README.md](../README.md)
 - A migration that rebuilds a table (SQLite cannot change a column type in place) uses `metadata.toml` with `run_in_transaction = false`, and runs `PRAGMA foreign_keys = OFF` before its own `BEGIN` and `PRAGMA foreign_keys = ON` after its `COMMIT`. The server runs migrations on a connection with foreign keys on, so `DROP TABLE` of a parent would delete its `ON DELETE CASCADE` children. Example: [`2026-11-27-000000_align_column_types_with_schema`](libs/life-manager/migrations/2026-11-27-000000_align_column_types_with_schema/), with its row-preservation test in `libs/life-manager/tests/align_column_types_migration_tests.rs`.
 - The daily extraction reserve (`infrastructure/document/document_extraction_orm_collection.rs`) is one atomic upsert in the Diesel DSL: `insert_into(..).values(..).on_conflict(..).do_update().set(..).filter(count.lt(limit)).returning(count)`. The upsert `filter` needs `diesel::query_dsl::methods::FilterDsl` in scope.

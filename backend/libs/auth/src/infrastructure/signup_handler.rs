@@ -3,34 +3,45 @@ use backend_utils::app_result::ApiResult;
 use backend_utils::{AppError, AppResponse};
 
 use crate::AuthState;
-use crate::domain::signup_request::{SignupRequest, SignupResponse};
 use crate::domain::signup_service::SignupError;
+use crate::infrastructure::signup_api_types::{SignupRequestDto, SignupResponseDto};
 
 /// Registers a new inactive user and sends a signup verify email.
-/// +--------+     +-----------------------+     +---------------------+     +---------------+
-/// | Client |---->| PrincipalSignupService |---->| INSERT active=false |---->| issue token   |
-/// |        |     | (validate email/pw)    |     | tenant = mount      |     | EmailSender   |
-/// +--------+     +-----------------------+     +---------------------+     +-------+-------+
-///                                                                               |
-///                                              +-- send ok -------------------->+--> 201
+///
+/// ```text
+/// +--------+     +------------------------+     +------------------------+
+/// | Client |---->| PrincipalSignupService |---->| terms policy?          |
+/// |        |     | (validate email/pw)    |     | -> version current?    |
+/// +--------+     +------------------------+     +-----------+------------+
+///                                                           |
+///                           -- missing/outdated --> 400     |
+///                           -- ok / no policy ------------->+
+///                                                           v
+///                +---------------------------------+     +---------------+
+///                | INSERT active=false             |---->| issue token   |
+///                | tenant = mount                  |     | EmailSender   |
+///                | terms_version/accepted_at (opt) |     +-------+-------+
+///                +---------------------------------+             |
+///                                              +-- send ok ----->+--> 201
 ///                                              +-- send fail --> rollback user --> 503
+/// ```
 pub async fn signup(
     State(auth_state): State<AuthState>,
-    Json(req): Json<SignupRequest>,
-) -> ApiResult<SignupResponse> {
+    Json(req): Json<SignupRequestDto>,
+) -> ApiResult<SignupResponseDto> {
     tracing::info!("Signup attempt for email: {}", req.email);
 
-    let response = auth_state
+    auth_state
         .use_cases
         .signup_service
-        .signup(&req)
+        .signup(&req.into_domain())
         .await
         .map_err(|err| match err {
             SignupError::Validation(msg) => AppError::Validation(msg),
             SignupError::EmailSendFailed(msg) => AppError::ServiceUnavailable(msg),
         })?;
 
-    AppResponse::created(response)
+    AppResponse::created(SignupResponseDto::registered())
 }
 
 #[cfg(test)]
@@ -42,21 +53,20 @@ mod tests {
     use super::*;
     use crate::{
         AuthStateBuilder,
+        application::{
+            principal_login_service::PrincipalLoginService,
+            principal_signup_service::PrincipalSignupService,
+            principal_verify_email_service::PrincipalVerifyEmailService,
+        },
         domain::{
             email_token_service::EmailTokenService,
-            password_reset_request::{
-                PasswordResetConfirmRequest, PasswordResetConfirmResponse,
-                PasswordResetRequestRequest, PasswordResetRequestResponse,
-            },
+            password_reset_confirmation::PasswordResetConfirmation,
             password_reset_service::PasswordResetService,
             principal::{
                 CreateUserError, Principal, PrincipalRepository, PrincipalWriteError,
                 UpdatePasswordError,
             },
-            principal_login_service::PrincipalLoginService,
-            principal_signup_service::PrincipalSignupService,
-            signup_request::SignupRequest,
-            verify_email_service::PrincipalVerifyEmailService,
+            terms_policy::TermsPolicy,
         },
         infrastructure::{
             argon_password_hasher::ArgonPasswordHasher,
@@ -78,6 +88,8 @@ mod tests {
         });
     }
 
+    const CURRENT_TERMS_VERSION: &str = "2026-12-01";
+
     async fn given_auth_state(tenant: &str) -> AuthState {
         AuthStateBuilder::new()
             .build(tenant.to_string(), test_pool())
@@ -90,9 +102,10 @@ mod tests {
         init_test_env();
         // Given
         let auth_state = given_auth_state("life-manager").await;
-        let req = SignupRequest {
+        let req = SignupRequestDto {
             email: "new-user@example.com".to_string(),
             password: "password123".to_string(),
+            accepted_terms_version: None,
         };
 
         // When
@@ -104,6 +117,31 @@ mod tests {
         assert!(response.data.message.contains("Check your email"));
     }
 
+    #[tokio::test]
+    async fn given_terms_policy_and_no_version_when_signing_up_then_returns_validation_error() {
+        init_test_env();
+        // Given
+        let auth_state = AuthStateBuilder::new()
+            .with_terms_policy(TermsPolicy::new(CURRENT_TERMS_VERSION))
+            .build("life-manager".to_string(), test_pool())
+            .await
+            .expect("build auth state");
+        let req = SignupRequestDto {
+            email: "no-terms@example.com".to_string(),
+            password: "password123".to_string(),
+            accepted_terms_version: None,
+        };
+
+        // When
+        let result = signup(State(auth_state), Json(req)).await;
+
+        // Then
+        assert!(matches!(
+            result,
+            Err(AppError::Validation(message)) if message == "You must accept the Terms of Service."
+        ));
+    }
+
     #[derive(Clone)]
     struct DuplicateRepository;
 
@@ -113,12 +151,21 @@ mod tests {
             None
         }
 
+        async fn get_principal_by_id(
+            &self,
+            _user_id: uuid::Uuid,
+        ) -> Result<Option<Box<dyn Principal>>, crate::domain::principal::PrincipalReadError>
+        {
+            unreachable!("signup does not read users by id")
+        }
+
         async fn create_user(
             &self,
             _username: &str,
             _password_hash: &str,
             _tenant: &str,
             _active: bool,
+            _terms_acceptance: Option<&crate::domain::terms_policy::TermsAcceptance>,
         ) -> Result<uuid::Uuid, CreateUserError> {
             Err(CreateUserError::DuplicateUsername)
         }
@@ -146,23 +193,28 @@ mod tests {
         async fn delete_user_by_id(&self, _user_id: uuid::Uuid) -> Result<(), PrincipalWriteError> {
             Ok(())
         }
+
+        async fn record_terms_acceptance(
+            &self,
+            _user_id: uuid::Uuid,
+            _acceptance: &crate::domain::terms_policy::TermsAcceptance,
+        ) -> Result<(), crate::domain::principal::PrincipalWriteError> {
+            Ok(())
+        }
     }
 
     struct UnusedPasswordResetService;
 
     #[async_trait::async_trait]
     impl PasswordResetService for UnusedPasswordResetService {
-        async fn request_reset(
-            &self,
-            _req: &PasswordResetRequestRequest,
-        ) -> Result<PasswordResetRequestResponse, String> {
+        async fn request_reset(&self, _email: &str) -> Result<(), String> {
             unreachable!("signup tests do not call password reset")
         }
 
         async fn confirm_reset(
             &self,
-            _req: &PasswordResetConfirmRequest,
-        ) -> Result<PasswordResetConfirmResponse, String> {
+            _confirmation: &PasswordResetConfirmation,
+        ) -> Result<(), String> {
             unreachable!("signup tests do not call password reset")
         }
     }
@@ -184,6 +236,8 @@ mod tests {
                 Arc::new(PrincipalLoginService {
                     principal_repository: Arc::new(PrincipalOrmCollection::new(pool.clone())),
                     password_hasher: Arc::new(ArgonPasswordHasher),
+                    tenant: "life-manager".to_string(),
+                    terms_policy: Some(TermsPolicy::new(CURRENT_TERMS_VERSION)),
                 }),
                 Arc::new(PrincipalSignupService {
                     principal_repository: Arc::new(DuplicateRepository),
@@ -192,21 +246,24 @@ mod tests {
                     email_sender: email_sender.clone(),
                     app_public_base_url: Some("http://localhost:8081".to_string()),
                     tenant: "life-manager".to_string(),
+                    terms_policy: Some(TermsPolicy::new(CURRENT_TERMS_VERSION)),
                 }),
                 Arc::new(PrincipalVerifyEmailService {
                     email_token_service,
                     principal_repository: Arc::new(PrincipalOrmCollection::new(pool.clone())),
                 }),
                 Arc::new(UnusedPasswordResetService),
+                None,
                 "life-manager".to_string(),
             )),
             pool,
             email_sender,
             app_public_base_url: Some("http://localhost:8081".to_string()),
         };
-        let req = SignupRequest {
+        let req = SignupRequestDto {
             email: "existing@example.com".to_string(),
             password: "password123".to_string(),
+            accepted_terms_version: Some(CURRENT_TERMS_VERSION.to_string()),
         };
 
         // When

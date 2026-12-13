@@ -3,6 +3,7 @@ import { Image, StyleSheet, KeyboardAvoidingView, Platform, View } from 'react-n
 import { Link, router } from 'expo-router';
 
 import { SignupForm } from '@/components/auth/signup-form';
+import { TermsLink } from '@/components/terms/terms-link';
 import { ThemedView } from '@/components/themed-view';
 import { ThemedText } from '@/components/themed-text';
 import { useAuth } from '@/contexts/AuthContext';
@@ -14,8 +15,13 @@ const CHECK_EMAIL_FALLBACK =
 
 /**
  * Signup flow:
- *   User -> SignupForm -> AuthContext.signup -> POST /auth/signup
+ *   User -> SignupForm (Terms checkbox when tenant has terms) -> AuthContext.signup
+ *        -> POST /auth/signup { email, password, accepted_terms_version }
+ *   Checkbox not checked -> "You must accept the Terms of Service." (no request)
+ *   400 missing/outdated terms -> submit error (reload message)
  *   Success -> check-email message -> link back to login
+ *
+ *   accepted_terms_version = tenant.terms.version; omitted for a tenant without terms.
  */
 export default function SignupScreen() {
   const { signup, isAuthenticated } = useAuth();
@@ -29,8 +35,12 @@ export default function SignupScreen() {
     }
   }, [isAuthenticated]);
 
-  const handleSubmit = async (email: string, password: string) => {
-    const result = await signup(email, password);
+  const handleSubmit = async (
+    email: string,
+    password: string,
+    acceptedTermsVersion?: string
+  ) => {
+    const result = await signup(email, password, acceptedTermsVersion);
     if (result.success) {
       setSuccessMessage(result.message ?? CHECK_EMAIL_FALLBACK);
     }
@@ -69,11 +79,13 @@ export default function SignupScreen() {
             Create an account
           </ThemedText>
 
-          <SignupForm onSubmit={handleSubmit} />
+          <SignupForm onSubmit={handleSubmit} termsVersion={tenant.terms?.version} />
 
           <Link href="/login" style={styles.link}>
             <ThemedText type="link">Already have an account? Sign in</ThemedText>
           </Link>
+
+          <TermsLink />
         </View>
       </KeyboardAvoidingView>
     </ThemedView>

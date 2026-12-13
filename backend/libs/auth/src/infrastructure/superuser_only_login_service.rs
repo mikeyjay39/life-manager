@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 use crate::{
     domain::{
-        login_request::LoginRequest,
-        login_service::{LoginResult, LoginService},
+        login_credentials::LoginCredentials,
+        login_service::{LoginFailure, LoginOutcome, LoginService, SignedInLogin},
     },
     infrastructure::auth_user_seeder::admin_user_uuid,
 };
@@ -45,16 +45,17 @@ impl SuperuserOnlyLoginService {
 
 #[async_trait]
 impl LoginService for SuperuserOnlyLoginService {
-    async fn login(&self, login_req: &LoginRequest) -> Result<LoginResult, String> {
-        let LoginRequest { username, password } = login_req;
+    /// This service has no Terms, so a correct login is always `SignedIn`.
+    async fn login(&self, login_req: &LoginCredentials) -> Result<LoginOutcome, LoginFailure> {
+        let LoginCredentials { username, password } = login_req;
 
         if username == &self.admin_username && password == &self.admin_password {
-            Ok(LoginResult {
+            Ok(LoginOutcome::SignedIn(SignedInLogin {
                 user_id: self.admin_user_id,
                 tenant: self.tenant.clone(),
-            })
+            }))
         } else {
-            Err("Invalid user credentials".to_string())
+            Err(LoginFailure::InvalidCredentials)
         }
     }
 }
@@ -63,7 +64,8 @@ impl LoginService for SuperuserOnlyLoginService {
 mod tests {
 
     use crate::{
-        domain::login_request::LoginRequest, infrastructure::auth_user_seeder::admin_user_uuid,
+        domain::login_credentials::LoginCredentials,
+        infrastructure::auth_user_seeder::admin_user_uuid,
     };
 
     use super::*;
@@ -75,15 +77,15 @@ mod tests {
             "password".to_string(),
             "test_tenant".to_string(),
         );
-        let login_req = LoginRequest {
+        let login_req = LoginCredentials {
             username: "admin".to_string(),
             password: "password".to_string(),
         };
-        let result = service
-            .login(&login_req)
-            .await
-            .expect("Login should succeed");
-        assert_eq!(result.user_id, admin_user_uuid());
-        assert_eq!(result.tenant, "test_tenant");
+        let outcome = service.login(&login_req).await;
+        let Ok(LoginOutcome::SignedIn(signed_in)) = outcome else {
+            panic!("expected SignedIn, got {outcome:?}");
+        };
+        assert_eq!(signed_in.user_id, admin_user_uuid());
+        assert_eq!(signed_in.tenant, "test_tenant");
     }
 }

@@ -1,28 +1,44 @@
 import React, { useState } from 'react';
 import { View, TextInput, StyleSheet } from 'react-native';
+import { Link } from 'expo-router';
 
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { FieldLabel } from '@/components/ui/field-label';
 import { useColorPalette } from '@/lib/tenant/TenantThemeContext';
 
 const MIN_PASSWORD_LEN = 8;
+const TERMS_REQUIRED_MESSAGE = 'You must accept the Terms of Service.';
 
 type FieldErrors = {
   email?: string;
   password?: string;
   confirmPassword?: string;
+  terms?: string;
 };
 
 type SignupFormProps = {
-  onSubmit: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  onSubmit: (
+    email: string,
+    password: string,
+    acceptedTermsVersion?: string
+  ) => Promise<{ success: boolean; error?: string }>;
   loading?: boolean;
+  /** Tenant Terms version. When set, the form requires the Terms checkbox. */
+  termsVersion?: string;
+};
+
+type TermsAgreement = {
+  requireTerms: boolean;
+  termsAccepted: boolean;
 };
 
 function validateFields(
   email: string,
   password: string,
-  confirmPassword: string
+  confirmPassword: string,
+  { requireTerms, termsAccepted }: TermsAgreement
 ): FieldErrors {
   const errors: FieldErrors = {};
   const trimmedEmail = email.trim();
@@ -45,13 +61,22 @@ function validateFields(
     errors.confirmPassword = 'Passwords do not match.';
   }
 
+  if (requireTerms && !termsAccepted) {
+    errors.terms = TERMS_REQUIRED_MESSAGE;
+  }
+
   return errors;
 }
 
-export function SignupForm({ onSubmit, loading: externalLoading = false }: SignupFormProps) {
+export function SignupForm({
+  onSubmit,
+  loading: externalLoading = false,
+  termsVersion,
+}: SignupFormProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -59,7 +84,11 @@ export function SignupForm({ onSubmit, loading: externalLoading = false }: Signu
   const isBusy = loading || externalLoading;
 
   const handleSignup = async () => {
-    const errors = validateFields(email, password, confirmPassword);
+    const requireTerms = termsVersion !== undefined;
+    const errors = validateFields(email, password, confirmPassword, {
+      requireTerms,
+      termsAccepted,
+    });
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
       return;
@@ -69,7 +98,11 @@ export function SignupForm({ onSubmit, loading: externalLoading = false }: Signu
     setSubmitError(null);
     setLoading(true);
     try {
-      const result = await onSubmit(email.trim(), password);
+      const result = await onSubmit(
+        email.trim(),
+        password,
+        requireTerms ? termsVersion : undefined
+      );
       if (!result.success) {
         setSubmitError(result.error ?? 'Unknown error occurred.');
       }
@@ -92,6 +125,16 @@ export function SignupForm({ onSubmit, loading: externalLoading = false }: Signu
     setPassword(text);
     if (fieldErrors.password) {
       setFieldErrors((prev) => ({ ...prev, password: undefined }));
+    }
+    if (submitError) {
+      setSubmitError(null);
+    }
+  };
+
+  const handleTermsChange = (checked: boolean) => {
+    setTermsAccepted(checked);
+    if (checked && fieldErrors.terms) {
+      setFieldErrors((prev) => ({ ...prev, terms: undefined }));
     }
     if (submitError) {
       setSubmitError(null);
@@ -204,6 +247,23 @@ export function SignupForm({ onSubmit, loading: externalLoading = false }: Signu
         <ThemedText style={[styles.errorText, { color: palette.danger }]}>
           {fieldErrors.confirmPassword}
         </ThemedText>
+      ) : null}
+
+      {termsVersion !== undefined ? (
+        <Checkbox
+          checked={termsAccepted}
+          onChange={handleTermsChange}
+          accessibilityLabel="Terms agreement checkbox"
+          error={fieldErrors.terms}
+          disabled={isBusy}
+        >
+          <ThemedText>
+            I agree to the{' '}
+            <Link href="/terms" accessibilityLabel="Terms of Service link">
+              <ThemedText type="link">Terms of Service</ThemedText>
+            </Link>
+          </ThemedText>
+        </Checkbox>
       ) : null}
 
       {submitError ? (

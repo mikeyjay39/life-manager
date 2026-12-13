@@ -12,6 +12,7 @@ export type {
   UpdateCarCommand,
   UpdateDocumentCommand,
   UpdateHealthMemberCommand,
+  AcceptTermsRequest,
   LoginRequest,
   LoginResponse,
   PasswordResetConfirmRequest,
@@ -20,6 +21,7 @@ export type {
   PasswordResetRequestResponse,
   SignupRequest,
   SignupResponse,
+  TermsAcceptanceRequired,
   VerifyEmailRequest,
   VerifyEmailResponse,
 } from './generated';
