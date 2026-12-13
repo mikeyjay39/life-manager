@@ -7,6 +7,8 @@ import { useProtonConnect } from '@/contexts/ProtonConnectContext';
 import { apiFetch, authenticatedFetch } from '@/lib/api/client';
 import { TenantThemeTestProvider } from '@/lib/tenant/TenantThemeContext';
 import { defaultResolvedTheme } from '@/lib/tenant/theme/defaults';
+import * as DocumentPicker from 'expo-document-picker';
+import { captureScan, deleteScan, isScanAvailable } from '@/lib/document-scan';
 import * as loadProton from '@/lib/proton-drive/load-proton.web';
 
 vi.mock('@react-native-community/datetimepicker', async () => {
@@ -59,6 +61,12 @@ vi.mock('expo-document-picker', () => ({
   getDocumentAsync: vi.fn().mockResolvedValue({ canceled: true, assets: [] }),
 }));
 
+vi.mock('@/lib/document-scan', () => ({
+  captureScan: vi.fn(),
+  deleteScan: vi.fn().mockResolvedValue(undefined),
+  isScanAvailable: vi.fn().mockReturnValue(true),
+}));
+
 vi.mock('@/lib/proton-drive/load-proton.web', () => ({
   resolveProtonPreview: vi.fn(),
   downloadProtonFile: vi.fn(),
@@ -71,6 +79,37 @@ const mockUseAuth = vi.mocked(useAuth);
 const mockUseProtonConnect = vi.mocked(useProtonConnect);
 const mockAuthenticatedFetch = vi.mocked(authenticatedFetch);
 const mockApiFetch = vi.mocked(apiFetch);
+const mockCaptureScan = vi.mocked(captureScan);
+const mockDeleteScan = vi.mocked(deleteScan);
+const mockIsScanAvailable = vi.mocked(isScanAvailable);
+const mockGetDocumentAsync = vi.mocked(DocumentPicker.getDocumentAsync);
+
+const defaultLimits = {
+  daily_limit_per_user: 5,
+  remaining_today: 3,
+  max_file_bytes: 10485760,
+  max_pdf_pages: 3,
+};
+
+type RouteHandler = () => Response | Promise<Response>;
+
+/** Routes `apiFetch` by path: the list reads the extraction limits on mount. */
+function mockApiRoutes(routes: { limits?: RouteHandler; extract?: RouteHandler; other?: RouteHandler } = {}) {
+  mockApiFetch.mockImplementation(async (path) => {
+    if (path === '/documents/extract/limits') {
+      return (routes.limits ?? (() => new Response(JSON.stringify(defaultLimits))))();
+    }
+    if (path === '/documents/extract') {
+      return (routes.extract ?? (() => new Response('{}', { status: 500 })))();
+    }
+    return (routes.other ?? (() => new Response('{}', { status: 404 })))();
+  });
+}
+
+/** Calls to apiFetch other than the extraction routes: the document save. */
+function saveCalls() {
+  return mockApiFetch.mock.calls.filter(([path]) => String(path).startsWith('/documents/json/'));
+}
 const mockResolveProtonPreview = vi.mocked(loadProton.resolveProtonPreview);
 const mockDownloadProtonFile = vi.mocked(loadProton.downloadProtonFile);
 const mockTriggerBrowserDownload = vi.mocked(loadProton.triggerBrowserDownload);
@@ -133,6 +172,8 @@ describe('DocumentList', () => {
       isConnecting: false,
     });
     mockAuthenticatedFetch.mockResolvedValue(new Response(JSON.stringify([]), { status: 200 }));
+    mockApiRoutes();
+    mockIsScanAvailable.mockReturnValue(true);
     vi.spyOn(Alert, 'alert').mockImplementation(() => {});
     if (typeof URL !== 'undefined') {
       vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-preview');
@@ -411,8 +452,9 @@ describe('DocumentList', () => {
         { status: 200 }
       )
     );
-    mockApiFetch.mockResolvedValue(
-      new Response(
+    mockApiRoutes({
+      other: () =>
+        new Response(
         JSON.stringify({
           id: 'doc-1',
           title: 'Doc Updated',
@@ -421,8 +463,8 @@ describe('DocumentList', () => {
           created_at: '2026-07-11T00:00:00',
         }),
         { status: 200 }
-      )
-    );
+      ),
+    });
 
     renderDocumentList();
     await waitFor(() => {
@@ -436,10 +478,10 @@ describe('DocumentList', () => {
     fireEvent.press(screen.getByLabelText('Save document'));
 
     await waitFor(() => {
-      expect(mockApiFetch).toHaveBeenCalledTimes(1);
+      expect(saveCalls()).toHaveLength(1);
     });
 
-    const [url, options] = mockApiFetch.mock.calls[0];
+    const [url, options] = saveCalls()[0];
     expect(url).toBe('/documents/json/doc-1');
     expect(options?.method).toBe('PUT');
     expect(options?.headers).toMatchObject({
@@ -476,8 +518,9 @@ describe('DocumentList', () => {
         { status: 200 }
       )
     );
-    mockApiFetch.mockResolvedValue(
-      new Response(
+    mockApiRoutes({
+      other: () =>
+        new Response(
         JSON.stringify({
           id: 'doc-1',
           title: 'Doc A',
@@ -488,8 +531,8 @@ describe('DocumentList', () => {
           expire_date: '2024-06-01T00:00:00',
         }),
         { status: 200 }
-      )
-    );
+      ),
+    });
 
     renderDocumentList();
     await waitFor(() => {
@@ -506,9 +549,9 @@ describe('DocumentList', () => {
 
     // Then
     await waitFor(() => {
-      expect(mockApiFetch).toHaveBeenCalledTimes(1);
+      expect(saveCalls()).toHaveLength(1);
     });
-    const body = JSON.parse(String(mockApiFetch.mock.calls[0][1]?.body));
+    const body = JSON.parse(String(saveCalls()[0][1]?.body));
     expect(body.issued_date).toBeNull();
     expect(body.expire_date).toBe('2024-06-01T00:00:00');
   });
@@ -539,7 +582,7 @@ describe('DocumentList', () => {
 
     expect(screen.getByLabelText('Edit document')).toBeTruthy();
     expect(screen.queryByDisplayValue('Changed title')).toBeNull();
-    expect(mockApiFetch).not.toHaveBeenCalled();
+    expect(saveCalls()).toHaveLength(0);
   });
 
   it('given save failure then keeps edit mode and shows error', async () => {
@@ -557,7 +600,7 @@ describe('DocumentList', () => {
         { status: 200 }
       )
     );
-    mockApiFetch.mockResolvedValue(new Response('not found', { status: 404 }));
+    mockApiRoutes({ other: () => new Response('not found', { status: 404 }) });
 
     renderDocumentList();
     await waitFor(() => {
@@ -669,6 +712,8 @@ describe('DocumentList Proton preview and download', () => {
       isConnecting: false,
     });
     mockAuthenticatedFetch.mockResolvedValue(new Response(JSON.stringify([]), { status: 200 }));
+    mockApiRoutes();
+    mockIsScanAvailable.mockReturnValue(true);
     vi.spyOn(Alert, 'alert').mockImplementation(() => {});
     mockWebPlatform();
     if (typeof URL !== 'undefined') {
@@ -1078,5 +1123,236 @@ describe('DocumentList Proton preview and download', () => {
       '/documents/doc-proton',
       expect.objectContaining({ method: 'DELETE', token: 'tok' })
     );
+  });
+});
+
+describe('DocumentList edit form extraction', () => {
+  const emptyContentDoc = {
+    id: 'doc-1',
+    title: 'Doc A',
+    content: '',
+    tags: [],
+    created_at: '2026-07-11T00:00:00',
+    issued_date: null,
+    expire_date: null,
+    storage: null,
+  };
+  const extractedFields = {
+    title: 'Extracted title',
+    content: 'Extracted content',
+    tags: ['insurance'],
+    issued_date: null,
+    expire_date: null,
+  };
+  const scanUri = 'file:///cache/ImagePicker/scan.jpg';
+  const scanResult = {
+    status: 'captured',
+    scan: { uri: scanUri, name: 'scan-1.jpg', mimeType: 'image/jpeg', size: 1000 },
+  } as Awaited<ReturnType<typeof captureScan>>;
+
+  function extractResponse() {
+    return new Response(JSON.stringify({ fields: extractedFields, limits: defaultLimits }));
+  }
+
+  function savedResponse() {
+    return new Response(JSON.stringify({ ...emptyContentDoc, content: 'Extracted content' }));
+  }
+
+  function pending() {
+    let resolve!: (response: Response) => void;
+    const promise = new Promise<Response>((r) => {
+      resolve = r;
+    });
+    return { promise, resolve };
+  }
+
+  function isDisabled(label: string): boolean {
+    const state = screen.getByLabelText(label).props.accessibilityState;
+    return Boolean(state?.disabled);
+  }
+
+  async function openEditForm() {
+    renderDocumentList();
+    await waitFor(() => {
+      expect(screen.getByText('Doc A')).toBeTruthy();
+    });
+    fireEvent.press(screen.getByLabelText('Open document Doc A'));
+    fireEvent.press(screen.getByLabelText('Edit document'));
+  }
+
+  async function waitForLimits() {
+    await waitFor(() => {
+      expect(screen.getByText('3 of 5 extractions left today')).toBeTruthy();
+    });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseAuth.mockReturnValue(defaultAuth());
+    mockUseProtonConnect.mockReturnValue({
+      session: null,
+      isSupported: false,
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+      isConnecting: false,
+    });
+    mockAuthenticatedFetch.mockResolvedValue(
+      new Response(JSON.stringify([emptyContentDoc]), { status: 200 })
+    );
+    mockApiRoutes({ extract: extractResponse, other: savedResponse });
+    mockIsScanAvailable.mockReturnValue(true);
+    mockCaptureScan.mockResolvedValue(scanResult);
+    mockDeleteScan.mockResolvedValue(undefined);
+    mockGetDocumentAsync.mockResolvedValue({
+      canceled: false,
+      assets: [{ uri: 'file:///x/photo.png', name: 'photo.png', mimeType: 'image/png', size: 100 }],
+    } as Awaited<ReturnType<typeof DocumentPicker.getDocumentAsync>>);
+    vi.spyOn(Alert, 'alert').mockImplementation(() => {});
+  });
+
+  it('given empty content when the user extracts from a file then it fills empty fields and keeps the title and the attached file', async () => {
+    await openEditForm();
+    await waitForLimits();
+
+    fireEvent.press(screen.getByLabelText('Extract From File'));
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('Extracted content')).toBeTruthy();
+    });
+    expect(screen.getByDisplayValue('Doc A')).toBeTruthy();
+    expect(screen.getByDisplayValue('insurance')).toBeTruthy();
+    expect(screen.getByTestId('extract-feedback-success')).toBeTruthy();
+
+    fireEvent.press(screen.getByLabelText('Save document'));
+    await waitFor(() => {
+      expect(saveCalls()).toHaveLength(1);
+    });
+    const [url, options] = saveCalls()[0];
+    expect(url).toBe('/documents/json/doc-1');
+    const body = JSON.parse(String(options?.body));
+    expect(body.title).toBe('Doc A');
+    expect(body.content).toBe('Extracted content');
+    expect(body.storage).toBeNull();
+  });
+
+  it('given a native device when the user scans then it fills empty fields and deletes the scan', async () => {
+    await openEditForm();
+    await waitForLimits();
+
+    fireEvent.press(screen.getByLabelText('Scan Document'));
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('Extracted content')).toBeTruthy();
+    });
+    expect(screen.getByDisplayValue('Doc A')).toBeTruthy();
+    expect(screen.getByText(/from the scanned page/)).toBeTruthy();
+    await waitFor(() => {
+      expect(mockDeleteScan).toHaveBeenCalledWith(scanUri);
+    });
+  });
+
+  it('given a scan when the user saves then the scan is deleted once', async () => {
+    await openEditForm();
+    await waitForLimits();
+    fireEvent.press(screen.getByLabelText('Scan Document'));
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('Extracted content')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByLabelText('Save document'));
+
+    await waitFor(() => {
+      expect(saveCalls()).toHaveLength(1);
+    });
+    expect(mockDeleteScan).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(screen.queryByTestId('extract-feedback-success')).toBeNull();
+    });
+  });
+
+  it('given cancel edit after an extraction then the banner resets', async () => {
+    await openEditForm();
+    await waitForLimits();
+    fireEvent.press(screen.getByLabelText('Extract From File'));
+    await waitFor(() => {
+      expect(screen.getByTestId('extract-feedback-success')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByLabelText('Cancel edit'));
+    fireEvent.press(screen.getByLabelText('Edit document'));
+
+    expect(screen.queryByTestId('extract-feedback-success')).toBeNull();
+  });
+
+  it('given a scan in flight when the user closes the form then it deletes the scan after the request and sets no fields', async () => {
+    const request = pending();
+    mockApiRoutes({ extract: () => request.promise, other: savedResponse });
+    await openEditForm();
+    await waitForLimits();
+    fireEvent.press(screen.getByLabelText('Scan Document'));
+    await waitFor(() => {
+      expect(isDisabled('Scan Document')).toBe(true);
+    });
+
+    // The edit form has no Close button, so cancel the edit and then close the view.
+    fireEvent.press(screen.getByLabelText('Cancel edit'));
+    fireEvent.press(screen.getByLabelText('Close document'));
+    expect(mockDeleteScan).not.toHaveBeenCalled();
+    request.resolve(extractResponse());
+
+    await waitFor(() => {
+      expect(mockDeleteScan).toHaveBeenCalledWith(scanUri);
+    });
+    expect(mockDeleteScan).toHaveBeenCalledTimes(1);
+
+    fireEvent.press(screen.getByLabelText('Open document Doc A'));
+    fireEvent.press(screen.getByLabelText('Edit document'));
+    expect(screen.queryByDisplayValue('Extracted content')).toBeNull();
+    expect(screen.queryByTestId('extract-feedback-success')).toBeNull();
+  });
+
+  it('given the web platform then the edit form shows Extract From File only', async () => {
+    mockIsScanAvailable.mockReturnValue(false);
+    await openEditForm();
+
+    expect(screen.getByLabelText('Extract From File')).toBeTruthy();
+    expect(screen.queryByLabelText('Scan Document')).toBeNull();
+  });
+
+  it('given remaining_today is 0 then both buttons are disabled', async () => {
+    mockApiRoutes({
+      limits: () => new Response(JSON.stringify({ ...defaultLimits, remaining_today: 0 })),
+    });
+    await openEditForm();
+    await waitFor(() => {
+      expect(screen.getByText('No extractions left today')).toBeTruthy();
+    });
+
+    expect(isDisabled('Extract From File')).toBe(true);
+    expect(isDisabled('Scan Document')).toBe(true);
+  });
+
+  it('given the limits request fails then both buttons stay enabled', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockApiRoutes({ limits: () => new Response('error', { status: 500 }) });
+    await openEditForm();
+    await waitFor(() => {
+      expect(warn).toHaveBeenCalled();
+    });
+
+    expect(isDisabled('Extract From File')).toBe(false);
+    expect(isDisabled('Scan Document')).toBe(false);
+  });
+
+  it('given two edit opens then the limits request runs once', async () => {
+    await openEditForm();
+    await waitForLimits();
+    fireEvent.press(screen.getByLabelText('Cancel edit'));
+    fireEvent.press(screen.getByLabelText('Edit document'));
+
+    const limitsCalls = mockApiFetch.mock.calls.filter(
+      ([path]) => path === '/documents/extract/limits'
+    );
+    expect(limitsCalls).toHaveLength(1);
   });
 });
