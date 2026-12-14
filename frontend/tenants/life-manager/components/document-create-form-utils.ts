@@ -324,6 +324,8 @@ export type EditExtractionPlan = {
   /** Current values plus fills of empty fields only. */
   next: DocumentFormInput;
   filledCount: number;
+  /** Fields for which the extraction returned a usable value. */
+  usableCount: number;
   /** Non-empty fields whose extracted value differs. */
   overwrites: ExtractionOverwrite[];
 };
@@ -383,7 +385,7 @@ function isDifferentValue(
 /**
  * Plans an edit-form extraction. Empty fields fill at once. A non-empty field
  * with a different extracted value becomes a proposed overwrite that the user
- * must confirm.
+ * must confirm. Tags are proposed as a union, so no current tag is lost.
  */
 export function planEditExtraction(
   current: DocumentFormInput,
@@ -391,19 +393,25 @@ export function planEditExtraction(
 ): EditExtractionPlan {
   const { next, filledCount } = mergeExtractedFields(current, extracted, '');
   const overwrites: ExtractionOverwrite[] = [];
+  let usableCount = 0;
 
   for (const { field, label } of OVERWRITE_FIELDS) {
     const value = extractedFormValue(field, extracted);
     const currentValue = current[field];
+    if (value !== null) {
+      usableCount += 1;
+    }
     if (value === null || currentValue.trim() === '') {
       continue;
     }
-    if (isDifferentValue(field, currentValue, value)) {
-      overwrites.push({ field, label, before: currentValue, after: value });
+    const after =
+      field === 'tagsInput' ? unionTags([...parseTags(currentValue), ...parseTags(value)]) : value;
+    if (isDifferentValue(field, currentValue, after)) {
+      overwrites.push({ field, label, before: currentValue, after });
     }
   }
 
-  return { next, filledCount, overwrites };
+  return { next, filledCount, usableCount, overwrites };
 }
 
 /** Returns the values with each selected proposal applied. */
@@ -421,17 +429,29 @@ export function applyExtractionOverwrites(
 /** Success banner text after an edit-form extraction. */
 export function editExtractionBannerMessage(
   origin: ExtractOrigin,
-  filledCount: number,
-  overwriteCount: number
+  { filledCount, usableCount, overwrites }: Omit<EditExtractionPlan, 'next'>
 ): string {
-  if (overwriteCount === 0) {
-    return extractionBannerMessage(origin, filledCount);
+  const source = describeExtractOrigin(origin);
+  const changes = pluralize(overwrites.length, 'proposed change');
+  if (filledCount === 0 && overwrites.length > 0) {
+    return `Found ${changes} in ${source}.`;
   }
-  const noun = overwriteCount === 1 ? 'change' : 'changes';
   if (filledCount === 0) {
-    return `Found ${overwriteCount} proposed ${noun} in ${describeExtractOrigin(origin)}.`;
+    return usableCount === 0
+      ? `No fields found in ${source}.`
+      : `No new values in ${source}. The form already shows them.`;
   }
-  return `${extractionBannerMessage(origin, filledCount)} Review ${overwriteCount} proposed ${noun}.`;
+  const review = overwrites.length > 0 ? ` Review ${changes}.` : '';
+  return `Filled ${pluralize(filledCount, 'field')} from ${source}. Review before you save.${review}`;
+}
+
+/** Banner text after the user accepts proposed overwrites. */
+export function overwritesAppliedMessage(count: number): string {
+  return `Replaced ${pluralize(count, 'value')} from the extraction. Review before you save.`;
+}
+
+function pluralize(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
 /** Success banner text after an extraction. */
@@ -440,8 +460,7 @@ export function extractionBannerMessage(origin: ExtractOrigin, filledCount: numb
   if (filledCount === 0) {
     return `No fields found in ${source}.`;
   }
-  const noun = filledCount === 1 ? 'field' : 'fields';
-  return `Filled ${filledCount} ${noun} from ${source}. Review before you submit.`;
+  return `Filled ${pluralize(filledCount, 'field')} from ${source}. Review before you submit.`;
 }
 
 function asJsonObject(value: unknown): Record<string, unknown> | null {

@@ -8,9 +8,9 @@ import type { TenantTerms } from '@/lib/tenant/types';
  * The backend asks each user to accept again when the version changes.
  */
 export const lifeManagerTerms: TenantTerms = {
-  version: '2026-12-01',
+  version: '2026-12-14',
   title: 'Terms of Service',
-  lastUpdated: '2026-12-01',
+  lastUpdated: '2026-12-14',
   draft: false,
   sections: [
     {
@@ -54,6 +54,9 @@ export const lifeManagerTerms: TenantTerms = {
       body:
         'When you use "Extract From File", the app sends the image or the PDF text ' +
         'to Cloudflare Workers AI. ' +
+        'When you use "Scan Document", you take a photo with the camera of your device. ' +
+        'The app sends that photo to Cloudflare Workers AI, ' +
+        'and then deletes it from your device. ' +
         'Cloudflare does not train on this content and does not keep it. ' +
         'AI output can be wrong. ' +
         'You must check each field before you save.',

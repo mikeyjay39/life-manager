@@ -15,11 +15,10 @@ export function isScanAvailable(): boolean {
 }
 
 export async function captureScan(): Promise<CaptureScanResult> {
-  const permission = await ImagePicker.requestCameraPermissionsAsync();
-  if (!permission.granted) return { status: 'permission_denied' };
-
   let result: ImagePicker.ImagePickerResult;
   try {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) return { status: 'permission_denied' };
     result = await ImagePicker.launchCameraAsync({
       mediaTypes: ['images'],
       quality: SCAN_JPEG_QUALITY,
@@ -35,13 +34,23 @@ export async function captureScan(): Promise<CaptureScanResult> {
   if (result.canceled || !result.assets?.length) return { status: 'canceled' };
 
   const asset = result.assets[0];
-  const size = asset.fileSize ?? new File(asset.uri).size;
+  const size = asset.fileSize ?? readFileSize(asset.uri);
   // The expo-image-picker camera writes JPEG on iOS and Android (quality is JPEG
   // compression). So this module adds no image converter. The backend rejects HEIC with 400.
   return {
     status: 'captured',
     scan: { uri: asset.uri, name: `scan-${Date.now()}.jpg`, mimeType: 'image/jpeg', size },
   };
+}
+
+// An unknown size must not lose the photo: the server also checks the size.
+function readFileSize(uri: string): number | undefined {
+  try {
+    return new File(uri).size;
+  } catch (err: unknown) {
+    console.warn('Could not read the scan file size.', err);
+    return undefined;
+  }
 }
 
 export async function deleteScan(uri: string): Promise<void> {

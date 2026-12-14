@@ -221,4 +221,114 @@ describe('useDocumentExtraction', () => {
     expect(onFieldsExtracted).not.toHaveBeenCalled();
     expect(mockDeleteScan).toHaveBeenCalledTimes(1);
   });
+
+  async function renderLoaded() {
+    const view = renderExtraction();
+    await waitFor(() => {
+      expect(view.result.current.limits).not.toBeNull();
+    });
+    return view;
+  }
+
+  function pendingCapture() {
+    let resolve!: () => void;
+    mockCaptureScan.mockReturnValue(
+      new Promise((r) => {
+        resolve = () => r(scanResult);
+      })
+    );
+    return () => resolve();
+  }
+
+  it.each(['reset', 'unmount'] as const)(
+    'deletes a photo that arrives after %s and sends no request',
+    async (exit) => {
+      const capture = pendingCapture();
+      const { result, unmount } = await renderLoaded();
+      let run!: Promise<void>;
+      act(() => {
+        run = result.current.scanDocument();
+      });
+      act(() => {
+        if (exit === 'reset') {
+          result.current.reset();
+        } else {
+          unmount();
+        }
+      });
+
+      await act(async () => {
+        capture();
+        await run;
+      });
+
+      expect(mockDeleteScan).toHaveBeenCalledWith(scanUri);
+      expect(mockApiFetch).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it.each([
+    ['success', 200],
+    ['429 error', 429],
+  ])('applies the limits of a stale %s response and nothing else', async (_name, status) => {
+    const request = pending();
+    mockRoutes(() => request.promise);
+    const { result, onFieldsExtracted } = await renderLoaded();
+    let run!: Promise<void>;
+    act(() => {
+      run = result.current.extractFromFile();
+    });
+    await waitFor(() => {
+      expect(result.current.extracting).toBe(true);
+    });
+    act(() => {
+      result.current.reset();
+    });
+
+    expect(result.current.extracting).toBe(false);
+    expect(result.current.busy).toBe(true);
+
+    await act(async () => {
+      const nextLimits = { ...limits, remaining_today: 0 };
+      request.resolve(
+        json(
+          status === 200
+            ? { fields, limits: nextLimits }
+            : { error: 'daily_limit', message: 'Limit reached', limits: nextLimits },
+          status
+        )
+      );
+      await run;
+    });
+
+    expect(result.current.busy).toBe(false);
+    expect(result.current.limits?.remaining_today).toBe(0);
+    expect(result.current.feedback).toBeNull();
+    expect(onFieldsExtracted).not.toHaveBeenCalled();
+  });
+
+  it('keeps the scan when discardScan runs during the upload', async () => {
+    const request = pending();
+    mockRoutes(() => request.promise);
+    const { result } = await renderLoaded();
+    let run!: Promise<void>;
+    act(() => {
+      run = result.current.scanDocument();
+    });
+    await waitFor(() => {
+      expect(result.current.activeSource).toBe('scan');
+    });
+    act(() => {
+      result.current.reset();
+      result.current.discardScan();
+    });
+
+    expect(mockDeleteScan).not.toHaveBeenCalled();
+
+    await act(async () => {
+      request.resolve(json({ fields, limits }));
+      await run;
+    });
+    expect(mockDeleteScan).toHaveBeenCalledTimes(1);
+  });
 });

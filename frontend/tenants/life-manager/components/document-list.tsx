@@ -43,6 +43,7 @@ import { useDocumentExtraction } from './use-document-extraction';
 import {
   applyExtractionOverwrites,
   editExtractionBannerMessage,
+  overwritesAppliedMessage,
   type ExtractOrigin,
   formatIsoDateForInput,
   planEditExtraction,
@@ -179,13 +180,22 @@ export default function DocumentList({
     }
     return {
       tone: 'success',
-      message: editExtractionBannerMessage(origin, plan.filledCount, plan.overwrites.length),
+      message: editExtractionBannerMessage(origin, plan),
     };
   };
 
   const confirmOverwrites = (selected: ExtractionOverwrite[]) => {
     setEditValues(applyExtractionOverwrites(editValuesRef.current, selected));
     setOverwriteProposal(null);
+    extraction.showFeedback({
+      tone: 'success',
+      message: overwritesAppliedMessage(selected.length),
+    });
+  };
+
+  const cancelOverwrites = () => {
+    setOverwriteProposal(null);
+    extraction.showFeedback({ tone: 'success', message: 'Kept the current values.' });
   };
 
   const extraction = useDocumentExtraction({
@@ -193,6 +203,7 @@ export default function DocumentList({
     onFieldsExtracted: applyEditExtractedFields,
   });
   const resetExtraction = extraction.reset;
+  const reloadExtractionLimits = extraction.reloadLimits;
 
   const isProtonStorage =
     selected?.storage?.provider === 'proton_drive' && Boolean(selected.storage.share_id);
@@ -576,7 +587,9 @@ export default function DocumentList({
     resetExtraction();
     setOverwriteProposal(null);
     setIsEditing(true);
-  }, [populateEditDrafts, resetExtraction, selected]);
+    // The create form has its own count, so this one can be out of date.
+    void reloadExtractionLimits();
+  }, [populateEditDrafts, reloadExtractionLimits, resetExtraction, selected]);
 
   const cancelEdit = useCallback(() => {
     if (selected) {
@@ -1125,13 +1138,14 @@ export default function DocumentList({
             </View>
           </View>
         </View>
+        {/* Inside this Modal: iOS can refuse a second Modal from the screen behind it. */}
+        <ExtractionOverwriteModal
+          visible={overwriteProposal !== null}
+          overwrites={overwriteProposal ?? []}
+          onConfirm={confirmOverwrites}
+          onCancel={cancelOverwrites}
+        />
       </Modal>
-      <ExtractionOverwriteModal
-        visible={overwriteProposal !== null}
-        overwrites={overwriteProposal ?? []}
-        onConfirm={confirmOverwrites}
-        onCancel={() => setOverwriteProposal(null)}
-      />
       <ConfirmDialog
         visible={deleteDialogVisible}
         title="Delete document?"

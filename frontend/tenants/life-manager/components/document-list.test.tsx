@@ -1345,16 +1345,19 @@ describe('DocumentList edit form extraction', () => {
     expect(isDisabled('Scan Document')).toBe(false);
   });
 
-  it('given two edit opens then the limits request runs once', async () => {
+  it('given a second edit open then the limits load again', async () => {
     await openEditForm();
     await waitForLimits();
+    const limitsCalls = () =>
+      mockApiFetch.mock.calls.filter(([path]) => path === '/documents/extract/limits');
+    const before = limitsCalls().length;
+
     fireEvent.press(screen.getByLabelText('Cancel edit'));
     fireEvent.press(screen.getByLabelText('Edit document'));
 
-    const limitsCalls = mockApiFetch.mock.calls.filter(
-      ([path]) => path === '/documents/extract/limits'
-    );
-    expect(limitsCalls).toHaveLength(1);
+    await waitFor(() => {
+      expect(limitsCalls()).toHaveLength(before + 1);
+    });
   });
 });
 
@@ -1467,6 +1470,30 @@ describe('DocumentList edit form overwrite modal', () => {
     expect(screen.queryByLabelText('Replace selected')).toBeNull();
     expect(screen.getByDisplayValue('Old title')).toBeTruthy();
     expect(screen.getByDisplayValue('Old content')).toBeTruthy();
+  });
+
+  it('given the modal when Replace selected is pressed then the banner counts the replaced values', async () => {
+    useExtraction({});
+    await extractInEditForm();
+    await waitFor(() => {
+      expect(screen.getByLabelText('Replace selected')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByLabelText('Replace selected'));
+
+    expect(screen.getByText(/^Replaced 2 values from the extraction/)).toBeTruthy();
+  });
+
+  it('given the modal when Cancel is pressed then the banner says the values stay', async () => {
+    useExtraction({});
+    await extractInEditForm();
+    await waitFor(() => {
+      expect(screen.getByLabelText('Replace selected')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByLabelText('Cancel', { exact: true }));
+
+    expect(screen.getByText('Kept the current values.')).toBeTruthy();
   });
 
   it('given the title row cleared when Replace selected is pressed then only the content changes', async () => {

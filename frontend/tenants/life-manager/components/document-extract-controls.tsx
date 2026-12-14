@@ -40,18 +40,20 @@ export function DocumentExtractControls({ extraction, disabled }: DocumentExtrac
       }),
     [palette]
   );
-  const buttonsDisabled = disabled || extraction.extracting || extraction.noExtractionsLeft;
-  const { feedback } = extraction;
+  const buttonsDisabled = disabled || extraction.busy || extraction.noExtractionsLeft;
+  const { feedback, activeSource } = extraction;
+  const extractingFile = activeSource === 'file';
+  const extractingScan = activeSource === 'scan';
 
   return (
     <>
       <View style={styles.extractRow}>
         <Button
           variant="secondary"
-          label={extraction.extracting ? 'Extracting…' : 'Extract From File'}
+          label={extractingFile ? 'Extracting…' : 'Extract From File'}
           onPress={() => void extraction.extractFromFile()}
           disabled={buttonsDisabled}
-          loading={extraction.extracting}
+          loading={extractingFile}
           accessibilityLabel="Extract From File"
           style={styles.secondaryButton}
           labelStyle={styles.secondaryButtonText}
@@ -59,9 +61,10 @@ export function DocumentExtractControls({ extraction, disabled }: DocumentExtrac
         {extraction.scanAvailable ? (
           <Button
             variant="secondary"
-            label="Scan Document"
+            label={extractingScan ? 'Extracting…' : 'Scan Document'}
             onPress={() => void extraction.scanDocument()}
             disabled={buttonsDisabled}
+            loading={extractingScan}
             accessibilityLabel="Scan Document"
             style={styles.secondaryButton}
             labelStyle={styles.secondaryButtonText}

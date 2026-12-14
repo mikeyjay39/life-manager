@@ -476,7 +476,7 @@ describe('planEditExtraction', () => {
       before: 'Old title',
       after: 'Home insurance',
     });
-    expect(plan.overwrites[2].after).toBe('insurance, home');
+    expect(plan.overwrites[2].after).toBe('a, b, insurance, home');
   });
 
   it('given an equal title after trim when extracted then does not list the title', () => {
@@ -529,20 +529,49 @@ describe('applyExtractionOverwrites', () => {
 
 describe('editExtractionBannerMessage', () => {
   const PDF_FILE = { kind: 'file', fileName: 'a.pdf' } as const;
+  const proposal = { field: 'title', label: 'Title', before: 'a', after: 'b' } as const;
+  const banner = (filledCount: number, overwriteCount: number, usableCount = 5) =>
+    editExtractionBannerMessage(PDF_FILE, {
+      filledCount,
+      usableCount,
+      overwrites: Array.from({ length: overwriteCount }, () => proposal),
+    });
 
-  it('given no overwrites then matches the create banner', () => {
-    expect(editExtractionBannerMessage(PDF_FILE, 2, 0)).toBe(extractionBannerMessage(PDF_FILE, 2));
+  it('given fills only then asks the user to review before save', () => {
+    expect(banner(2, 0)).toBe('Filled 2 fields from a.pdf. Review before you save.');
   });
 
   it('given fills and one overwrite then appends the review prompt', () => {
-    expect(editExtractionBannerMessage(PDF_FILE, 1, 1)).toBe(
-      'Filled 1 field from a.pdf. Review before you submit. Review 1 proposed change.'
+    expect(banner(1, 1)).toBe(
+      'Filled 1 field from a.pdf. Review before you save. Review 1 proposed change.'
     );
   });
 
   it('given no fills and overwrites then names the proposed changes', () => {
-    expect(editExtractionBannerMessage(PDF_FILE, 0, 2)).toBe(
-      'Found 2 proposed changes in a.pdf.'
+    expect(banner(0, 2)).toBe('Found 2 proposed changes in a.pdf.');
+  });
+
+  it('given usable values that the form already shows then says there are no new values', () => {
+    expect(banner(0, 0, 2)).toBe('No new values in a.pdf. The form already shows them.');
+  });
+
+  it('given no usable values then says that no fields were found', () => {
+    expect(banner(0, 0, 0)).toBe('No fields found in a.pdf.');
+  });
+});
+
+describe('planEditExtraction tags', () => {
+  const current: DocumentFormInput = { ...emptyForm, tagsInput: 'insurance, home' };
+
+  it('given new tags then proposes the union so no current tag is lost', () => {
+    const plan = planEditExtraction(current, { ...fullExtraction, tags: ['Home', 'car'] });
+    expect(plan.overwrites.find((o) => o.field === 'tagsInput')?.after).toBe(
+      'insurance, home, car'
     );
+  });
+
+  it('given extracted tags that the form already has then does not list tags', () => {
+    const plan = planEditExtraction(current, { ...fullExtraction, tags: ['HOME'] });
+    expect(plan.overwrites.map((o) => o.field)).not.toContain('tagsInput');
   });
 });

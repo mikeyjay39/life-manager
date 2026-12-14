@@ -76,6 +76,31 @@ describe('captureScan', () => {
   });
 });
 
+describe('captureScan failures', () => {
+  it('given the permission request throws, when captureScan is called, then it returns unsupported', async () => {
+    // Given
+    vi.mocked(ImagePicker.requestCameraPermissionsAsync).mockRejectedValue(new Error('boom'));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // When / Then
+    await expect(captureScan()).resolves.toEqual({ status: 'unsupported' });
+  });
+
+  it('given the file size read throws, when the user takes a photo, then it returns the scan with no size', async () => {
+    // Given
+    grantPermission();
+    mockPhoto({ uri: 'file:///a.jpg' });
+    vi.mocked(File).mockImplementation(function () {
+      throw new Error('unreadable');
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // When
+    const result = await captureScan();
+    // Then
+    expect(result).toMatchObject({ status: 'captured', scan: { uri: 'file:///a.jpg' } });
+    expect(result).toHaveProperty('scan.size', undefined);
+  });
+});
+
 describe('deleteScan', () => {
   it('given a scan file exists, when deleteScan is called, then the file is deleted', async () => {
     // Given

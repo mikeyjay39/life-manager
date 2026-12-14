@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useWebEscapeClose } from '@/hooks/use-web-escape-close';
 import { DISPLAY_EMPTY, formatDisplayDate } from '@/lib/format/display';
 import { useColorPalette } from '@/lib/tenant/TenantThemeContext';
@@ -68,18 +69,7 @@ export function ExtractionOverwriteModal({
           gap: 16,
         },
         message: { color: palette.muted },
-        row: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
-        checkbox: {
-          width: 24,
-          height: 24,
-          borderRadius: 4,
-          borderWidth: 2,
-          borderColor: palette.tint,
-          alignItems: 'center',
-          justifyContent: 'center',
-        },
-        checkboxChecked: { backgroundColor: palette.tint },
-        rowBody: { flex: 1, gap: 4 },
+        rowBody: { gap: 4 },
         valueLabel: { color: palette.muted, fontSize: 12 },
         contentScroll: { maxHeight: CONTENT_MAX_HEIGHT },
         actions: { flexDirection: 'row', gap: 12, marginTop: 8 },
@@ -144,29 +134,22 @@ export function ExtractionOverwriteModal({
             This extraction already used one of today&apos;s units. Choose the values to replace.
           </ThemedText>
           <ScrollView>
-            <View style={{ gap: 16 }}>
-              {overwrites.map((overwrite) => {
-                const isChecked = checked.has(overwrite.field);
-                return (
-                  <View key={overwrite.field} style={styles.row}>
-                    <Pressable
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: isChecked }}
-                      accessibilityLabel={`Replace ${overwrite.label}`}
-                      onPress={() => toggle(overwrite.field)}
-                      style={[styles.checkbox, isChecked && styles.checkboxChecked]}
-                    />
-                    <View style={styles.rowBody}>
-                      <ThemedText type="defaultSemiBold">{overwrite.label}</ThemedText>
-                      <ThemedText style={styles.valueLabel}>Before</ThemedText>
-                      {renderValue(overwrite.field, overwrite.before)}
-                      <ThemedText style={styles.valueLabel}>After</ThemedText>
-                      {renderValue(overwrite.field, overwrite.after)}
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
+            {overwrites.map((overwrite) => (
+              <Checkbox
+                key={overwrite.field}
+                checked={checked.has(overwrite.field)}
+                onChange={() => toggle(overwrite.field)}
+                accessibilityLabel={`Replace ${overwrite.label}`}
+              >
+                <View style={styles.rowBody}>
+                  <ThemedText type="defaultSemiBold">{overwrite.label}</ThemedText>
+                  <ThemedText style={styles.valueLabel}>Before</ThemedText>
+                  {renderValue(overwrite.field, overwrite.before)}
+                  <ThemedText style={styles.valueLabel}>After</ThemedText>
+                  {renderValue(overwrite.field, overwrite.after)}
+                </View>
+              </Checkbox>
+            ))}
           </ScrollView>
           <View style={styles.actions}>
             <Button

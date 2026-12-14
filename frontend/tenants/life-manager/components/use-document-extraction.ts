@@ -111,16 +111,23 @@ export type UseDocumentExtractionOptions = {
 };
 
 export type DocumentExtraction = {
+  /** True while a request of the current form runs. False after reset(). */
   extracting: boolean;
+  /** True while any request runs, also one that reset() left behind. */
+  busy: boolean;
+  /** The source of the request that `extracting` reports. */
+  activeSource: ExtractOrigin['kind'] | null;
   limits: ExtractionLimitsDto | null;
   limitsHint: string | null;
   noExtractionsLeft: boolean;
   scanAvailable: boolean;
   feedback: ManagerFeedbackState;
   dismissFeedback: () => void;
+  showFeedback: (feedback: ManagerFeedbackState) => void;
+  reloadLimits: () => Promise<void>;
   extractFromFile: () => Promise<void>;
   scanDocument: () => Promise<void>;
-  /** Clears the banner and deletes the current scan unless a request is in flight. */
+  /** Clears the banner and `extracting`. Deletes the scan unless a request is in flight. */
   reset: () => void;
   /** Deletes the current scan unless a request is in flight. Keeps the banner. */
   discardScan: () => void;
@@ -128,7 +135,7 @@ export type DocumentExtraction = {
 
 /**
  * Extract From File and Scan Document for the create form and the edit form.
- * GET /documents/extract/limits runs once, when the host component mounts.
+ * GET /documents/extract/limits runs when the host component mounts, and on reloadLimits().
  *
  * ```
  * Form        Hook                 Picker/Camera     API                 deleteScan
@@ -140,7 +147,8 @@ export type DocumentExtraction = {
  *  |          |--too large? error banner (scan: delete)-------------------->|
  *  |          |--POST /documents/extract (file part)--->|                    |
  *  |          |<--200 { fields, limits } | error body    |                    |
- *  |          |--stale (reset or unmount)? skip state   |                    |
+ *  |          |--unmounted? skip all. Apply limits.     |                    |
+ *  |          |--stale (reset)? skip fields and banner  |                    |
  *  |<--onFieldsExtracted(fields, origin)--|               |                    |
  *  |--banner->|                         |               |                    |
  *  |          |--request ends: scan? -------------------------------------->|
@@ -154,7 +162,8 @@ export function useDocumentExtraction({
   blocked,
 }: UseDocumentExtractionOptions): DocumentExtraction {
   const { token, handleUnauthorized } = useAuth();
-  const [extracting, setExtracting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [activeSource, setActiveSource] = useState<ExtractOrigin['kind'] | null>(null);
   const [limits, setLimits] = useState<ExtractionLimitsDto | null>(null);
   const [feedback, setFeedback] = useState<ManagerFeedbackState>(null);
   const mountedRef = useRef(true);
@@ -177,7 +186,7 @@ export function useDocumentExtraction({
     };
   }, []);
 
-  const discardScan = useCallback(() => {
+  const deleteCurrentScan = useCallback(() => {
     const uri = scanUriRef.current;
     scanUriRef.current = null;
     if (uri) {
@@ -185,15 +194,15 @@ export function useDocumentExtraction({
     }
   }, []);
 
-  useEffect(() => {
-    return () => {
-      // Deleting the file during an upload can break the request. The in-flight
-      // scan flow deletes it when the request ends.
-      if (!extractingRef.current) {
-        discardScan();
-      }
-    };
-  }, [discardScan]);
+  // Deleting the file during an upload can break the request. The in-flight
+  // scan flow deletes it when the request ends.
+  const discardScan = useCallback(() => {
+    if (!extractingRef.current) {
+      deleteCurrentScan();
+    }
+  }, [deleteCurrentScan]);
+
+  useEffect(() => discardScan, [discardScan]);
 
   const loadExtractionLimits = useCallback(async () => {
     if (!token) {
@@ -229,9 +238,8 @@ export function useDocumentExtraction({
   const reset = useCallback(() => {
     generationRef.current += 1;
     setFeedback(null);
-    if (!extractingRef.current) {
-      discardScan();
-    }
+    setActiveSource(null);
+    discardScan();
   }, [discardScan]);
 
   const sendExtractRequest = async (
@@ -248,15 +256,20 @@ export function useDocumentExtraction({
       onUnauthorized: handleUnauthorized,
     });
     const bodyText = await response.text();
-    if (!mountedRef.current || generation !== generationRef.current) {
+    if (!mountedRef.current) {
       return;
     }
+    // The server uses a unit also for a stale request, so its limits still apply.
+    const stale = generation !== generationRef.current;
     if (!response.ok) {
       // Errors after the daily reserve carry the new limits; earlier errors
       // did not change the count, so the current limits stay.
       const errorBody = parseExtractErrorBody(bodyText);
       if (errorBody?.limits) {
         setLimits(errorBody.limits);
+      }
+      if (stale) {
+        return;
       }
       setFeedback({
         tone: 'error',
@@ -265,11 +278,16 @@ export function useDocumentExtraction({
       return;
     }
     const extracted = parseExtractResponse(bodyText);
+    if (extracted) {
+      setLimits(extracted.limits);
+    }
+    if (stale) {
+      return;
+    }
     if (!extracted) {
       setFeedback({ tone: 'error', message: 'The extraction response could not be read.' });
       return;
     }
-    setLimits(extracted.limits);
     setFeedback(onFieldsExtractedRef.current(extracted.fields, source.origin));
   };
 
@@ -283,7 +301,8 @@ export function useDocumentExtraction({
       setFeedback({ tone: 'error', message: tooLarge });
       return;
     }
-    setExtracting(true);
+    setBusy(true);
+    setActiveSource(source.origin.kind);
     try {
       await sendExtractRequest(source, authToken, generation);
     } catch (err: unknown) {
@@ -294,7 +313,8 @@ export function useDocumentExtraction({
       }
     } finally {
       if (mountedRef.current) {
-        setExtracting(false);
+        setBusy(false);
+        setActiveSource(null);
       }
     }
   };
@@ -336,7 +356,7 @@ export function useDocumentExtraction({
         try {
           await extractFromSource(extractSourceFromScan(result.scan), authToken, generation);
         } finally {
-          discardScan();
+          deleteCurrentScan();
         }
         return;
       default: status satisfies never;
@@ -364,13 +384,17 @@ export function useDocumentExtraction({
   };
 
   return {
-    extracting,
+    extracting: activeSource !== null,
+    busy,
+    activeSource,
     limits,
     limitsHint: extractionLimitsHint(limits),
     noExtractionsLeft,
     scanAvailable: isScanAvailable(),
     feedback,
     dismissFeedback: () => setFeedback(null),
+    showFeedback: setFeedback,
+    reloadLimits: loadExtractionLimits,
     extractFromFile: () => runExclusiveExtraction(runFileExtraction),
     scanDocument: () => runExclusiveExtraction(runScanExtraction),
     reset,

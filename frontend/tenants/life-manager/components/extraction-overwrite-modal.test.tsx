@@ -68,6 +68,15 @@ describe('ExtractionOverwriteModal', () => {
     expect(screen.getByText('• c')).toBeTruthy();
   });
 
+  it('given a row when the user presses it then its checkbox state changes', () => {
+    renderModal([titleRow]);
+    const checkbox = () => screen.getByLabelText('Replace Title').props;
+    expect(checkbox().accessibilityRole).toBe('checkbox');
+    expect(checkbox()['aria-checked']).toBe(true);
+    fireEvent.press(screen.getByLabelText('Replace Title'));
+    expect(checkbox()['aria-checked']).toBe(false);
+  });
+
   it('given a cleared row when Replace selected pressed then confirms the other row', () => {
     const { onConfirm } = renderModal([titleRow, contentRow]);
     fireEvent.press(screen.getByLabelText('Replace Title'));
