@@ -13,7 +13,7 @@ import { Platform } from 'react-native';
 const isSecureStoreAvailable = Platform.OS === 'ios' || Platform.OS === 'android';
 
 function tokenKey(tenantId: string): string {
-  return `auth_token:${tenantId}`;
+  return `auth_token.${tenantId}`;
 }
 
 export async function getStoredToken(tenantId: string): Promise<string | null> {

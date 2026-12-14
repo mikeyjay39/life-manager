@@ -50,7 +50,7 @@ describe('TermsScreen', () => {
     renderTermsScreen(tenantWithTerms);
 
     expect(screen.getByText('Terms of Service')).toBeTruthy();
-    expect(screen.getByText('Version 2026-12-01')).toBeTruthy();
+    expect(screen.getByText('Version 2026-12-14')).toBeTruthy();
     expect(screen.queryByText('No terms for this tenant.')).toBeNull();
   });
 

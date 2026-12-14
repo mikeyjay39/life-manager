@@ -134,7 +134,7 @@ EXPO_PUBLIC_DEFAULT_TENANT=test-tenant EXPO_PUBLIC_API_BASE_URL=http://localhost
 # or: http://localhost:8080?tenant=test-tenant
 ```
 
-JWT storage is scoped per tenant (`auth_token:<tenant-id>`) so switching tenants in dev does not reuse the wrong session.
+JWT storage is scoped per tenant (`auth_token.<tenant-id>`) so switching tenants in dev does not reuse the wrong session.
 
 ## Test on a phone (Expo Go)
 
@@ -273,7 +273,11 @@ sqlite3 ./data/dev-test.db \
 
 ## Extract From File workflow
 
-The **Extract From File** button on `DocumentCreateForm` reads an image or PDF and fills the empty form fields. It works in create mode and draft mode, on web and native, with or without Proton. The extract file is not the attached file, and the backend does not store it. The user checks the fields and then submits the form with the normal create flow.
+The **Extract From File** button on `DocumentCreateForm` reads an image or PDF and fills the empty form fields. It works in create mode and draft mode, on web and native, with or without Proton. On native devices, the **Scan Document** button takes a photo with the camera and sends it the same way. The extract file or scan is not the attached file, and the backend does not store it. The user checks the fields and then submits the form with the normal create flow.
+
+The edit form of an existing document (`DocumentList`) has the same two buttons and the same rules. It uses the same hook, `useDocumentExtraction`. It fills empty fields at once. It fills tags only when the tags field is empty. The extract file or scan never replaces the attached file. The list reads the extraction limits once, when it mounts. Close, cancel, save, or open of another document resets the banner and deletes the scan.
+
+A filled field with a different extracted value is not replaced at once. The edit form opens the overwrite modal (`extraction-overwrite-modal.tsx`). The modal lists each changed field with a Before and an After value. All rows start checked. The user clears the rows to keep and taps **Replace selected**. **Cancel**, Escape on web, and native back close the modal and change nothing. The modal does not list a field when the extracted value is empty, or equal to the form value (after trim), or, for tags, differs only in order or letter case. The extraction already used one daily unit when the request ends, so cancel does not give the unit back. While the modal is open, Save, both extract buttons, and the Escape of the document modal are disabled. Close, cancel, save, or open of another document drops the proposal. The create form never opens this modal.
 
 ### Sequence
 
@@ -281,6 +285,8 @@ The **Extract From File** button on `DocumentCreateForm` reads an image or PDF a
 sequenceDiagram
   participant User
   participant Form as DocumentCreateForm
+  participant Camera as Device camera
+  participant Device as Device storage
   participant Backend as life-manager API
   participant DB as SQLite
   participant CF as Cloudflare Workers AI
@@ -288,7 +294,13 @@ sequenceDiagram
   Form->>Backend: GET /documents/extract/limits (on mount)
   Backend->>DB: read limits row + today's usage
   Backend-->>Form: ExtractionLimitsDto
-  User->>Form: Extract From File (image or PDF)
+  alt Extract From File
+    User->>Form: Extract From File (image or PDF)
+  else Scan Document (native)
+    User->>Form: Scan Document
+    Form->>Camera: captureScan
+    Camera-->>Form: JPEG scan
+  end
   Form->>Form: check max_file_bytes, remaining_today
   Form->>Backend: POST /documents/extract (multipart file)
   Backend->>Backend: validate type and size (HEIC/HEIF: 400)
@@ -301,6 +313,9 @@ sequenceDiagram
   Backend-->>Form: ExtractDocumentResponseDto { fields, limits }
   Form->>Form: mergeExtractedFields (fill empty fields only)
   Form->>Form: update remaining_today from limits (no second GET)
+  opt Scan Document (native)
+    Form->>Device: deleteScan(uri)
+  end
   User->>Form: Submit
   Form->>Backend: normal create flow (POST /documents or /documents/json)
 ```
@@ -310,6 +325,7 @@ sequenceDiagram
 - The extract image (or the text of a PDF, or the page images of a scanned PDF) leaves the Proton boundary. The backend sends it to Cloudflare Workers AI.
 - Cloudflare does not use Workers AI content to train models, and it does not keep the content after the request ("zero data retention"). Cloudflare keeps only metadata such as the model, token counts, and latency. See the [Workers AI data usage](https://developers.cloudflare.com/workers-ai/platform/data-usage/) page.
 - Keep AI Gateway logging and caching off for this account. When they are on, Cloudflare stores the content.
+- The scan photo leaves the Proton boundary like any extract file. The app deletes the scan file from the device after use.
 - The backend does not store the extract file or the extracted text. It does not log them.
 - The attached file of the Document still follows the [Proton upload workflow](#upload-workflow) on web.
 

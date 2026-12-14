@@ -2,7 +2,7 @@ import { lifeManagerTerms } from '@/tenants/life-manager/terms';
 
 describe('lifeManagerTerms', () => {
   it('uses the version that the backend requires', () => {
-    expect(lifeManagerTerms.version).toBe('2026-12-01');
+    expect(lifeManagerTerms.version).toBe('2026-12-14');
   });
 
   it('is not a draft because the owner approved the text', () => {
