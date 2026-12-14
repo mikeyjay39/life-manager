@@ -193,7 +193,7 @@ For manager lists and read-only detail views, prefer `lib/format/display.ts` —
 - `authenticatedFetch` from `@/lib/api/client` — not raw `fetch` with hard-coded hosts
 - API DTO types: import from `@/lib/api/types` (generated from Rust via ts-rs)
 - `useAuth()` from `@/contexts/AuthContext`; 401/403 → `handleUnauthorized`
-- JWT tokens are stored per tenant (`auth_token:<tenant-id>`)
+- JWT tokens are stored per tenant (`auth_token.<tenant-id>`)
 
 ## Tests
 

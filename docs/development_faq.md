@@ -134,7 +134,7 @@ EXPO_PUBLIC_DEFAULT_TENANT=test-tenant EXPO_PUBLIC_API_BASE_URL=http://localhost
 # or: http://localhost:8080?tenant=test-tenant
 ```
 
-JWT storage is scoped per tenant (`auth_token:<tenant-id>`) so switching tenants in dev does not reuse the wrong session.
+JWT storage is scoped per tenant (`auth_token.<tenant-id>`) so switching tenants in dev does not reuse the wrong session.
 
 ## User signup and email verification
 
