@@ -23,7 +23,7 @@ Scripts live in [`dev-container/`](dev-container/). They resolve their own direc
 From the repository root (not inside the dev container if you rely on host Docker):
 
 ```bash
-./build_and_start_app.sh <test | dev | docker-dev | prod> [--build-image]
+./build_and_start_app.sh <test | dev | docker-dev | prod> [--build-image] [--device]
 ```
 
 This starts `backend/start_backend.sh` and `frontend/start_frontend.sh` in parallel (except **docker-dev**, which runs only the backend script and serves the frontend from Docker). Each script receives the same profile. Compose and the backend load variables from `.<profile>.env` at the repo root (for example `.prod.env`). The **docker-dev** profile uses the same **`.dev.env`** file as **dev**.
@@ -34,6 +34,8 @@ This starts `backend/start_backend.sh` and `frontend/start_frontend.sh` in paral
 | **dev** | **`cargo run`** on the host (see `APP_PORT`) | **`npx expo start`** on the host (default Expo port **8080**) | *(none — `frontend_dev` is stopped on startup)* |
 | **docker-dev** | **`cargo run`** in container `life_manager_dev` (source baked into image; images rebuilt on every start) | Expo in container **`frontend_dev`** | `life_manager_dev`, `frontend_dev`, `alloy` |
 | **test** | `cargo build` only; the API is **not** started by these scripts; **no** Compose services are started | Expo on the host (same as dev) | *(none)* |
+
+**Phone testing (dev):** `./build_and_start_app.sh dev --device` serves the app to Expo Go on your LAN. See [Test on a phone](docs/development_faq.md#test-on-a-phone-expo-go).
 
 **Ports (defaults)** — override `APP_PORT` / service ports in `.<profile>.env`, or set Compose variables (for example `NGINX_PORT`) when invoking Docker Compose. For **parallel worktrees** on **dev**, `./build_and_start_app.sh dev` writes gitignored **`.env.tilt.ports`** (`APP_PORT=3000+N`, `FRONTEND_PORT=8080+N`) so stacks do not share **3000** / **8080** — see [docs/development_faq.md](docs/development_faq.md#parallel-worktrees-manual-test).
 
