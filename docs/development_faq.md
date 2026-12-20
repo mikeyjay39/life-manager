@@ -83,7 +83,7 @@ adb reverse "tcp:${APP_PORT}" "tcp:${APP_PORT}"
 # Use EXPO_PUBLIC_API_BASE_URL / http://localhost:${APP_PORT}
 ```
 
-- **Physical devices** on the LAN should set `extra.apiUrl` / env to an origin the device can reach (for example `http://192.168.1.10:${APP_PORT}`).
+- **Physical devices:** see [Test on a phone (Expo Go)](#test-on-a-phone-expo-go).
 
 **Quick check**
 
@@ -135,6 +135,24 @@ EXPO_PUBLIC_DEFAULT_TENANT=test-tenant EXPO_PUBLIC_API_BASE_URL=http://localhost
 ```
 
 JWT storage is scoped per tenant (`auth_token.<tenant-id>`) so switching tenants in dev does not reuse the wrong session.
+
+## Test on a phone (Expo Go)
+
+```bash
+./build_and_start_app.sh dev --device
+```
+
+The script points Metro and the API at your LAN IP address. The browser on `localhost` still works.
+
+1. Install Expo Go for SDK 54. On Android, use [expo.dev/go](https://expo.dev/go?sdkVersion=54&platform=android&device=true). The iOS App Store version supports only the newest SDK; see [version mismatch](https://docs.expo.dev/troubleshooting/expo-go-version-mismatch/).
+2. Connect the phone to the same network as the computer. Turn off VPNs.
+3. Run the `sudo ufw allow ...` command that the script prints, if your host has a firewall. Delete the rule when you do not test on a phone.
+4. In the phone browser, open the `Phone check` URL. It shows `packager-status:running`.
+5. In Expo Go, enter the `exp://` URL that the script prints.
+
+- If the script finds the wrong address, set it: `DEV_LAN_IP=192.168.1.10 ./build_and_start_app.sh dev --device`.
+- After a dependency change, run `npm ci` in `frontend/`.
+- The dev backend holds your dev database and the admin user. Use `--device` only on a network that you trust.
 
 ## User signup and email verification
 

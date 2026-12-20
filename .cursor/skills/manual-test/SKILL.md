@@ -76,6 +76,8 @@ branch adds or changes versus that base.
 ./build_and_start_app.sh dev
 ```
 
+For a test on a phone, add `--device`. See [Test on a phone](../../../docs/development_faq.md#test-on-a-phone-expo-go).
+
 Run it in the background as a **persistent** shell job (so `cargo run` and Expo stay up). Do not pass **prod** unless the user asks.
 
 Several worktrees may run **dev** at once. Each gets its own ports via [scripts/allocate-dev-ports.sh](../../../scripts/allocate-dev-ports.sh). Always read ports from `.env.tilt.ports` after start (see [reference.md](reference.md)).

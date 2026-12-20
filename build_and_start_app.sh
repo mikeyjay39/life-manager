@@ -7,11 +7,16 @@ env_basename() {
 }
 
 BUILD_IMAGE=0
+DEV_DEVICE=0
 PROFILE=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --build-image)
       BUILD_IMAGE=1
+      shift
+      ;;
+    --device)
+      DEV_DEVICE=1
       shift
       ;;
     dev|docker-dev|test|prod)
@@ -24,14 +29,14 @@ while [ "$#" -gt 0 ]; do
       ;;
     *)
       echo "Error: unknown argument '$1'"
-      echo "Usage: build_and_start_app.sh <test | dev | docker-dev | prod> [--build-image]"
+      echo "Usage: build_and_start_app.sh <test | dev | docker-dev | prod> [--build-image] [--device]"
       exit 1
       ;;
   esac
 done
 
 if [ -z "$PROFILE" ]; then
-  echo "Usage: build_and_start_app.sh <test | dev | docker-dev | prod> [--build-image]"
+  echo "Usage: build_and_start_app.sh <test | dev | docker-dev | prod> [--build-image] [--device]"
   exit 1
 fi
 
@@ -40,7 +45,13 @@ fi
 # ---- Validate profile ----
 if [[ "$PROFILE" != "dev" && "$PROFILE" != "docker-dev" && "$PROFILE" != "test" && "$PROFILE" != "prod" ]]; then
   echo "Error: invalid profile '$PROFILE'"
-  echo "Usage: build_and_start_app.sh <test | dev | docker-dev | prod> [--build-image]"
+  echo "Usage: build_and_start_app.sh <test | dev | docker-dev | prod> [--build-image] [--device]"
+  exit 1
+fi
+
+# Only the host Expo server of `dev` can serve a phone.
+if [[ "$DEV_DEVICE" -eq 1 && "$PROFILE" != "dev" ]]; then
+  echo "Error: --device works only with the dev profile"
   exit 1
 fi
 
@@ -90,5 +101,5 @@ if [[ "$PROFILE" == "docker-dev" ]]; then
 else
   backend/start_backend.sh "$PROFILE" "${BACKEND_EXTRA[@]}" &
   # Expo's interactive keyboard UI needs a TTY; backgrounding stdin causes setRawMode EIO.
-  CI=1 frontend/start_frontend.sh "$PROFILE" &
+  CI=1 DEV_DEVICE="$DEV_DEVICE" frontend/start_frontend.sh "$PROFILE" &
 fi
