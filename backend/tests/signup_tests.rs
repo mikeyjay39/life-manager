@@ -226,13 +226,15 @@ async fn given_current_terms_version_when_signing_up_then_stores_terms_acceptanc
             *pool_holder_clone.lock().unwrap() = Some(pool);
         },
         move |server: TestServer| async move {
-            // Given
-            assert_eq!(LIFE_MANAGER_TERMS_VERSION, "2026-12-01");
-
             // When
-            let signup_res = do_signup(&server, email, "password123", Some("2026-12-01"))
-                .await
-                .expect("Failed to send signup request");
+            let signup_res = do_signup(
+                &server,
+                email,
+                "password123",
+                Some(LIFE_MANAGER_TERMS_VERSION),
+            )
+            .await
+            .expect("Failed to send signup request");
 
             // Then
             assert_eq!(signup_res.status(), StatusCode::CREATED);
@@ -251,7 +253,7 @@ async fn given_current_terms_version_when_signing_up_then_stores_terms_acceptanc
             let (version, accepted_at) = test_support::get_terms_acceptance(&pool, email)
                 .await
                 .expect("read terms");
-            assert_eq!(version.as_deref(), Some("2026-12-01"));
+            assert_eq!(version.as_deref(), Some(LIFE_MANAGER_TERMS_VERSION));
             assert!(accepted_at.is_some());
         },
     )

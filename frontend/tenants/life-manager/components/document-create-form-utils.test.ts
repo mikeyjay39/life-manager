@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyExtractionOverwrites,
   buildCreateDocumentCommand,
+  editExtractionBannerMessage,
+  planEditExtraction,
   documentFromDraft,
   extractErrorMessage,
   extractionBannerMessage,
@@ -320,20 +323,26 @@ describe('mergeExtractedFields', () => {
 });
 
 describe('extractionBannerMessage', () => {
+  const SCAN_FILE = { kind: 'file', fileName: 'scan.jpg' } as const;
+
   it('uses the plural for more than one field', () => {
-    expect(extractionBannerMessage('scan.jpg', 4)).toBe(
+    expect(extractionBannerMessage(SCAN_FILE, 4)).toBe(
       'Filled 4 fields from scan.jpg. Review before you submit.'
     );
   });
 
   it('uses the singular for one field', () => {
-    expect(extractionBannerMessage('scan.jpg', 1)).toBe(
+    expect(extractionBannerMessage(SCAN_FILE, 1)).toBe(
       'Filled 1 field from scan.jpg. Review before you submit.'
     );
   });
 
   it('says no fields were found for zero', () => {
-    expect(extractionBannerMessage('scan.jpg', 0)).toBe('No fields found in scan.jpg.');
+    expect(extractionBannerMessage(SCAN_FILE, 0)).toBe('No fields found in scan.jpg.');
+  });
+
+  it('names the scanned page for a camera scan', () => {
+    expect(extractionBannerMessage({ kind: 'scan' }, 0)).toBe('No fields found in the scanned page.');
   });
 });
 
@@ -431,5 +440,138 @@ describe('parseExtractErrorBody', () => {
     expect(parseExtractErrorBody(JSON.stringify({ message: 'Too large' }))).toBeNull();
     expect(parseExtractErrorBody('bad gateway')).toBeNull();
     expect(parseExtractErrorBody('')).toBeNull();
+  });
+});
+
+describe('planEditExtraction', () => {
+  const filled: DocumentFormInput = {
+    title: 'Old title',
+    content: 'Old content',
+    tagsInput: 'a, b',
+    issuedDateInput: '2024-01-01',
+    expireDateInput: '2025-01-01',
+  };
+
+  it('given empty fields when extracted then fills them and lists no overwrite', () => {
+    const plan = planEditExtraction(emptyForm, fullExtraction);
+    expect(plan.filledCount).toBe(5);
+    expect(plan.overwrites).toEqual([]);
+    expect(plan.next.title).toBe('Home insurance');
+  });
+
+  it('given different non-empty values when extracted then lists before and after', () => {
+    const plan = planEditExtraction(filled, fullExtraction);
+    expect(plan.filledCount).toBe(0);
+    expect(plan.next).toEqual(filled);
+    expect(plan.overwrites.map((o) => o.field)).toEqual([
+      'title',
+      'content',
+      'tagsInput',
+      'issuedDateInput',
+      'expireDateInput',
+    ]);
+    expect(plan.overwrites[0]).toEqual({
+      field: 'title',
+      label: 'Title',
+      before: 'Old title',
+      after: 'Home insurance',
+    });
+    expect(plan.overwrites[2].after).toBe('a, b, insurance, home');
+  });
+
+  it('given an equal title after trim when extracted then does not list the title', () => {
+    const plan = planEditExtraction(filled, { ...fullExtraction, title: '  Old title ' });
+    expect(plan.overwrites.map((o) => o.field)).not.toContain('title');
+  });
+
+  it('given null or empty extracted values when extracted then lists nothing for them', () => {
+    const plan = planEditExtraction(filled, {
+      title: null,
+      content: '  ',
+      tags: [],
+      issued_date: null,
+      expire_date: '',
+    });
+    expect(plan.overwrites).toEqual([]);
+    expect(plan.next).toEqual(filled);
+  });
+
+  it('given tags that differ only in order or case when extracted then does not list tags', () => {
+    const plan = planEditExtraction(filled, { ...fullExtraction, tags: ['B', 'a'] });
+    expect(plan.overwrites.map((o) => o.field)).not.toContain('tagsInput');
+  });
+
+  it('given empty content and other equal values when extracted then fills content only', () => {
+    const current = { ...filled, content: '' };
+    const plan = planEditExtraction(current, {
+      title: 'Old title',
+      content: 'New content',
+      tags: ['a', 'b'],
+      issued_date: '2024-01-01',
+      expire_date: '2025-01-01',
+    });
+    expect(plan.filledCount).toBe(1);
+    expect(plan.next.content).toBe('New content');
+    expect(plan.overwrites).toEqual([]);
+  });
+});
+
+describe('applyExtractionOverwrites', () => {
+  it('given a selected subset when applied then replaces only those fields', () => {
+    const values = { ...emptyForm, title: 'Old', content: 'Old content' };
+    const next = applyExtractionOverwrites(values, [
+      { field: 'content', label: 'Content', before: 'Old content', after: 'New' },
+    ]);
+    expect(next).toEqual({ ...values, content: 'New' });
+    expect(values.content).toBe('Old content');
+  });
+});
+
+describe('editExtractionBannerMessage', () => {
+  const PDF_FILE = { kind: 'file', fileName: 'a.pdf' } as const;
+  const proposal = { field: 'title', label: 'Title', before: 'a', after: 'b' } as const;
+  const banner = (filledCount: number, overwriteCount: number, usableCount = 5) =>
+    editExtractionBannerMessage(PDF_FILE, {
+      filledCount,
+      usableCount,
+      overwrites: Array.from({ length: overwriteCount }, () => proposal),
+    });
+
+  it('given fills only then asks the user to review before save', () => {
+    expect(banner(2, 0)).toBe('Filled 2 fields from a.pdf. Review before you save.');
+  });
+
+  it('given fills and one overwrite then appends the review prompt', () => {
+    expect(banner(1, 1)).toBe(
+      'Filled 1 field from a.pdf. Review before you save. Review 1 proposed change.'
+    );
+  });
+
+  it('given no fills and overwrites then names the proposed changes', () => {
+    expect(banner(0, 2)).toBe('Found 2 proposed changes in a.pdf.');
+  });
+
+  it('given usable values that the form already shows then says there are no new values', () => {
+    expect(banner(0, 0, 2)).toBe('No new values in a.pdf. The form already shows them.');
+  });
+
+  it('given no usable values then says that no fields were found', () => {
+    expect(banner(0, 0, 0)).toBe('No fields found in a.pdf.');
+  });
+});
+
+describe('planEditExtraction tags', () => {
+  const current: DocumentFormInput = { ...emptyForm, tagsInput: 'insurance, home' };
+
+  it('given new tags then proposes the union so no current tag is lost', () => {
+    const plan = planEditExtraction(current, { ...fullExtraction, tags: ['Home', 'car'] });
+    expect(plan.overwrites.find((o) => o.field === 'tagsInput')?.after).toBe(
+      'insurance, home, car'
+    );
+  });
+
+  it('given extracted tags that the form already has then does not list tags', () => {
+    const plan = planEditExtraction(current, { ...fullExtraction, tags: ['HOME'] });
+    expect(plan.overwrites.map((o) => o.field)).not.toContain('tagsInput');
   });
 });
