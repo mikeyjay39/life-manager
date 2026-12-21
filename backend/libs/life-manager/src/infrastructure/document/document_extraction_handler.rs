@@ -141,6 +141,7 @@ mod tests {
     use crate::domain::document::pdf_reader::tests::FakePdfReader;
 
     use super::*;
+    use auth::Tenant;
 
     fn state_with_limits(limits: Option<ExtractionLimits>) -> State<DocumentState> {
         State(DocumentState(Arc::new(DocumentUseCases {
@@ -155,7 +156,7 @@ mod tests {
     fn auth_user() -> AuthUser {
         AuthUser {
             user_id: Uuid::new_v4(),
-            tenant: "test-tenant".to_string(),
+            tenant: Tenant::new("test-tenant"),
         }
     }
 

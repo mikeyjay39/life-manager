@@ -12,6 +12,7 @@ use deadpool_diesel::sqlite::Pool;
 use diesel::{ExpressionMethods, OptionalExtension, QueryDsl, RunQueryDsl, SelectableHelper};
 use uuid::Uuid;
 
+use crate::domain::tenant::Tenant;
 use crate::{
     domain::{
         auth_password_hasher::AuthPasswordHasher, email_token_purpose::EmailTokenPurpose,
@@ -169,7 +170,11 @@ pub async fn issue_signup_verify_token(
         generator: Arc::new(OsRngOpaqueTokenGenerator),
     };
     service
-        .issue(user_id, tenant, EmailTokenPurpose::SignupVerify)
+        .issue(
+            user_id,
+            &Tenant::new(tenant),
+            EmailTokenPurpose::SignupVerify,
+        )
         .await
         .map_err(|err| anyhow::anyhow!("Failed to issue signup_verify token: {err:?}"))
 }
@@ -214,7 +219,11 @@ pub async fn issue_password_reset_token(
         generator: Arc::new(OsRngOpaqueTokenGenerator),
     };
     service
-        .issue(user_id, tenant, EmailTokenPurpose::PasswordReset)
+        .issue(
+            user_id,
+            &Tenant::new(tenant),
+            EmailTokenPurpose::PasswordReset,
+        )
         .await
         .map_err(|err| anyhow::anyhow!("Failed to issue password-reset token: {err:?}"))
 }

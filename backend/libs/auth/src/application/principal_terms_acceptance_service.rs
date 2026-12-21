@@ -99,6 +99,7 @@ mod tests {
     };
 
     use super::*;
+    use crate::domain::tenant::Tenant;
 
     const CURRENT_VERSION: &str = "2026-12-01";
 
@@ -158,7 +159,7 @@ mod tests {
             &self,
             _username: &str,
             _password_hash: &str,
-            _tenant: &str,
+            _tenant: &Tenant,
             _active: bool,
             _terms_acceptance: Option<&TermsAcceptance>,
         ) -> Result<Uuid, CreateUserError> {

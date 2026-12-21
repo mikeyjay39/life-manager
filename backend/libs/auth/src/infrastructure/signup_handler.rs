@@ -51,6 +51,7 @@ mod tests {
     use axum::Json;
 
     use super::*;
+    use crate::domain::tenant::Tenant;
     use crate::{
         AuthStateBuilder,
         application::{
@@ -92,7 +93,7 @@ mod tests {
 
     async fn given_auth_state(tenant: &str) -> AuthState {
         AuthStateBuilder::new()
-            .build(tenant.to_string(), test_pool())
+            .build(Tenant::new(tenant), test_pool())
             .await
             .expect("build auth state")
     }
@@ -123,7 +124,7 @@ mod tests {
         // Given
         let auth_state = AuthStateBuilder::new()
             .with_terms_policy(TermsPolicy::new(CURRENT_TERMS_VERSION))
-            .build("life-manager".to_string(), test_pool())
+            .build(Tenant::new("life-manager"), test_pool())
             .await
             .expect("build auth state");
         let req = SignupRequestDto {
@@ -163,7 +164,7 @@ mod tests {
             &self,
             _username: &str,
             _password_hash: &str,
-            _tenant: &str,
+            _tenant: &Tenant,
             _active: bool,
             _terms_acceptance: Option<&crate::domain::terms_policy::TermsAcceptance>,
         ) -> Result<uuid::Uuid, CreateUserError> {
@@ -236,7 +237,7 @@ mod tests {
                 Arc::new(PrincipalLoginService {
                     principal_repository: Arc::new(PrincipalOrmCollection::new(pool.clone())),
                     password_hasher: Arc::new(ArgonPasswordHasher),
-                    tenant: "life-manager".to_string(),
+                    tenant: Tenant::new("life-manager"),
                     terms_policy: Some(TermsPolicy::new(CURRENT_TERMS_VERSION)),
                 }),
                 Arc::new(PrincipalSignupService {
@@ -245,7 +246,7 @@ mod tests {
                     email_token_service: email_token_service.clone(),
                     email_sender: email_sender.clone(),
                     app_public_base_url: Some("http://localhost:8081".to_string()),
-                    tenant: "life-manager".to_string(),
+                    tenant: Tenant::new("life-manager"),
                     terms_policy: Some(TermsPolicy::new(CURRENT_TERMS_VERSION)),
                 }),
                 Arc::new(PrincipalVerifyEmailService {
@@ -254,7 +255,7 @@ mod tests {
                 }),
                 Arc::new(UnusedPasswordResetService),
                 None,
-                "life-manager".to_string(),
+                Tenant::new("life-manager"),
             )),
             pool,
             email_sender,

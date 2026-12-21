@@ -256,11 +256,12 @@ mod tests {
     use crate::infrastructure::document::document_api_types::{
         CreateDocumentCommandDto, DocumentStorageRefDto,
     };
+    use auth::Tenant;
 
     fn test_auth_user() -> AuthUser {
         AuthUser {
             user_id: Uuid::new_v4(),
-            tenant: "life-manager".to_string(),
+            tenant: Tenant::new("life-manager"),
         }
     }
 

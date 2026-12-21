@@ -4,15 +4,16 @@ use axum::{
 };
 use uuid::Uuid;
 
+use crate::domain::tenant::Tenant;
 use crate::{
     AuthState,
     domain::jwt::{JwtVerifyError, UnverifiedToken},
 };
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct AuthUser {
     pub user_id: Uuid,
-    pub tenant: String,
+    pub tenant: Tenant,
 }
 
 impl<S> FromRequestParts<S> for AuthUser
@@ -98,7 +99,7 @@ mod tests {
     async fn given_auth_state(tenant: &str) -> TestState {
         TestState(
             AuthStateBuilder::new()
-                .build(tenant.to_string(), test_pool())
+                .build(Tenant::new(tenant), test_pool())
                 .await
                 .expect("build auth state"),
         )
@@ -109,7 +110,7 @@ mod tests {
         let claims = Claims {
             sub: user_id,
             exp: exp.unix_timestamp() as usize,
-            tenant: tenant.to_string(),
+            tenant: Tenant::new(tenant),
         };
         let token = encode(
             &Header::default(),

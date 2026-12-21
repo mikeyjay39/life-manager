@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use crate::domain::tenant::Tenant;
 use crate::domain::{
     login_service::LoginService, password_reset_service::PasswordResetService,
     signup_service::SignupService, terms_acceptance_service::TermsAcceptanceService,
@@ -14,7 +15,7 @@ pub struct AuthUseCases {
     pub password_reset_service: Arc<dyn PasswordResetService>,
     /// None for tenants without Terms of Service. Then the accept route gives 404.
     pub terms_acceptance_service: Option<Arc<dyn TermsAcceptanceService>>,
-    pub tenant: String,
+    pub tenant: Tenant,
 }
 
 impl AuthUseCases {
@@ -24,7 +25,7 @@ impl AuthUseCases {
         verify_email_service: Arc<dyn VerifyEmailService>,
         password_reset_service: Arc<dyn PasswordResetService>,
         terms_acceptance_service: Option<Arc<dyn TermsAcceptanceService>>,
-        tenant: String,
+        tenant: Tenant,
     ) -> Self {
         AuthUseCases {
             login_service,

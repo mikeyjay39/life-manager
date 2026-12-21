@@ -6,6 +6,7 @@ use deadpool_diesel::sqlite::Pool;
 use diesel::{ExpressionMethods, OptionalExtension, QueryDsl, RunQueryDsl, SelectableHelper};
 use uuid::Uuid;
 
+use crate::domain::tenant::Tenant;
 use crate::{
     domain::{
         principal::{
@@ -102,7 +103,7 @@ impl PrincipalRepository for PrincipalOrmCollection {
         &self,
         username: &str,
         password_hash: &str,
-        tenant: &str,
+        tenant: &Tenant,
         active: bool,
         terms_acceptance: Option<&TermsAcceptance>,
     ) -> Result<Uuid, CreateUserError> {
@@ -111,7 +112,7 @@ impl PrincipalRepository for PrincipalOrmCollection {
             id: user_id.to_string(),
             username: username.to_string(),
             password_hash: password_hash.to_string(),
-            tenant: tenant.to_string(),
+            tenant: tenant.as_str().to_owned(),
             active,
             created_at: Utc::now().naive_utc(),
             terms_version: terms_acceptance.map(|terms| terms.version.clone()),
@@ -345,7 +346,7 @@ mod tests {
         // Given
         let pool = fresh_test_pool();
         run_migrations(pool.as_ref()).await.expect("run migrations");
-        ensure_default_admin_user(&pool, "life-manager")
+        ensure_default_admin_user(&pool, &Tenant::new("life-manager"))
             .await
             .expect("seed admin");
         let repository = PrincipalOrmCollection::new(pool);
@@ -357,7 +358,7 @@ mod tests {
             .expect("Seeded admin should exist");
 
         // Then
-        assert_eq!(principal.tenant(), "life-manager");
+        assert_eq!(principal.tenant(), Tenant::new("life-manager"));
         assert!(!principal.password_hash().is_empty());
     }
 
@@ -367,7 +368,7 @@ mod tests {
         // Given
         let pool = fresh_test_pool();
         run_migrations(pool.as_ref()).await.expect("run migrations");
-        ensure_default_admin_user(&pool, "life-manager")
+        ensure_default_admin_user(&pool, &Tenant::new("life-manager"))
             .await
             .expect("seed admin");
         let repository = PrincipalOrmCollection::new(pool);
@@ -403,7 +404,7 @@ mod tests {
         // Given
         let pool = fresh_test_pool();
         run_migrations(pool.as_ref()).await.expect("run migrations");
-        ensure_default_admin_user(&pool, "life-manager")
+        ensure_default_admin_user(&pool, &Tenant::new("life-manager"))
             .await
             .expect("seed admin");
         set_user_active(&pool, "admin", false)
@@ -438,7 +439,7 @@ mod tests {
 
         // Then
         assert_eq!(principal.user_id(), user_id);
-        assert_eq!(principal.tenant(), "life-manager");
+        assert_eq!(principal.tenant(), Tenant::new("life-manager"));
     }
 
     #[tokio::test]
@@ -487,7 +488,7 @@ mod tests {
             .create_user(
                 "signup@example.com",
                 "hashed-password",
-                "life-manager",
+                &Tenant::new("life-manager"),
                 false,
                 None,
             )
@@ -505,7 +506,7 @@ mod tests {
             .get_principal("signup@example.com")
             .await
             .expect("activated user should exist");
-        assert_eq!(principal.tenant(), "life-manager");
+        assert_eq!(principal.tenant(), Tenant::new("life-manager"));
     }
 
     #[tokio::test]
@@ -528,7 +529,7 @@ mod tests {
             .create_user(
                 "terms@example.com",
                 "hashed-password",
-                "life-manager",
+                &Tenant::new("life-manager"),
                 false,
                 Some(&terms),
             )
@@ -614,7 +615,13 @@ mod tests {
 
         // When
         let result = repository
-            .create_user("dup@example.com", "other-hash", "life-manager", false, None)
+            .create_user(
+                "dup@example.com",
+                "other-hash",
+                &Tenant::new("life-manager"),
+                false,
+                None,
+            )
             .await;
 
         // Then

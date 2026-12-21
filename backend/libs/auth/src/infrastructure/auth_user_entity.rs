@@ -3,6 +3,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::domain::principal::Principal;
+use crate::domain::tenant::Tenant;
 
 #[derive(Serialize, Queryable, Selectable, Debug, Clone)]
 #[diesel(table_name = crate::schema::auth_users)]
@@ -53,8 +54,8 @@ impl Principal for AuthUserEntity {
         }
     }
 
-    fn tenant(&self) -> &str {
-        self.tenant.as_str()
+    fn tenant(&self) -> Tenant {
+        Tenant::new(self.tenant.clone())
     }
 
     fn password_hash(&self) -> &str {

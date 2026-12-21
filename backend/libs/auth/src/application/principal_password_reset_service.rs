@@ -3,6 +3,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use backend_utils::{EmailAddress, EmailAddressError};
 
+use crate::domain::tenant::Tenant;
 use crate::domain::{
     auth_password_hasher::AuthPasswordHasher,
     email_message::EmailMessage,
@@ -24,7 +25,7 @@ pub struct PrincipalPasswordResetService {
     pub email_token_service: Arc<EmailTokenService>,
     pub email_sender: Arc<dyn EmailSender>,
     pub app_public_base_url: Option<String>,
-    pub tenant: String,
+    pub tenant: Tenant,
 }
 
 fn parse_email(email: &str) -> Result<EmailAddress, String> {
@@ -258,7 +259,7 @@ mod tests {
 
     struct StubPrincipal {
         id: Uuid,
-        tenant: String,
+        tenant: Tenant,
         hash: String,
     }
 
@@ -267,8 +268,8 @@ mod tests {
             self.id
         }
 
-        fn tenant(&self) -> &str {
-            &self.tenant
+        fn tenant(&self) -> Tenant {
+            self.tenant.clone()
         }
 
         fn password_hash(&self) -> &str {
@@ -312,7 +313,7 @@ mod tests {
             &self,
             _username: &str,
             _password_hash: &str,
-            _tenant: &str,
+            _tenant: &Tenant,
             _active: bool,
             _terms_acceptance: Option<&crate::domain::terms_policy::TermsAcceptance>,
         ) -> Result<Uuid, CreateUserError> {
@@ -501,7 +502,7 @@ mod tests {
             email_token_service,
             email_sender: sender.clone(),
             app_public_base_url: base_url.map(|s| s.to_string()),
-            tenant: "life-manager".to_string(),
+            tenant: Tenant::new("life-manager"),
         };
         (service, sender, repo, token_repo)
     }
@@ -513,7 +514,7 @@ mod tests {
         let (service, sender, _, _) = given_service(
             Some(StubPrincipal {
                 id: user_id,
-                tenant: "life-manager".to_string(),
+                tenant: Tenant::new("life-manager"),
                 hash: "old".to_string(),
             }),
             Some("https://life-manager.jeszenka.com"),
@@ -558,14 +559,18 @@ mod tests {
         let (service, _, repo, _) = given_service(
             Some(StubPrincipal {
                 id: user_id,
-                tenant: "life-manager".to_string(),
+                tenant: Tenant::new("life-manager"),
                 hash: "old".to_string(),
             }),
             Some("https://example.com"),
         );
         let raw = service
             .email_token_service
-            .issue(user_id, "life-manager", EmailTokenPurpose::PasswordReset)
+            .issue(
+                user_id,
+                &Tenant::new("life-manager"),
+                EmailTokenPurpose::PasswordReset,
+            )
             .await
             .expect("issue");
 
@@ -602,7 +607,7 @@ mod tests {
         let (service, _, repo, token_repo) = given_service(
             Some(StubPrincipal {
                 id: user_id,
-                tenant: "life-manager".to_string(),
+                tenant: Tenant::new("life-manager"),
                 hash: "old".to_string(),
             }),
             Some("https://example.com"),
@@ -611,7 +616,7 @@ mod tests {
         token_repo.rows.lock().unwrap().push(EmailTokenRecord {
             id: Uuid::new_v4(),
             user_id,
-            tenant: "life-manager".to_string(),
+            tenant: Tenant::new("life-manager"),
             purpose: EmailTokenPurpose::PasswordReset,
             token_hash: "hash:expired-token".to_string(),
             expires_at: now - Duration::seconds(1),

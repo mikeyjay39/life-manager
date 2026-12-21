@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 
+use crate::domain::tenant::Tenant;
 use crate::domain::{
     auth_password_hasher::AuthPasswordHasher,
     jwt::TermsAcceptanceToken,
@@ -15,7 +16,7 @@ pub struct PrincipalLoginService {
     pub principal_repository: Arc<dyn PrincipalRepository>,
     pub password_hasher: Arc<dyn AuthPasswordHasher>,
     /// The tenant of the mount. A user of another tenant cannot log in here.
-    pub tenant: String,
+    pub tenant: Tenant,
     /// None for tenants without Terms of Service. Then login skips the Terms check.
     pub terms_policy: Option<TermsPolicy>,
 }
@@ -39,7 +40,7 @@ impl LoginService for PrincipalLoginService {
 
         Ok(LoginOutcome::SignedIn(SignedInLogin {
             user_id: principal.user_id(),
-            tenant: principal.tenant().to_owned(),
+            tenant: principal.tenant(),
         }))
     }
 }
@@ -132,7 +133,7 @@ mod tests {
             &self,
             _username: &str,
             _password_hash: &str,
-            _tenant: &str,
+            _tenant: &Tenant,
             _active: bool,
             _terms_acceptance: Option<&TermsAcceptance>,
         ) -> Result<Uuid, CreateUserError> {
@@ -197,7 +198,7 @@ mod tests {
             password_hasher: Arc::new(StubHasher {
                 accept: accept_password,
             }),
-            tenant: "life-manager".to_string(),
+            tenant: Tenant::new("life-manager"),
             terms_policy,
         }
     }
@@ -234,7 +235,7 @@ mod tests {
             panic!("expected SignedIn, got {outcome:?}");
         };
         assert_eq!(signed_in.user_id, user.user_id);
-        assert_eq!(signed_in.tenant, "life-manager");
+        assert_eq!(signed_in.tenant, Tenant::new("life-manager"));
     }
 
     #[tokio::test]

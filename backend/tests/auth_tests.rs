@@ -158,7 +158,7 @@ async fn inactive_user_fail_login() {
         |pool| async move {
             auth::infrastructure::auth_user_seeder::ensure_default_admin_user(
                 &pool,
-                "life-manager",
+                &auth::Tenant::new("life-manager"),
             )
             .await
             .expect("seed admin");

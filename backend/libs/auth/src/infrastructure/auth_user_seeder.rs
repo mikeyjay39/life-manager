@@ -6,6 +6,7 @@ use deadpool_diesel::sqlite::Pool;
 use diesel::{ExpressionMethods, OptionalExtension, QueryDsl, RunQueryDsl};
 use uuid::Uuid;
 
+use crate::domain::tenant::Tenant;
 use crate::{
     domain::auth_password_hasher::AuthPasswordHasher,
     infrastructure::{
@@ -18,7 +19,7 @@ pub fn admin_user_uuid() -> Uuid {
     uuid::uuid!("00000000-0000-0000-0000-000000000001")
 }
 
-pub async fn ensure_default_admin_user(pool: &Arc<Pool>, tenant: &str) -> anyhow::Result<()> {
+pub async fn ensure_default_admin_user(pool: &Arc<Pool>, tenant: &Tenant) -> anyhow::Result<()> {
     let username = env::var("ADMIN_USERNAME").context("ADMIN_USERNAME must be set")?;
     let password = env::var("ADMIN_PASSWORD").context("ADMIN_PASSWORD must be set")?;
 
@@ -50,7 +51,7 @@ pub async fn ensure_default_admin_user(pool: &Arc<Pool>, tenant: &str) -> anyhow
         id: admin_user_uuid().to_string(),
         username,
         password_hash: hasher.hash_password(&password)?,
-        tenant: tenant.to_string(),
+        tenant: tenant.as_str().to_owned(),
         active: true,
         created_at: Utc::now().naive_utc(),
         terms_version: None,
@@ -123,7 +124,7 @@ mod tests {
         run_migrations(pool.as_ref()).await.expect("run migrations");
 
         // When
-        ensure_default_admin_user(&pool, "life-manager")
+        ensure_default_admin_user(&pool, &Tenant::new("life-manager"))
             .await
             .expect("seed admin");
 
@@ -141,12 +142,12 @@ mod tests {
         // Given
         let pool = fresh_test_pool();
         run_migrations(pool.as_ref()).await.expect("run migrations");
-        ensure_default_admin_user(&pool, "life-manager")
+        ensure_default_admin_user(&pool, &Tenant::new("life-manager"))
             .await
             .expect("seed admin");
 
         // When
-        ensure_default_admin_user(&pool, "life-manager")
+        ensure_default_admin_user(&pool, &Tenant::new("life-manager"))
             .await
             .expect("seed admin");
 

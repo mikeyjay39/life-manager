@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use crate::domain::jwt_secret::jwt_secret;
 use crate::domain::principal::Principal;
+use crate::domain::tenant::Tenant;
 
 /// The `aud` claim of a Terms acceptance token. A session JWT has no `aud`, and
 /// `Validation::default()` rejects a token with an `aud`, so `verify_session` never accepts this token.
@@ -17,7 +18,7 @@ const TERMS_ACCEPTANCE_TOKEN_MINUTES: i64 = 10;
 pub struct Claims {
     pub sub: Uuid,
     pub exp: usize,
-    pub tenant: String,
+    pub tenant: Tenant,
 }
 
 #[derive(Debug)]
@@ -79,7 +80,7 @@ impl std::fmt::Debug for UnverifiedToken {
 pub struct Jwt(String);
 
 impl Jwt {
-    pub fn issue(user_id: Uuid, tenant: String) -> Result<Jwt, JwtIssueError> {
+    pub fn issue(user_id: Uuid, tenant: Tenant) -> Result<Jwt, JwtIssueError> {
         let claims = Claims {
             sub: user_id,
             exp: expiry_after(Duration::hours(1)),
@@ -97,7 +98,7 @@ impl Jwt {
 pub struct TermsAcceptanceClaims {
     pub sub: Uuid,
     pub exp: usize,
-    pub tenant: String,
+    pub tenant: Tenant,
     pub aud: String,
     /// Fingerprint of the user's credential and Terms state when the token was issued.
     pub fpr: String,
@@ -120,7 +121,7 @@ impl TermsAcceptanceToken {
         let claims = TermsAcceptanceClaims {
             sub: principal.user_id(),
             exp: expiry_after(Duration::minutes(TERMS_ACCEPTANCE_TOKEN_MINUTES)),
-            tenant: principal.tenant().to_string(),
+            tenant: principal.tenant(),
             aud: TERMS_ACCEPTANCE_AUDIENCE.to_string(),
             fpr: principal.credential_fingerprint(),
         };
@@ -179,6 +180,19 @@ mod tests {
     }
 
     #[test]
+    fn given_claims_when_serializing_then_tenant_is_json_string() {
+        let claims = Claims {
+            sub: Uuid::new_v4(),
+            exp: 0,
+            tenant: Tenant::new("life-manager"),
+        };
+
+        let value = serde_json::to_value(&claims).unwrap();
+
+        assert_eq!(value["tenant"], "life-manager");
+    }
+
+    #[test]
     fn given_user_and_tenant_when_issuing_jwt_then_token_has_claims_and_one_hour_expiry() {
         init_test_env();
         // Given
@@ -186,7 +200,7 @@ mod tests {
         let expected_exp = (OffsetDateTime::now_utc() + Duration::hours(1)).unix_timestamp();
 
         // When
-        let token = Jwt::issue(user_id, "life-manager".to_string())
+        let token = Jwt::issue(user_id, Tenant::new("life-manager"))
             .expect("issue jwt")
             .into_string();
 
@@ -195,7 +209,7 @@ mod tests {
             .verify_session()
             .expect("Token should verify");
         assert_eq!(claims.sub, user_id);
-        assert_eq!(claims.tenant, "life-manager");
+        assert_eq!(claims.tenant, Tenant::new("life-manager"));
         assert!((claims.exp as i64 - expected_exp).abs() <= 5);
     }
 
@@ -214,7 +228,7 @@ mod tests {
 
         // Then
         assert_eq!(claims.sub, principal.user_id);
-        assert_eq!(claims.tenant, "life-manager");
+        assert_eq!(claims.tenant, Tenant::new("life-manager"));
         assert!((claims.exp as i64 - expected_exp).abs() <= 5);
         assert!(claims.matches(&principal));
     }
@@ -236,7 +250,7 @@ mod tests {
     fn given_session_jwt_when_verifying_as_terms_token_then_invalid() {
         init_test_env();
         // Given
-        let token = Jwt::issue(Uuid::new_v4(), "life-manager".to_string())
+        let token = Jwt::issue(Uuid::new_v4(), Tenant::new("life-manager"))
             .expect("issue jwt")
             .into_string();
 
@@ -255,7 +269,7 @@ mod tests {
         let claims = TermsAcceptanceClaims {
             sub: principal.user_id,
             exp: expiry_after(Duration::minutes(-5)),
-            tenant: "life-manager".to_string(),
+            tenant: Tenant::new("life-manager"),
             aud: TERMS_ACCEPTANCE_AUDIENCE.to_string(),
             fpr: principal.credential_fingerprint(),
         };

@@ -68,6 +68,7 @@ mod tests {
     use tracing_test::traced_test;
 
     use super::*;
+    use crate::domain::tenant::Tenant;
     use crate::{
         AuthStateBuilder,
         domain::email_token_purpose::EmailTokenPurpose,
@@ -90,7 +91,7 @@ mod tests {
 
     async fn given_auth_state() -> AuthState {
         AuthStateBuilder::new()
-            .build("life-manager".to_string(), test_pool())
+            .build(Tenant::new("life-manager"), test_pool())
             .await
             .expect("build auth state")
     }
@@ -106,7 +107,7 @@ mod tests {
             .await
             .expect("insert user");
         let auth_state = AuthStateBuilder::new()
-            .build("life-manager".to_string(), pool)
+            .build(Tenant::new("life-manager"), pool)
             .await
             .expect("build auth state");
         let req = PasswordResetRequestRequestDto {
@@ -162,7 +163,7 @@ mod tests {
             .await
             .expect("issue token");
         let auth_state = AuthStateBuilder::new()
-            .build("life-manager".to_string(), pool)
+            .build(Tenant::new("life-manager"), pool)
             .await
             .expect("build auth state");
 

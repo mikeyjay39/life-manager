@@ -265,13 +265,14 @@ mod tests {
     use crate::application::car::car_repository::CarRepository;
     use crate::application::document::document_repository::tests::DocumentCollection;
     use crate::domain::car::Car;
+    use auth::Tenant;
 
     const SAMPLE_VIN: &str = "1HGCM82633A004352";
 
     fn test_auth_user() -> AuthUser {
         AuthUser {
             user_id: Uuid::new_v4(),
-            tenant: "life-manager".to_string(),
+            tenant: Tenant::new("life-manager"),
         }
     }
 
