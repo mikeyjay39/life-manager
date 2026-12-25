@@ -5,7 +5,8 @@ import type { ManagerFeedbackState } from '@/components/ui/manager-feedback';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiFetch } from '@/lib/api/client';
 import type { ExtractedDocumentFieldsDto, ExtractionLimitsDto } from '@/lib/api/types';
-import { captureScan, deleteScan, isScanAvailable, type CapturedScan } from '@/lib/document-scan';
+import { deleteCachedFile } from '@/lib/cached-file';
+import { captureScan, isScanAvailable, type CapturedScan } from '@/lib/document-scan';
 import {
   describeExtractOrigin,
   extractErrorMessage,
@@ -138,7 +139,7 @@ export type DocumentExtraction = {
  * GET /documents/extract/limits runs when the host component mounts, and on reloadLimits().
  *
  * ```
- * Form        Hook                 Picker/Camera     API                 deleteScan
+ * Form        Hook                 Picker/Camera     API                 deleteCachedFile
  *  |--press-->|                         |               |                    |
  *  |          |--busy or blocked? return                |                    |
  *  |          |--clear banner           |               |                    |
@@ -151,7 +152,8 @@ export type DocumentExtraction = {
  *  |          |--stale (reset)? skip fields and banner  |                    |
  *  |<--onFieldsExtracted(fields, origin)--|               |                    |
  *  |--banner->|                         |               |                    |
- *  |          |--request ends: scan? -------------------------------------->|
+ *  |          |--stale pick (reset, unmount)? delete the asset, no request ->|
+ *  |          |--request ends: extract file or scan ----------------------->|
  *  |--reset()-|--clear banner; no request in flight? ---------------------->|
  *  |--unmount-|--no request in flight? ------------------------------------>|
  * ```
@@ -190,7 +192,7 @@ export function useDocumentExtraction({
     const uri = scanUriRef.current;
     scanUriRef.current = null;
     if (uri) {
-      void deleteScan(uri);
+      void deleteCachedFile(uri);
     }
   }, []);
 
@@ -326,10 +328,17 @@ export function useDocumentExtraction({
       multiple: false,
     });
     const asset = result.canceled ? null : result.assets?.[0];
-    if (!asset || !mountedRef.current || generation !== generationRef.current) {
+    if (!asset) return;
+    if (!mountedRef.current || generation !== generationRef.current) {
+      void deleteCachedFile(asset.uri);
       return;
     }
-    await extractFromSource(extractSourceFromAsset(asset), authToken, generation);
+    try {
+      await extractFromSource(extractSourceFromAsset(asset), authToken, generation);
+    } finally {
+      // Delete only after the request ends. Deleting during the upload can break it.
+      void deleteCachedFile(asset.uri);
+    }
   };
 
   const runScanExtraction = async (authToken: string, generation: number) => {
@@ -338,7 +347,7 @@ export function useDocumentExtraction({
     const stale = !mountedRef.current || generation !== generationRef.current;
     if (stale) {
       if (result.status === 'captured') {
-        void deleteScan(result.scan.uri);
+        void deleteCachedFile(result.scan.uri);
       }
       return;
     }

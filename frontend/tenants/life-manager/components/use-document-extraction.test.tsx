@@ -2,7 +2,8 @@ import { act, renderHook, waitFor } from '@testing-library/react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiFetch } from '@/lib/api/client';
-import { captureScan, deleteScan, isScanAvailable } from '@/lib/document-scan';
+import { deleteCachedFile } from '@/lib/cached-file';
+import { captureScan, isScanAvailable } from '@/lib/document-scan';
 import { useDocumentExtraction } from './use-document-extraction';
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -18,9 +19,12 @@ vi.mock('expo-document-picker', () => ({
   getDocumentAsync: vi.fn(),
 }));
 
+vi.mock('@/lib/cached-file', () => ({
+  deleteCachedFile: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock('@/lib/document-scan', () => ({
   captureScan: vi.fn(),
-  deleteScan: vi.fn().mockResolvedValue(undefined),
   isScanAvailable: vi.fn().mockReturnValue(true),
 }));
 
@@ -28,7 +32,7 @@ const mockUseAuth = vi.mocked(useAuth);
 const mockApiFetch = vi.mocked(apiFetch);
 const mockGetDocumentAsync = vi.mocked(DocumentPicker.getDocumentAsync);
 const mockCaptureScan = vi.mocked(captureScan);
-const mockDeleteScan = vi.mocked(deleteScan);
+const mockDeleteCachedFile = vi.mocked(deleteCachedFile);
 const mockIsScanAvailable = vi.mocked(isScanAvailable);
 
 const limits = {
@@ -85,7 +89,7 @@ describe('useDocumentExtraction', () => {
     >);
     mockIsScanAvailable.mockReturnValue(true);
     mockCaptureScan.mockResolvedValue(scanResult);
-    mockDeleteScan.mockResolvedValue(undefined);
+    mockDeleteCachedFile.mockResolvedValue(undefined);
     mockGetDocumentAsync.mockResolvedValue({
       canceled: false,
       assets: [{ uri: 'file:///x/a.png', name: 'a.png', mimeType: 'image/png', size: 10 }],
@@ -139,7 +143,7 @@ describe('useDocumentExtraction', () => {
     });
 
     expect(onFieldsExtracted).toHaveBeenCalledWith(fields, { kind: 'scan' });
-    expect(mockDeleteScan).toHaveBeenCalledWith(scanUri);
+    expect(mockDeleteCachedFile).toHaveBeenCalledWith(scanUri);
   });
 
   it('shows an error, updates the limits, and deletes the scan after a 429', async () => {
@@ -161,7 +165,7 @@ describe('useDocumentExtraction', () => {
     expect(onFieldsExtracted).not.toHaveBeenCalled();
     expect(result.current.feedback?.tone).toBe('error');
     expect(result.current.noExtractionsLeft).toBe(true);
-    expect(mockDeleteScan).toHaveBeenCalledWith(scanUri);
+    expect(mockDeleteCachedFile).toHaveBeenCalledWith(scanUri);
   });
 
   it('skips the handler and the banner when reset runs during a request, then deletes the scan', async () => {
@@ -182,7 +186,7 @@ describe('useDocumentExtraction', () => {
     act(() => {
       result.current.reset();
     });
-    expect(mockDeleteScan).not.toHaveBeenCalled();
+    expect(mockDeleteCachedFile).not.toHaveBeenCalled();
 
     await act(async () => {
       request.resolve(json({ fields, limits }));
@@ -191,8 +195,8 @@ describe('useDocumentExtraction', () => {
 
     expect(onFieldsExtracted).not.toHaveBeenCalled();
     expect(result.current.feedback).toBeNull();
-    expect(mockDeleteScan).toHaveBeenCalledTimes(1);
-    expect(mockDeleteScan).toHaveBeenCalledWith(scanUri);
+    expect(mockDeleteCachedFile).toHaveBeenCalledTimes(1);
+    expect(mockDeleteCachedFile).toHaveBeenCalledWith(scanUri);
   });
 
   it('deletes the scan once after the request when the host unmounts during a request', async () => {
@@ -211,7 +215,7 @@ describe('useDocumentExtraction', () => {
       expect(result.current.extracting).toBe(true);
     });
     unmount();
-    expect(mockDeleteScan).not.toHaveBeenCalled();
+    expect(mockDeleteCachedFile).not.toHaveBeenCalled();
 
     await act(async () => {
       request.resolve(json({ fields, limits }));
@@ -219,7 +223,7 @@ describe('useDocumentExtraction', () => {
     });
 
     expect(onFieldsExtracted).not.toHaveBeenCalled();
-    expect(mockDeleteScan).toHaveBeenCalledTimes(1);
+    expect(mockDeleteCachedFile).toHaveBeenCalledTimes(1);
   });
 
   async function renderLoaded() {
@@ -262,7 +266,7 @@ describe('useDocumentExtraction', () => {
         await run;
       });
 
-      expect(mockDeleteScan).toHaveBeenCalledWith(scanUri);
+      expect(mockDeleteCachedFile).toHaveBeenCalledWith(scanUri);
       expect(mockApiFetch).toHaveBeenCalledTimes(1);
     }
   );
@@ -323,12 +327,94 @@ describe('useDocumentExtraction', () => {
       result.current.discardScan();
     });
 
-    expect(mockDeleteScan).not.toHaveBeenCalled();
+    expect(mockDeleteCachedFile).not.toHaveBeenCalled();
 
     await act(async () => {
       request.resolve(json({ fields, limits }));
       await run;
     });
-    expect(mockDeleteScan).toHaveBeenCalledTimes(1);
+    expect(mockDeleteCachedFile).toHaveBeenCalledTimes(1);
+  });
+
+  describe('extract file cleanup', () => {
+    const assetUri = 'file:///x/a.png';
+
+    async function runFileExtraction() {
+      const { result, ...rest } = renderExtraction();
+      await waitFor(() => {
+        expect(result.current.limits).not.toBeNull();
+      });
+      await act(async () => {
+        await result.current.extractFromFile();
+      });
+      return { result, ...rest };
+    }
+
+    it('given a successful extraction, when the request ends, then it deletes the picked file once', async () => {
+      await runFileExtraction();
+      expect(mockDeleteCachedFile).toHaveBeenCalledTimes(1);
+      expect(mockDeleteCachedFile).toHaveBeenCalledWith(assetUri);
+    });
+
+    it('given an HTTP error, when the request ends, then it deletes the picked file once', async () => {
+      mockRoutes(() => json({ message: 'bad gateway' }, 502));
+      await runFileExtraction();
+      expect(mockDeleteCachedFile).toHaveBeenCalledTimes(1);
+      expect(mockDeleteCachedFile).toHaveBeenCalledWith(assetUri);
+    });
+
+    it('given the request throws, when the request ends, then it deletes the picked file once', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      mockRoutes(() => {
+        throw new Error('network down');
+      });
+      await runFileExtraction();
+      expect(mockDeleteCachedFile).toHaveBeenCalledTimes(1);
+      expect(mockDeleteCachedFile).toHaveBeenCalledWith(assetUri);
+    });
+
+    it('given a file over the size limit, when the check fails, then it deletes the file and sends no request', async () => {
+      mockRoutes(() => json({ fields, limits }), () => json({ ...limits, max_file_bytes: 5 }));
+      await runFileExtraction();
+      expect(mockApiFetch).toHaveBeenCalledTimes(1);
+      expect(mockDeleteCachedFile).toHaveBeenCalledTimes(1);
+      expect(mockDeleteCachedFile).toHaveBeenCalledWith(assetUri);
+    });
+
+    it('given a reset while the picker is open, when the asset returns, then it deletes the file and sends no request', async () => {
+      let resolvePicker!: (value: Awaited<ReturnType<typeof DocumentPicker.getDocumentAsync>>) => void;
+      mockGetDocumentAsync.mockReturnValue(
+        new Promise((r) => {
+          resolvePicker = r;
+        })
+      );
+      const { result } = renderExtraction();
+      await waitFor(() => {
+        expect(result.current.limits).not.toBeNull();
+      });
+      let run!: Promise<void>;
+      act(() => {
+        run = result.current.extractFromFile();
+      });
+      act(() => {
+        result.current.reset();
+      });
+      await act(async () => {
+        resolvePicker({
+          canceled: false,
+          assets: [{ uri: assetUri, name: 'a.png', mimeType: 'image/png', size: 10 }],
+        } as Awaited<ReturnType<typeof DocumentPicker.getDocumentAsync>>);
+        await run;
+      });
+      expect(mockApiFetch).toHaveBeenCalledTimes(1);
+      expect(mockDeleteCachedFile).toHaveBeenCalledTimes(1);
+      expect(mockDeleteCachedFile).toHaveBeenCalledWith(assetUri);
+    });
+
+    it('given the picker is canceled, when it returns, then it deletes nothing', async () => {
+      mockGetDocumentAsync.mockResolvedValue({ canceled: true, assets: [] } as never);
+      await runFileExtraction();
+      expect(mockDeleteCachedFile).not.toHaveBeenCalled();
+    });
   });
 });

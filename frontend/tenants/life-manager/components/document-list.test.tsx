@@ -8,7 +8,8 @@ import { apiFetch, authenticatedFetch } from '@/lib/api/client';
 import { TenantThemeTestProvider } from '@/lib/tenant/TenantThemeContext';
 import { defaultResolvedTheme } from '@/lib/tenant/theme/defaults';
 import * as DocumentPicker from 'expo-document-picker';
-import { captureScan, deleteScan, isScanAvailable } from '@/lib/document-scan';
+import { deleteCachedFile } from '@/lib/cached-file';
+import { captureScan, isScanAvailable } from '@/lib/document-scan';
 import * as loadProton from '@/lib/proton-drive/load-proton.web';
 
 vi.mock('@react-native-community/datetimepicker', async () => {
@@ -61,9 +62,12 @@ vi.mock('expo-document-picker', () => ({
   getDocumentAsync: vi.fn().mockResolvedValue({ canceled: true, assets: [] }),
 }));
 
+vi.mock('@/lib/cached-file', () => ({
+  deleteCachedFile: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock('@/lib/document-scan', () => ({
   captureScan: vi.fn(),
-  deleteScan: vi.fn().mockResolvedValue(undefined),
   isScanAvailable: vi.fn().mockReturnValue(true),
 }));
 
@@ -80,7 +84,7 @@ const mockUseProtonConnect = vi.mocked(useProtonConnect);
 const mockAuthenticatedFetch = vi.mocked(authenticatedFetch);
 const mockApiFetch = vi.mocked(apiFetch);
 const mockCaptureScan = vi.mocked(captureScan);
-const mockDeleteScan = vi.mocked(deleteScan);
+const mockDeleteCachedFile = vi.mocked(deleteCachedFile);
 const mockIsScanAvailable = vi.mocked(isScanAvailable);
 const mockGetDocumentAsync = vi.mocked(DocumentPicker.getDocumentAsync);
 
@@ -1203,7 +1207,7 @@ describe('DocumentList edit form extraction', () => {
     mockApiRoutes({ extract: extractResponse, other: savedResponse });
     mockIsScanAvailable.mockReturnValue(true);
     mockCaptureScan.mockResolvedValue(scanResult);
-    mockDeleteScan.mockResolvedValue(undefined);
+    mockDeleteCachedFile.mockResolvedValue(undefined);
     mockGetDocumentAsync.mockResolvedValue({
       canceled: false,
       assets: [{ uri: 'file:///x/photo.png', name: 'photo.png', mimeType: 'image/png', size: 100 }],
@@ -1248,7 +1252,7 @@ describe('DocumentList edit form extraction', () => {
     expect(screen.getByDisplayValue('Doc A')).toBeTruthy();
     expect(screen.getByText(/from the scanned page/)).toBeTruthy();
     await waitFor(() => {
-      expect(mockDeleteScan).toHaveBeenCalledWith(scanUri);
+      expect(mockDeleteCachedFile).toHaveBeenCalledWith(scanUri);
     });
   });
 
@@ -1265,7 +1269,7 @@ describe('DocumentList edit form extraction', () => {
     await waitFor(() => {
       expect(saveCalls()).toHaveLength(1);
     });
-    expect(mockDeleteScan).toHaveBeenCalledTimes(1);
+    expect(mockDeleteCachedFile).toHaveBeenCalledTimes(1);
     await waitFor(() => {
       expect(screen.queryByTestId('extract-feedback-success')).toBeNull();
     });
@@ -1298,13 +1302,13 @@ describe('DocumentList edit form extraction', () => {
     // The edit form has no Close button, so cancel the edit and then close the view.
     fireEvent.press(screen.getByLabelText('Cancel edit'));
     fireEvent.press(screen.getByLabelText('Close document'));
-    expect(mockDeleteScan).not.toHaveBeenCalled();
+    expect(mockDeleteCachedFile).not.toHaveBeenCalled();
     request.resolve(extractResponse());
 
     await waitFor(() => {
-      expect(mockDeleteScan).toHaveBeenCalledWith(scanUri);
+      expect(mockDeleteCachedFile).toHaveBeenCalledWith(scanUri);
     });
-    expect(mockDeleteScan).toHaveBeenCalledTimes(1);
+    expect(mockDeleteCachedFile).toHaveBeenCalledTimes(1);
 
     fireEvent.press(screen.getByLabelText('Open document Doc A'));
     fireEvent.press(screen.getByLabelText('Edit document'));
@@ -1357,6 +1361,96 @@ describe('DocumentList edit form extraction', () => {
 
     await waitFor(() => {
       expect(limitsCalls()).toHaveLength(before + 1);
+    });
+  });
+
+  describe('attached file cleanup', () => {
+    const uriA = 'file:///cache/DocumentPicker/a.pdf';
+    const uriB = 'file:///cache/DocumentPicker/b.pdf';
+
+    beforeEach(() => {
+      // Earlier suites leave Platform.OS on web. Cache cleanup is the native path.
+      Object.defineProperty(Platform, 'OS', { configurable: true, get: () => 'ios' });
+    });
+
+    // The fixture document has no content, and Save needs content.
+    function fillContent() {
+      fireEvent.changeText(screen.getByPlaceholderText('Document content'), 'Some content');
+    }
+
+    async function pickAttachment(uri: string, name: string) {
+      mockGetDocumentAsync.mockResolvedValueOnce({
+        canceled: false,
+        assets: [{ uri, name, mimeType: 'application/pdf', size: 100 }],
+      } as Awaited<ReturnType<typeof DocumentPicker.getDocumentAsync>>);
+      fireEvent.press(screen.getByLabelText('Choose file'));
+      await waitFor(() => {
+        expect(screen.getByText(name)).toBeTruthy();
+      });
+    }
+
+    it('given an attached file, when the save succeeds, then it deletes the cached copy', async () => {
+      await openEditForm();
+      fillContent();
+      await pickAttachment(uriA, 'a.pdf');
+      fireEvent.press(screen.getByLabelText('Save document'));
+      await waitFor(() => {
+        expect(mockDeleteCachedFile).toHaveBeenCalledWith(uriA);
+      });
+      expect(mockDeleteCachedFile).toHaveBeenCalledTimes(1);
+    });
+
+    it('given an attached file, when the save fails, then it keeps the cached copy', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      mockApiRoutes({ extract: extractResponse, other: () => new Response('boom', { status: 500 }) });
+      await openEditForm();
+      fillContent();
+      await pickAttachment(uriA, 'a.pdf');
+      fireEvent.press(screen.getByLabelText('Save document'));
+      await waitFor(() => {
+        expect(mockApiFetch.mock.calls.some(([path]) => path === '/documents/doc-1')).toBe(true);
+      });
+      await waitFor(() => {
+        expect(isDisabled('Save document')).toBe(false);
+      });
+      expect(mockDeleteCachedFile).not.toHaveBeenCalled();
+      expect(screen.getByText('a.pdf')).toBeTruthy();
+    });
+
+    it('given an attached file, when the user cancels the edit, then it deletes the cached copy', async () => {
+      await openEditForm();
+      await pickAttachment(uriA, 'a.pdf');
+      fireEvent.press(screen.getByLabelText('Cancel edit'));
+      expect(mockDeleteCachedFile).toHaveBeenCalledWith(uriA);
+    });
+
+    it('given an attached file, when the user closes the modal, then it deletes the cached copy', async () => {
+      await openEditForm();
+      await pickAttachment(uriA, 'a.pdf');
+      fireEvent.press(screen.getByLabelText('Cancel edit'));
+      fireEvent.press(screen.getByLabelText('Close document'));
+      expect(mockDeleteCachedFile).toHaveBeenCalledTimes(1);
+      expect(mockDeleteCachedFile).toHaveBeenCalledWith(uriA);
+    });
+
+    it('given file A, when the user picks file B, then it deletes A and keeps B', async () => {
+      await openEditForm();
+      await pickAttachment(uriA, 'a.pdf');
+      await pickAttachment(uriB, 'b.pdf');
+      expect(mockDeleteCachedFile).toHaveBeenCalledTimes(1);
+      expect(mockDeleteCachedFile).toHaveBeenCalledWith(uriA);
+    });
+
+    it('given an attached file, when the list unmounts, then it deletes the cached copy', async () => {
+      renderDocumentList();
+      await waitFor(() => {
+        expect(screen.getByText('Doc A')).toBeTruthy();
+      });
+      fireEvent.press(screen.getByLabelText('Open document Doc A'));
+      fireEvent.press(screen.getByLabelText('Edit document'));
+      await pickAttachment(uriA, 'a.pdf');
+      screen.unmount();
+      expect(mockDeleteCachedFile).toHaveBeenCalledWith(uriA);
     });
   });
 });

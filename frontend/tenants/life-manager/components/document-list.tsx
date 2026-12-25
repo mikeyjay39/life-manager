@@ -40,6 +40,7 @@ import { formatDisplayDate as formatLocaleDisplayDate } from '@/lib/format/displ
 import { DocumentExtractControls } from './document-extract-controls';
 import { ExtractionOverwriteModal } from './extraction-overwrite-modal';
 import { useDocumentExtraction } from './use-document-extraction';
+import { usePickedFile } from './use-picked-file';
 import {
   applyExtractionOverwrites,
   editExtractionBannerMessage,
@@ -114,7 +115,7 @@ export default function DocumentList({
   const [editTagsInput, setEditTagsInput] = useState('');
   const [editIssuedDateInput, setEditIssuedDateInput] = useState('');
   const [editExpireDateInput, setEditExpireDateInput] = useState('');
-  const [pickedFile, setPickedFile] = useState<DocumentPickerAsset | null>(null);
+  const [pickedFile, setPickedFile] = usePickedFile();
   const [protonPreview, setProtonPreview] = useState<ProtonPreviewResult | null>(null);
   const [protonPreviewLoading, setProtonPreviewLoading] = useState(false);
   const [protonPreviewError, setProtonPreviewError] = useState<string | null>(null);
