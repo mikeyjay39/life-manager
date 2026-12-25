@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/manager-feedback';
 import { ManagerListSkeleton } from '@/components/ui/manager-list-skeleton';
 import { ManagerStickyFilterChrome } from '@/components/ui/manager-sticky-filter-chrome';
+import { webSticky } from '@/components/ui/web-sticky-style';
 import { useAuth } from '@/contexts/AuthContext';
 import { useProtonConnect } from '@/contexts/ProtonConnectContext';
 import { useWebEscapeClose } from '@/hooks/use-web-escape-close';
@@ -40,6 +41,7 @@ import { formatDisplayDate as formatLocaleDisplayDate } from '@/lib/format/displ
 import { DocumentExtractControls } from './document-extract-controls';
 import { ExtractionOverwriteModal } from './extraction-overwrite-modal';
 import { useDocumentExtraction } from './use-document-extraction';
+import { usePickedFile } from './use-picked-file';
 import {
   applyExtractionOverwrites,
   editExtractionBannerMessage,
@@ -114,7 +116,7 @@ export default function DocumentList({
   const [editTagsInput, setEditTagsInput] = useState('');
   const [editIssuedDateInput, setEditIssuedDateInput] = useState('');
   const [editExpireDateInput, setEditExpireDateInput] = useState('');
-  const [pickedFile, setPickedFile] = useState<DocumentPickerAsset | null>(null);
+  const [pickedFile, setPickedFile] = usePickedFile();
   const [protonPreview, setProtonPreview] = useState<ProtonPreviewResult | null>(null);
   const [protonPreviewLoading, setProtonPreviewLoading] = useState(false);
   const [protonPreviewError, setProtonPreviewError] = useState<string | null>(null);
@@ -238,24 +240,12 @@ export default function DocumentList({
           fontWeight: '600',
           color: palette.text,
           flexShrink: 1,
-          ...(Platform.OS === 'web'
-            ? ({
-                position: 'sticky',
-                left: 0,
-                backgroundColor: palette.background,
-              } as const)
-            : {}),
+          ...webSticky({ left: 0, backgroundColor: palette.background }),
         },
         refreshButton: {
           paddingVertical: 8,
           paddingHorizontal: 12,
-          ...(Platform.OS === 'web'
-            ? ({
-                position: 'sticky',
-                right: 0,
-                backgroundColor: palette.background,
-              } as const)
-            : {}),
+          ...webSticky({ right: 0, backgroundColor: palette.background }),
         },
         refreshButtonText: {
           fontSize: 14,
@@ -464,10 +454,16 @@ export default function DocumentList({
     resetExtraction();
   }, [dismiss, resetExtraction]);
 
+  // Closing deletes the attached cache copy. Wait for the save, which reads that file.
+  const requestClose = useCallback(() => {
+    if (saving) return;
+    closeModal();
+  }, [saving, closeModal]);
+
   // Skip while ConfirmDialog owns Escape (delete confirm).
   useWebEscapeClose(
     selected !== null && !deleteDialogVisible && overwriteProposal === null,
-    closeModal
+    requestClose
   );
 
   useEffect(() => {
@@ -929,7 +925,7 @@ export default function DocumentList({
         visible={selected !== null}
         animationType="fade"
         transparent
-        onRequestClose={closeModal}
+        onRequestClose={requestClose}
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>

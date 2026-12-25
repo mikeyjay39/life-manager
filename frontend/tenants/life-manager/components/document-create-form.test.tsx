@@ -7,7 +7,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useProtonConnect } from '@/contexts/ProtonConnectContext';
 import { apiFetch } from '@/lib/api/client';
 import type { CreateDocumentCommand, DocumentDto } from '@/lib/api/types';
-import { captureScan, deleteScan, isScanAvailable } from '@/lib/document-scan';
+import { deleteCachedFile } from '@/lib/cached-file';
+import { captureScan, isScanAvailable } from '@/lib/document-scan';
 import * as loadProton from '@/lib/proton-drive/load-proton.web';
 import { TenantThemeTestProvider } from '@/lib/tenant/TenantThemeContext';
 import { defaultResolvedTheme } from '@/lib/tenant/theme/defaults';
@@ -63,9 +64,12 @@ vi.mock('expo-document-picker', () => ({
   getDocumentAsync: vi.fn().mockResolvedValue({ canceled: true, assets: [] }),
 }));
 
+vi.mock('@/lib/cached-file', () => ({
+  deleteCachedFile: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock('@/lib/document-scan', () => ({
   captureScan: vi.fn(),
-  deleteScan: vi.fn().mockResolvedValue(undefined),
   isScanAvailable: vi.fn().mockReturnValue(true),
 }));
 
@@ -683,6 +687,34 @@ describe('DocumentCreateForm draft mode', () => {
     expect(onDraft.mock.calls[1][0].storage).toEqual(onDraft.mock.calls[0][0].storage);
   });
 
+  it('given the create request fails after the Proton upload when submitted again then reuses the upload', async () => {
+    // Given web with Proton and a create request that fails once
+    useWebWithProtonSession();
+    let createAttempts = 0;
+    mockApiRoutes({
+      create: () => (createAttempts++ === 0 ? jsonResponse({}, 500) : jsonResponse(createdDto, 201)),
+    });
+    renderDocumentCreateForm();
+    fillRequiredFields();
+    await pickDraftFile();
+    // When the user submits and the create request fails
+    submitForm();
+    await waitFor(() => {
+      expect(createCalls()).toHaveLength(1);
+    });
+    await waitFor(() => {
+      expect(screen.getByText('policy.pdf')).toBeTruthy();
+    });
+    // When the user submits again
+    submitForm();
+    // Then the second request sends the same Proton file with no second upload
+    await waitFor(() => {
+      expect(createCalls()).toHaveLength(2);
+    });
+    expect(mockUploadToLifeManagerFolder).toHaveBeenCalledTimes(1);
+    expect(createCalls()[1][1]?.body).toEqual(createCalls()[0][1]?.body);
+  });
+
   it('given onDraft is pending when shown then the form reports that it submits', async () => {
     // Given a parent write that does not finish yet
     let finishDraft: () => void = () => {};
@@ -1210,7 +1242,7 @@ describe('DocumentCreateForm extract from file', () => {
 
 describe('DocumentCreateForm scan document', () => {
   const mockCaptureScan = vi.mocked(captureScan);
-  const mockDeleteScan = vi.mocked(deleteScan);
+  const mockDeleteCachedFile = vi.mocked(deleteCachedFile);
   const mockIsScanAvailable = vi.mocked(isScanAvailable);
   const scanUri = 'file:///cache/ImagePicker/scan.jpg';
   const scanResult = {
@@ -1267,7 +1299,7 @@ describe('DocumentCreateForm scan document', () => {
     expect(callsTo('/documents/extract')).toHaveLength(1);
     const body = callsTo('/documents/extract')[0][1]?.body as FormData;
     expect(body.has('file')).toBe(true);
-    expect(mockDeleteScan).toHaveBeenCalledWith(scanUri);
+    expect(mockDeleteCachedFile).toHaveBeenCalledWith(scanUri);
   });
 
   it('given a typed title when the user scans then the title stays', async () => {
@@ -1298,7 +1330,7 @@ describe('DocumentCreateForm scan document', () => {
     await waitFor(() => {
       expect(screen.getByText('3 of 20 extractions left today')).toBeTruthy();
     });
-    expect(mockDeleteScan).toHaveBeenCalledWith(scanUri);
+    expect(mockDeleteCachedFile).toHaveBeenCalledWith(scanUri);
   });
 
   it('given a photo over max_file_bytes then shows the size message, sends no request, and deletes the scan', async () => {
@@ -1313,7 +1345,7 @@ describe('DocumentCreateForm scan document', () => {
       expect(screen.getByText(/^The scanned page is larger than/)).toBeTruthy();
     });
     expect(callsTo('/documents/extract')).toHaveLength(0);
-    expect(mockDeleteScan).toHaveBeenCalledWith(scanUri);
+    expect(mockDeleteCachedFile).toHaveBeenCalledWith(scanUri);
   });
 
   it('given permission_denied then tells the user to allow the camera and sends no request', async () => {
@@ -1326,7 +1358,7 @@ describe('DocumentCreateForm scan document', () => {
     });
     expect(screen.getByText(/Settings/)).toBeTruthy();
     expect(callsTo('/documents/extract')).toHaveLength(0);
-    expect(mockDeleteScan).not.toHaveBeenCalled();
+    expect(mockDeleteCachedFile).not.toHaveBeenCalled();
   });
 
   it('given canceled then shows no banner and sends no request', async () => {
@@ -1411,7 +1443,7 @@ describe('DocumentCreateForm scan document', () => {
     });
     const body = createCalls()[0][1]?.body as FormData;
     expect(body.has('file')).toBe(false);
-    expect(mockDeleteScan.mock.calls.every(([uri]) => uri === scanUri)).toBe(true);
+    expect(mockDeleteCachedFile.mock.calls.every(([uri]) => uri === scanUri)).toBe(true);
   });
 
   it('given an unmount while the request is pending then deletes the scan after the request ends', async () => {
@@ -1424,12 +1456,12 @@ describe('DocumentCreateForm scan document', () => {
       expect(callsTo('/documents/extract')).toHaveLength(1);
     });
     view.unmount();
-    expect(mockDeleteScan).not.toHaveBeenCalled();
+    expect(mockDeleteCachedFile).not.toHaveBeenCalled();
     extract.resolve(extractResponse(fullExtraction));
     await waitFor(() => {
-      expect(mockDeleteScan).toHaveBeenCalledTimes(1);
+      expect(mockDeleteCachedFile).toHaveBeenCalledTimes(1);
     });
-    expect(mockDeleteScan).toHaveBeenCalledWith(scanUri);
+    expect(mockDeleteCachedFile).toHaveBeenCalledWith(scanUri);
   });
 
   it('given draft mode when the user scans then fills the fields', async () => {
@@ -1442,5 +1474,101 @@ describe('DocumentCreateForm scan document', () => {
     await waitFor(() => {
       expect(screen.getByPlaceholderText('Document title').props.value).toBe('Home insurance');
     });
+  });
+});
+
+describe('DocumentCreateForm attached file cleanup', () => {
+  const mockDeleteCachedFile = vi.mocked(deleteCachedFile);
+  const uriA = 'file:///cache/DocumentPicker/a.pdf';
+  const uriB = 'file:///cache/DocumentPicker/b.pdf';
+
+  const pdfAsset = (uri: string, name: string) =>
+    ({ uri, name, mimeType: 'application/pdf', size: 100 }) as DocumentPicker.DocumentPickerAsset;
+
+  async function pickAttachment(uri: string, name: string) {
+    mockGetDocumentAsync.mockResolvedValueOnce({
+      canceled: false,
+      assets: [pdfAsset(uri, name)],
+    } as Awaited<ReturnType<typeof DocumentPicker.getDocumentAsync>>);
+    fireEvent.press(screen.getByLabelText('Choose file'));
+    await waitFor(() => {
+      expect(screen.getByText(name)).toBeTruthy();
+    });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // Native path: earlier suites may leave Platform.OS on web or leave queued picker results.
+    Object.defineProperty(Platform, 'OS', { configurable: true, get: () => 'ios' });
+    mockGetDocumentAsync.mockReset();
+    mockUseAuth.mockReturnValue(defaultAuth());
+    mockApiRoutes();
+  });
+
+  afterEach(() => {
+    if (originalPlatformOs) {
+      Object.defineProperty(Platform, 'OS', originalPlatformOs);
+    }
+  });
+
+  it('given an attached file, when the submit succeeds, then it deletes the cached copy', async () => {
+    renderDocumentCreateForm();
+    fillRequiredFields();
+    await pickAttachment(uriA, 'a.pdf');
+    submitForm();
+    await waitFor(() => {
+      expect(mockDeleteCachedFile).toHaveBeenCalledWith(uriA);
+    });
+    expect(mockDeleteCachedFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('given a failed submit, when the user submits again, then the file stays, the retry sends it, and success deletes it', async () => {
+    mockApiRoutes({ create: () => jsonResponse({}, 500) });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderDocumentCreateForm();
+    fillRequiredFields();
+    await pickAttachment(uriA, 'a.pdf');
+    submitForm();
+    await waitFor(() => {
+      expect(createCalls()).toHaveLength(1);
+    });
+    await waitFor(() => {
+      expect(screen.getByLabelText('Submit')).toBeTruthy();
+    });
+    expect(mockDeleteCachedFile).not.toHaveBeenCalled();
+
+    mockApiRoutes();
+    submitForm();
+    await waitFor(() => {
+      expect(createCalls()).toHaveLength(2);
+    });
+    const retryBody = createCalls()[1][1]?.body as FormData;
+    expect(retryBody.has('file')).toBe(true);
+    await waitFor(() => {
+      expect(mockDeleteCachedFile).toHaveBeenCalledWith(uriA);
+    });
+    expect(mockDeleteCachedFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('given file A, when the user picks file B, then it deletes A and keeps B', async () => {
+    renderDocumentCreateForm();
+    await pickAttachment(uriA, 'a.pdf');
+    await pickAttachment(uriB, 'b.pdf');
+    expect(mockDeleteCachedFile).toHaveBeenCalledTimes(1);
+    expect(mockDeleteCachedFile).toHaveBeenCalledWith(uriA);
+  });
+
+  it('given an attached file, when the user presses Clear, then it deletes the cached copy', async () => {
+    renderDocumentCreateForm();
+    await pickAttachment(uriA, 'a.pdf');
+    fireEvent.press(screen.getByLabelText('Clear selected file'));
+    expect(mockDeleteCachedFile).toHaveBeenCalledWith(uriA);
+  });
+
+  it('given an attached file, when the form unmounts, then it deletes the cached copy', async () => {
+    const view = renderDocumentCreateForm();
+    await pickAttachment(uriA, 'a.pdf');
+    view.unmount();
+    expect(mockDeleteCachedFile).toHaveBeenCalledWith(uriA);
   });
 });

@@ -27,4 +27,5 @@ vi.mock('expo-file-system', () => ({
   File: vi.fn().mockImplementation(function () {
     return { exists: false, size: 0, delete: vi.fn() };
   }),
+  Paths: { cache: { uri: 'file:///cache/' } },
 }));

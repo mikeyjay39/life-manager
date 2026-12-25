@@ -331,12 +331,25 @@ sequenceDiagram
   Backend-->>Form: ExtractDocumentResponseDto { fields, limits }
   Form->>Form: mergeExtractedFields (fill empty fields only)
   Form->>Form: update remaining_today from limits (no second GET)
-  opt Scan Document (native)
-    Form->>Device: deleteScan(uri)
+  opt Extract file or scan (native)
+    Form->>Device: deleteCachedFile(uri)
   end
   User->>Form: Submit
   Form->>Backend: normal create flow (POST /documents or /documents/json)
 ```
+
+### Picker cache cleanup
+
+On native devices, the file picker and the camera copy each file to the app cache folder. The app deletes these copies with `deleteCachedFile(uri)` from `lib/cached-file`. Use these rules:
+
+- `deleteCachedFile` deletes a file only when its uri is under `Paths.cache.uri`. A file outside the cache belongs to the user, so the app keeps it.
+- A missing file is success. A delete failure logs `console.warn` and does not throw.
+- On web, `deleteCachedFile` does nothing, because the web picker makes no cache file.
+- The Extract From File copy is deleted when the extract request ends. This covers success, HTTP error, thrown error, and size check failure.
+- A picked file that arrives after a reset or unmount is deleted at once, and no request goes out.
+- The attached file is owned by `usePickedFile`. It is deleted on replace (a different uri), Clear, successful save or submit, cancel, close, and unmount.
+- The same uri again does not delete the file.
+- A failed submit keeps the attached file. The retry sends the same file. On web, the retry reuses the earlier Proton upload (`uploadedProtonFileRef`).
 
 ### Privacy (Proton boundary)
 

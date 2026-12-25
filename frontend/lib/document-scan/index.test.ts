@@ -3,7 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { captureScan, deleteScan, isScanAvailable, SCAN_JPEG_QUALITY } from './index';
+import { captureScan, isScanAvailable, SCAN_JPEG_QUALITY } from './index';
 
 const grantPermission = () =>
   vi.mocked(ImagePicker.requestCameraPermissionsAsync).mockResolvedValue({ granted: true } as never);
@@ -98,41 +98,6 @@ describe('captureScan failures', () => {
     // Then
     expect(result).toMatchObject({ status: 'captured', scan: { uri: 'file:///a.jpg' } });
     expect(result).toHaveProperty('scan.size', undefined);
-  });
-});
-
-describe('deleteScan', () => {
-  it('given a scan file exists, when deleteScan is called, then the file is deleted', async () => {
-    // Given
-    const remove = vi.fn();
-    mockFile({ exists: true, delete: remove });
-    // When
-    await deleteScan('file:///a.jpg');
-    // Then
-    expect(remove).toHaveBeenCalledTimes(1);
-  });
-
-  it('given the file is gone, when deleteScan is called, then it does not throw', async () => {
-    // Given
-    const remove = vi.fn();
-    mockFile({ exists: false, delete: remove });
-    // When / Then
-    await expect(deleteScan('file:///a.jpg')).resolves.toBeUndefined();
-    expect(remove).not.toHaveBeenCalled();
-  });
-
-  it('given the delete fails, when deleteScan is called, then it warns and does not throw', async () => {
-    // Given
-    mockFile({
-      exists: true,
-      delete: vi.fn(() => {
-        throw new Error('boom');
-      }),
-    });
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    // When / Then
-    await expect(deleteScan('file:///a.jpg')).resolves.toBeUndefined();
-    expect(warn).toHaveBeenCalled();
   });
 });
 

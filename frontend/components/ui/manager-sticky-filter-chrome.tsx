@@ -1,6 +1,5 @@
 import React, { useMemo } from 'react';
 import {
-  Platform,
   StyleSheet,
   View,
   type StyleProp,
@@ -8,6 +7,7 @@ import {
 } from 'react-native';
 
 import { APP_MENU_BAR_STICKY_OFFSET } from '@/components/ui/manager-layout';
+import { webSticky } from '@/components/ui/web-sticky-style';
 import { useColorPalette } from '@/lib/tenant/TenantThemeContext';
 
 export type ManagerStickyFilterChromeProps = {
@@ -42,9 +42,6 @@ export function ManagerStickyFilterChrome({
 }: ManagerStickyFilterChromeProps) {
   const palette = useColorPalette();
   const content = React.Children.toArray(children).filter((child) => {
-    if (child == null || child === false || child === true) {
-      return false;
-    }
     if (typeof child === 'string' && child.trim() === '') {
       return false;
     }
@@ -62,12 +59,7 @@ export function ManagerStickyFilterChrome({
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderBottomColor: palette.border,
           zIndex: 5,
-          ...(Platform.OS === 'web'
-            ? ({
-                position: 'sticky',
-                top: APP_MENU_BAR_STICKY_OFFSET,
-              } as const)
-            : {}),
+          ...webSticky({ top: APP_MENU_BAR_STICKY_OFFSET }),
         },
       }),
     [palette]

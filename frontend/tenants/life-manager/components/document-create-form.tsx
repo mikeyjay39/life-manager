@@ -38,6 +38,7 @@ import {
 } from './document-create-form-utils';
 import { DocumentExtractControls } from './document-extract-controls';
 import { appendPickedFile, useDocumentExtraction } from './use-document-extraction';
+import { usePickedFile } from './use-picked-file';
 
 async function assetToFile(asset: DocumentPickerAsset): Promise<File> {
   const filename = asset.name?.trim() || 'upload';
@@ -133,18 +134,25 @@ async function readResponseOrThrow(response: Response): Promise<string> {
  *     --> Extract: pick image or PDF | cancel --> [*]
  *     --> Scan: captureScan | canceled --> [*]
  *                           | permission_denied / unsupported --> error banner --> [*]
- *     --> size > max_file_bytes --> error banner --> (scan: deleteScan) --> [*]
+ *     --> size > max_file_bytes --> error banner --> (extract file or scan: deleteCachedFile) --> [*]
  *     --> POST /documents/extract (Submit disabled; fields editable)
  *         | unmounted --> ignore --> [*]
  *         | error --> body has limits (429 / 502 / 504)? set limits
  *                   --> error banner; keep values
  *         | 200 { fields, limits } --> set limits
  *                   --> mergeExtractedFields (empty fields only) --> banner
- *     --> request ends --> scan: deleteScan(uri) --> [*]
- * resetForm / Submit / unmount (no request in flight) --> deleteScan(current scan)
+ *     --> request ends --> extract file or scan: deleteCachedFile(uri) --> [*]
+ * resetForm / Submit / unmount (no request in flight) --> deleteCachedFile(current scan)
  * ```
  * The POST body carries the limits, so the form sends no second limits GET.
  * The extract file and the scan are not the attached file: `pickedFile` does not change.
+ *
+ * Attached file cache copy (`usePickedFile`):
+ * ```
+ * pick file --> replace: deleteCachedFile(previous file, when the uri differs)
+ * Clear / resetForm (success, reset) / unmount --> deleteCachedFile(attached file)
+ * submit fails --> keep file (retry reads it; web reuses uploadedProtonFileRef)
+ * ```
  *
  * Draft mode has no device-file multipart upload, so it offers an attached
  * file only on web with a Proton session.
@@ -161,7 +169,7 @@ export default function DocumentCreateForm({
   const [tagsInput, setTagsInput] = useState(initialTags);
   const [issuedDateInput, setIssuedDateInput] = useState('');
   const [expireDateInput, setExpireDateInput] = useState('');
-  const [pickedFile, setPickedFile] = useState<DocumentPickerAsset | null>(null);
+  const [pickedFile, setPickedFile] = usePickedFile();
   const [loading, setLoading] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const { token, handleUnauthorized } = useAuth();

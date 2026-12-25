@@ -9,5 +9,3 @@ export function isScanAvailable(): boolean {
 export async function captureScan(): Promise<CaptureScanResult> {
   return { status: 'unsupported' };
 }
-
-export async function deleteScan(_uri: string): Promise<void> {}

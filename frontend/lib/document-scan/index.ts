@@ -52,13 +52,3 @@ function readFileSize(uri: string): number | undefined {
     return undefined;
   }
 }
-
-export async function deleteScan(uri: string): Promise<void> {
-  try {
-    const file = new File(uri);
-    if (!file.exists) return; // Already gone is not an error.
-    file.delete();
-  } catch (err: unknown) {
-    console.warn('Could not delete the scan file.', err);
-  }
-}
