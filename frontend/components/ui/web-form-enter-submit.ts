@@ -1,6 +1,13 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import { Platform } from 'react-native';
 
+// Structural type: a DOM element on web, a plain object in tests.
+type WebKeyTarget = {
+  tagName?: string;
+  isContentEditable?: boolean;
+  getAttribute?: (name: string) => string | null;
+};
+
 type WebKeyEvent = {
   key?: string;
   keyCode?: number;
@@ -9,7 +16,7 @@ type WebKeyEvent = {
   preventDefault?: () => void;
   metaKey?: boolean;
   ctrlKey?: boolean;
-  target?: EventTarget | null;
+  target?: WebKeyTarget | null;
   nativeEvent?: {
     key?: string;
     keyCode?: number;
@@ -18,7 +25,7 @@ type WebKeyEvent = {
     preventDefault?: () => void;
     metaKey?: boolean;
     ctrlKey?: boolean;
-    target?: EventTarget | null;
+    target?: WebKeyTarget | null;
   };
 };
 
@@ -26,7 +33,7 @@ function readKey(event: WebKeyEvent): string | undefined {
   return event.key ?? event.nativeEvent?.key;
 }
 
-function readTarget(event: WebKeyEvent): EventTarget | null | undefined {
+function readTarget(event: WebKeyEvent): WebKeyTarget | null | undefined {
   return event.target ?? event.nativeEvent?.target;
 }
 
@@ -40,16 +47,12 @@ function isImeComposing(event: WebKeyEvent): boolean {
 }
 
 function fieldKind(
-  target: EventTarget | null | undefined
+  target: WebKeyTarget | null | undefined
 ): 'single' | 'multiline' | 'other' {
   if (target == null || typeof target !== 'object') {
     return 'other';
   }
-  const el = target as {
-    tagName?: string;
-    isContentEditable?: boolean;
-    getAttribute?: (name: string) => string | null;
-  };
+  const el = target;
   const tag = el.tagName?.toLowerCase();
   if (tag === 'textarea' || el.getAttribute?.('aria-multiline') === 'true') {
     return 'multiline';

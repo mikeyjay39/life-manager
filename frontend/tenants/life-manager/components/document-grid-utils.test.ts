@@ -92,6 +92,7 @@ describe('document cell formatters', () => {
       created_at: '2026-07-11T00:00:00',
       issued_date: null,
       expire_date: '2026-06-01T00:00:00',
+      storage: null,
     };
     expect(formatDocumentCellValue(doc, 'title')).toBe('(Untitled)');
     expect(formatDocumentCellValue(doc, 'tags')).toBe('work');

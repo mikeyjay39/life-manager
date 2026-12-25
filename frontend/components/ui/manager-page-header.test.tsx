@@ -50,7 +50,7 @@ describe('ManagerPageHeader', () => {
     expect(flat.fontWeight).toBe(TYPE_SCALE.pageTitle.fontWeight);
     expect(flat.fontFamily).toBe(Fonts.sans);
     expect(TYPE_SCALE.pageTitle.fontSize).toBeGreaterThan(
-      TYPE_SCALE.sectionTitle.fontSize
+      TYPE_SCALE.sectionTitle.fontSize ?? 0
     );
   });
 

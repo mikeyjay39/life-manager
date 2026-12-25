@@ -42,7 +42,7 @@ function cellFlexAt(rowTestId: string, index: number): number | undefined {
   const child = (
     cells as { props?: { children?: unknown } }
   ).props?.children;
-  const list = React.Children.toArray(child);
+  const list = React.Children.toArray(child as React.ReactNode);
   const wrapper = list[index] as { props?: { style?: unknown } } | undefined;
   return styleFlex(wrapper?.props?.style);
 }

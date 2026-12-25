@@ -1,10 +1,11 @@
 import { router, usePathname } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { webFocusRingStyle } from '@/components/ui/web-focus-ring';
+import { webSticky } from '@/components/ui/web-sticky-style';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTenant } from '@/lib/tenant/TenantContext';
 import { useColorPalette } from '@/lib/tenant/TenantThemeContext';
@@ -78,13 +79,7 @@ export default function AppMenuBar() {
           backgroundColor: palette.surface,
           borderBottomWidth: 1,
           borderBottomColor: palette.border,
-          ...(Platform.OS === 'web'
-            ? ({
-                position: 'sticky',
-                top: 0,
-                zIndex: 10,
-              } as const)
-            : {}),
+          ...webSticky({ top: 0, zIndex: 10 }),
         },
         item: menuChrome.item,
         itemActive: menuChrome.itemActive,

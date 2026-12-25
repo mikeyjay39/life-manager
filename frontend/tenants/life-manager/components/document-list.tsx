@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/manager-feedback';
 import { ManagerListSkeleton } from '@/components/ui/manager-list-skeleton';
 import { ManagerStickyFilterChrome } from '@/components/ui/manager-sticky-filter-chrome';
+import { webSticky } from '@/components/ui/web-sticky-style';
 import { useAuth } from '@/contexts/AuthContext';
 import { useProtonConnect } from '@/contexts/ProtonConnectContext';
 import { useWebEscapeClose } from '@/hooks/use-web-escape-close';
@@ -239,24 +240,12 @@ export default function DocumentList({
           fontWeight: '600',
           color: palette.text,
           flexShrink: 1,
-          ...(Platform.OS === 'web'
-            ? ({
-                position: 'sticky',
-                left: 0,
-                backgroundColor: palette.background,
-              } as const)
-            : {}),
+          ...webSticky({ left: 0, backgroundColor: palette.background }),
         },
         refreshButton: {
           paddingVertical: 8,
           paddingHorizontal: 12,
-          ...(Platform.OS === 'web'
-            ? ({
-                position: 'sticky',
-                right: 0,
-                backgroundColor: palette.background,
-              } as const)
-            : {}),
+          ...webSticky({ right: 0, backgroundColor: palette.background }),
         },
         refreshButtonText: {
           fontSize: 14,
