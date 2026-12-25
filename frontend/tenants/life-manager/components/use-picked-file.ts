@@ -9,6 +9,7 @@ import { deleteCachedFile } from '@/lib/cached-file';
  * the file, so a retry can read it again. Only these events delete the copy:
  * replace with another uri, clear, success, cancel, close, and unmount.
  * Success, cancel, and close call the setter with null.
+ * The system picker can return after the host unmounts. That file is deleted at once.
  */
 export function usePickedFile(): [
   DocumentPickerAsset | null,
@@ -16,8 +17,13 @@ export function usePickedFile(): [
 ] {
   const [pickedFile, setPickedFile] = useState<DocumentPickerAsset | null>(null);
   const currentRef = useRef<DocumentPickerAsset | null>(null);
+  const mountedRef = useRef(true);
 
   const replacePickedFile = useCallback((next: DocumentPickerAsset | null) => {
+    if (!mountedRef.current) {
+      if (next) void deleteCachedFile(next.uri);
+      return;
+    }
     const previous = currentRef.current;
     currentRef.current = next;
     setPickedFile(next);
@@ -29,6 +35,7 @@ export function usePickedFile(): [
 
   useEffect(
     () => () => {
+      mountedRef.current = false;
       const current = currentRef.current;
       if (current) void deleteCachedFile(current.uri);
     },

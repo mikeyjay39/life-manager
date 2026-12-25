@@ -687,6 +687,34 @@ describe('DocumentCreateForm draft mode', () => {
     expect(onDraft.mock.calls[1][0].storage).toEqual(onDraft.mock.calls[0][0].storage);
   });
 
+  it('given the create request fails after the Proton upload when submitted again then reuses the upload', async () => {
+    // Given web with Proton and a create request that fails once
+    useWebWithProtonSession();
+    let createAttempts = 0;
+    mockApiRoutes({
+      create: () => (createAttempts++ === 0 ? jsonResponse({}, 500) : jsonResponse(createdDto, 201)),
+    });
+    renderDocumentCreateForm();
+    fillRequiredFields();
+    await pickDraftFile();
+    // When the user submits and the create request fails
+    submitForm();
+    await waitFor(() => {
+      expect(createCalls()).toHaveLength(1);
+    });
+    await waitFor(() => {
+      expect(screen.getByText('policy.pdf')).toBeTruthy();
+    });
+    // When the user submits again
+    submitForm();
+    // Then the second request sends the same Proton file with no second upload
+    await waitFor(() => {
+      expect(createCalls()).toHaveLength(2);
+    });
+    expect(mockUploadToLifeManagerFolder).toHaveBeenCalledTimes(1);
+    expect(createCalls()[1][1]?.body).toEqual(createCalls()[0][1]?.body);
+  });
+
   it('given onDraft is pending when shown then the form reports that it submits', async () => {
     // Given a parent write that does not finish yet
     let finishDraft: () => void = () => {};

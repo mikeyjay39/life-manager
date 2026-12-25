@@ -454,10 +454,16 @@ export default function DocumentList({
     resetExtraction();
   }, [dismiss, resetExtraction]);
 
+  // Closing deletes the attached cache copy. Wait for the save, which reads that file.
+  const requestClose = useCallback(() => {
+    if (saving) return;
+    closeModal();
+  }, [saving, closeModal]);
+
   // Skip while ConfirmDialog owns Escape (delete confirm).
   useWebEscapeClose(
     selected !== null && !deleteDialogVisible && overwriteProposal === null,
-    closeModal
+    requestClose
   );
 
   useEffect(() => {
@@ -919,7 +925,7 @@ export default function DocumentList({
         visible={selected !== null}
         animationType="fade"
         transparent
-        onRequestClose={closeModal}
+        onRequestClose={requestClose}
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>

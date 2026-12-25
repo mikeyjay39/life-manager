@@ -1,6 +1,6 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
-import { Alert, Platform } from 'react-native';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react-native';
+import { Alert, Modal, Platform } from 'react-native';
 import DocumentList, { parseDocumentDto } from './document-list';
 import { useAuth } from '@/contexts/AuthContext';
 import { useProtonConnect } from '@/contexts/ProtonConnectContext';
@@ -1368,9 +1368,17 @@ describe('DocumentList edit form extraction', () => {
     const uriA = 'file:///cache/DocumentPicker/a.pdf';
     const uriB = 'file:///cache/DocumentPicker/b.pdf';
 
+    const originalPlatformOs = Object.getOwnPropertyDescriptor(Platform, 'OS');
+
     beforeEach(() => {
       // Earlier suites leave Platform.OS on web. Cache cleanup is the native path.
       Object.defineProperty(Platform, 'OS', { configurable: true, get: () => 'ios' });
+    });
+
+    afterEach(() => {
+      if (originalPlatformOs) {
+        Object.defineProperty(Platform, 'OS', originalPlatformOs);
+      }
     });
 
     // The fixture document has no content, and Save needs content.
@@ -1431,6 +1439,30 @@ describe('DocumentList edit form extraction', () => {
       fireEvent.press(screen.getByLabelText('Close document'));
       expect(mockDeleteCachedFile).toHaveBeenCalledTimes(1);
       expect(mockDeleteCachedFile).toHaveBeenCalledWith(uriA);
+    });
+
+    it('given a save in flight, when the system asks to close the modal, then it keeps the file until the save ends', async () => {
+      const save = pending();
+      mockApiRoutes({ extract: extractResponse, other: () => save.promise });
+      await openEditForm();
+      fillContent();
+      await pickAttachment(uriA, 'a.pdf');
+      fireEvent.press(screen.getByLabelText('Save document'));
+      await waitFor(() => {
+        expect(isDisabled('Save document')).toBe(true);
+      });
+      // When the user presses Android back during the save
+      const modal = screen.UNSAFE_getAllByType(Modal).find((m) => m.props.visible);
+      act(() => modal?.props.onRequestClose());
+      // Then the copy stays for the upload
+      expect(mockDeleteCachedFile).not.toHaveBeenCalled();
+      // When the save ends
+      await act(async () => save.resolve(savedResponse()));
+      // Then the success path deletes the copy once
+      await waitFor(() => {
+        expect(mockDeleteCachedFile).toHaveBeenCalledWith(uriA);
+      });
+      expect(mockDeleteCachedFile).toHaveBeenCalledTimes(1);
     });
 
     it('given file A, when the user picks file B, then it deletes A and keeps B', async () => {

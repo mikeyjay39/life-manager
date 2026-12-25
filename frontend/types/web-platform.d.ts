@@ -16,7 +16,9 @@ declare module 'react-native' {
 }
 
 declare global {
-  // Uint8Array base64 and hex helpers (ES2026). The @protontech packages use them.
+  // Uint8Array base64 and hex helpers (ES2026). The @protontech packages use them,
+  // so the declarations must be global. Browsers provide these methods. Hermes does not.
+  // Call them only from web code (`*.web.ts`).
   interface Uint8Array {
     toBase64(options?: { alphabet?: 'base64' | 'base64url'; omitPadding?: boolean }): string;
     toHex(): string;

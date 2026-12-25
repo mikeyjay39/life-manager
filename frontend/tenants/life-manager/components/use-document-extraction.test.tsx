@@ -381,14 +381,14 @@ describe('useDocumentExtraction', () => {
       expect(mockDeleteCachedFile).toHaveBeenCalledWith(assetUri);
     });
 
-    it('given a reset while the picker is open, when the asset returns, then it deletes the file and sends no request', async () => {
+    it.each(['reset', 'unmount'] as const)('given a %s while the picker is open, when the asset returns, then it deletes the file and sends no request', async (exit) => {
       let resolvePicker!: (value: Awaited<ReturnType<typeof DocumentPicker.getDocumentAsync>>) => void;
       mockGetDocumentAsync.mockReturnValue(
         new Promise((r) => {
           resolvePicker = r;
         })
       );
-      const { result } = renderExtraction();
+      const { result, unmount } = renderExtraction();
       await waitFor(() => {
         expect(result.current.limits).not.toBeNull();
       });
@@ -397,7 +397,11 @@ describe('useDocumentExtraction', () => {
         run = result.current.extractFromFile();
       });
       act(() => {
-        result.current.reset();
+        if (exit === 'reset') {
+          result.current.reset();
+        } else {
+          unmount();
+        }
       });
       await act(async () => {
         resolvePicker({

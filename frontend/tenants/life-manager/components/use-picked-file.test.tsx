@@ -56,6 +56,15 @@ describe('usePickedFile', () => {
     expect(mockDeleteCachedFile).toHaveBeenCalledWith(assetA.uri);
   });
 
+  it('given the host unmounted, when the picker returns a file, then it deletes that file', () => {
+    const { result, unmount } = renderHook(() => usePickedFile());
+    const setPickedFile = result.current[1];
+    unmount();
+    act(() => setPickedFile(assetA));
+    expect(mockDeleteCachedFile).toHaveBeenCalledTimes(1);
+    expect(mockDeleteCachedFile).toHaveBeenCalledWith(assetA.uri);
+  });
+
   it('given no file, when the host unmounts, then it deletes nothing', () => {
     const { unmount } = renderHook(() => usePickedFile());
     unmount();
