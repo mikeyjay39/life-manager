@@ -1,6 +1,7 @@
 use diesel::prelude::*;
 use uuid::Uuid;
 
+use crate::domain::tenant::Tenant;
 use crate::domain::{email_token::EmailTokenRecord, email_token_purpose::EmailTokenPurpose};
 
 #[derive(Queryable, Selectable, Debug, Clone)]
@@ -38,7 +39,7 @@ impl EmailTokenEntity {
         Some(EmailTokenRecord {
             id,
             user_id,
-            tenant: self.tenant,
+            tenant: Tenant::new(self.tenant),
             purpose,
             token_hash: self.token_hash,
             expires_at: self.expires_at,

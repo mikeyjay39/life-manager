@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use auth::{AuthState, AuthStateBuilder, TermsPolicy};
+use auth::{AuthState, AuthStateBuilder, Tenant, TermsPolicy};
 use deadpool_diesel::sqlite::Pool;
 
 use crate::LIFE_MANAGER_TERMS_VERSION;
@@ -87,7 +87,7 @@ impl LifeManagerStateBuilder {
             None => {
                 AuthStateBuilder::new()
                     .with_terms_policy(TermsPolicy::new(LIFE_MANAGER_TERMS_VERSION))
-                    .build("life-manager".to_string(), pool.clone())
+                    .build(Tenant::new("life-manager"), pool.clone())
                     .await?
             }
         };

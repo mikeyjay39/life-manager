@@ -94,6 +94,7 @@ mod tests {
 
     use super::*;
     use crate::domain::jwt::{TermsAcceptanceToken, UnverifiedToken};
+    use crate::domain::tenant::Tenant;
     use crate::{
         AuthStateBuilder,
         domain::{
@@ -132,7 +133,7 @@ mod tests {
     async fn given_terms_auth_state(pool: Arc<Pool>) -> AuthState {
         AuthStateBuilder::new()
             .with_terms_policy(TermsPolicy::new(CURRENT_TERMS_VERSION))
-            .build("life-manager".to_string(), pool)
+            .build(Tenant::new("life-manager"), pool)
             .await
             .expect("build auth state")
     }
@@ -201,7 +202,7 @@ mod tests {
             .verify_session()
             .expect("Token should verify");
         assert_eq!(claims.sub, user_id);
-        assert_eq!(claims.tenant, "life-manager");
+        assert_eq!(claims.tenant, Tenant::new("life-manager"));
         let (version, accepted_at) = get_terms_acceptance(&pool, EMAIL)
             .await
             .expect("read terms");
@@ -235,7 +236,7 @@ mod tests {
         // Given
         let (pool, user_id) = given_pool_with_user("life-manager", true).await;
         let auth_state = given_terms_auth_state(pool.clone()).await;
-        let session_token = Jwt::issue(user_id, "life-manager".to_string())
+        let session_token = Jwt::issue(user_id, Tenant::new("life-manager"))
             .expect("issue jwt")
             .into_string();
 
@@ -403,7 +404,7 @@ mod tests {
         // Given
         let (pool, user_id) = given_pool_with_user("life-manager", true).await;
         let auth_state = AuthStateBuilder::new()
-            .build("life-manager".to_string(), pool.clone())
+            .build(Tenant::new("life-manager"), pool.clone())
             .await
             .expect("build auth state");
         let headers = bearer(&login_terms_token(&pool, user_id).await);

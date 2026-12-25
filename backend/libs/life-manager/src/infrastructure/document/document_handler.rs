@@ -372,6 +372,7 @@ mod tests {
 
     use super::*;
     use async_trait::async_trait;
+    use auth::Tenant;
     use axum::body::{Body, to_bytes};
     use axum::extract::FromRequest;
     use axum::http::{Request, StatusCode};
@@ -483,7 +484,7 @@ mod tests {
         let multipart = Multipart::from_request(request, &()).await.unwrap();
         let auth_user = AuthUser {
             user_id: Uuid::new_v4(),
-            tenant: "test-tenant".to_string(),
+            tenant: Tenant::new("test-tenant"),
         };
         let response = create_document(
             auth_user,
@@ -763,7 +764,7 @@ mod tests {
         } = given_user_and_documents().await;
         let other_user = AuthUser {
             user_id: Uuid::new_v4(),
-            tenant: "test-tenant".to_string(),
+            tenant: Tenant::new("test-tenant"),
         };
 
         let response = get_document(
@@ -838,7 +839,7 @@ mod tests {
         } = given_user_and_documents().await;
         let other_user = AuthUser {
             user_id: Uuid::new_v4(),
-            tenant: "test-tenant".to_string(),
+            tenant: Tenant::new("test-tenant"),
         };
 
         let response = delete_document(
@@ -909,7 +910,7 @@ mod tests {
         } = given_user_and_documents().await;
         let other_user = AuthUser {
             user_id: Uuid::new_v4(),
-            tenant: "test-tenant".to_string(),
+            tenant: Tenant::new("test-tenant"),
         };
 
         let payload = UpdateDocumentCommandDto {
@@ -1228,7 +1229,7 @@ mod tests {
     async fn given_user_and_documents() -> GivenUserAndDocuments {
         let auth_user = AuthUser {
             user_id: Uuid::new_v4(),
-            tenant: "test-tenant".to_string(),
+            tenant: Tenant::new("test-tenant"),
         };
         let document1 = Document::new("Test Document", "This is test content.", auth_user.user_id);
         let document2 = Document::new(
@@ -1285,7 +1286,7 @@ mod tests {
     fn test_auth_user() -> AuthUser {
         AuthUser {
             user_id: Uuid::new_v4(),
-            tenant: "test-tenant".to_string(),
+            tenant: Tenant::new("test-tenant"),
         }
     }
 

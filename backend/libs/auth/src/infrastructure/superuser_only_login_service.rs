@@ -4,6 +4,7 @@ use anyhow::Context;
 use async_trait::async_trait;
 use uuid::Uuid;
 
+use crate::domain::tenant::Tenant;
 use crate::{
     domain::{
         login_credentials::LoginCredentials,
@@ -21,11 +22,11 @@ pub struct SuperuserOnlyLoginService {
     admin_username: String,
     admin_password: String,
     admin_user_id: Uuid,
-    tenant: String,
+    tenant: Tenant,
 }
 
 impl SuperuserOnlyLoginService {
-    pub fn new(admin_username: String, admin_password: String, tenant: String) -> Self {
+    pub fn new(admin_username: String, admin_password: String, tenant: Tenant) -> Self {
         SuperuserOnlyLoginService {
             admin_username,
             admin_password,
@@ -34,7 +35,7 @@ impl SuperuserOnlyLoginService {
         }
     }
 
-    pub fn from_env_with_tenant(tenant: String) -> anyhow::Result<Self> {
+    pub fn from_env_with_tenant(tenant: Tenant) -> anyhow::Result<Self> {
         Ok(Self::new(
             env::var("ADMIN_USERNAME").context("ADMIN_USERNAME must be set")?,
             env::var("ADMIN_PASSWORD").context("ADMIN_PASSWORD must be set")?,
@@ -75,7 +76,7 @@ mod tests {
         let service = SuperuserOnlyLoginService::new(
             "admin".to_string(),
             "password".to_string(),
-            "test_tenant".to_string(),
+            Tenant::new("test_tenant"),
         );
         let login_req = LoginCredentials {
             username: "admin".to_string(),
@@ -86,6 +87,6 @@ mod tests {
             panic!("expected SignedIn, got {outcome:?}");
         };
         assert_eq!(signed_in.user_id, admin_user_uuid());
-        assert_eq!(signed_in.tenant, "test_tenant");
+        assert_eq!(signed_in.tenant, Tenant::new("test_tenant"));
     }
 }

@@ -43,6 +43,7 @@ mod tests {
     use axum::Json;
 
     use super::*;
+    use crate::domain::tenant::Tenant;
     use crate::{
         AuthStateBuilder, infrastructure::db::test_pool,
         infrastructure::verify_email_api_types::VerifyEmailRequestDto,
@@ -63,7 +64,7 @@ mod tests {
         init_test_env();
         // Given
         let auth_state = AuthStateBuilder::new()
-            .build("life-manager".to_string(), test_pool())
+            .build(Tenant::new("life-manager"), test_pool())
             .await
             .expect("build auth state");
         let req = VerifyEmailRequestDto {

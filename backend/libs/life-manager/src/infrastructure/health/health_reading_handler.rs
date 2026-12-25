@@ -195,11 +195,12 @@ mod tests {
     use crate::infrastructure::health::health_member_api_types::CreateHealthMemberCommandDto;
     use crate::infrastructure::health::health_member_handler::create_health_member;
     use crate::infrastructure::health::health_member_state::HealthMemberState;
+    use auth::Tenant;
 
     fn test_auth_user() -> AuthUser {
         AuthUser {
             user_id: Uuid::new_v4(),
-            tenant: "life-manager".to_string(),
+            tenant: Tenant::new("life-manager"),
         }
     }
 

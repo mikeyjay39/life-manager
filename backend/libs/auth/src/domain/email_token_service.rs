@@ -3,6 +3,7 @@ use std::sync::Arc;
 use chrono::Utc;
 use uuid::Uuid;
 
+use crate::domain::tenant::Tenant;
 use crate::domain::{
     email_token::{EmailTokenError, EmailTokenRecord, NewEmailToken},
     email_token_purpose::EmailTokenPurpose,
@@ -48,7 +49,7 @@ impl EmailTokenService {
     pub async fn issue(
         &self,
         user_id: Uuid,
-        tenant: &str,
+        tenant: &Tenant,
         purpose: EmailTokenPurpose,
     ) -> Result<String, EmailTokenError> {
         let now = Utc::now().naive_utc();
@@ -60,7 +61,7 @@ impl EmailTokenService {
             .issue_replacing_unused(NewEmailToken {
                 id: Uuid::new_v4(),
                 user_id,
-                tenant: tenant.to_string(),
+                tenant: tenant.clone(),
                 purpose,
                 token_hash,
                 expires_at,
@@ -242,7 +243,11 @@ mod tests {
 
         // When
         let raw = service
-            .issue(user_id, "life-manager", EmailTokenPurpose::SignupVerify)
+            .issue(
+                user_id,
+                &Tenant::new("life-manager"),
+                EmailTokenPurpose::SignupVerify,
+            )
             .await
             .expect("issue");
 
@@ -266,7 +271,11 @@ mod tests {
         let user_id = Uuid::new_v4();
         let (service, _) = given_service("consume-once-token");
         let raw = service
-            .issue(user_id, "life-manager", EmailTokenPurpose::SignupVerify)
+            .issue(
+                user_id,
+                &Tenant::new("life-manager"),
+                EmailTokenPurpose::SignupVerify,
+            )
             .await
             .expect("issue");
 
@@ -288,7 +297,7 @@ mod tests {
         repo.rows.lock().unwrap().push(EmailTokenRecord {
             id: Uuid::new_v4(),
             user_id,
-            tenant: "life-manager".to_string(),
+            tenant: Tenant::new("life-manager"),
             purpose: EmailTokenPurpose::SignupVerify,
             token_hash: "hash:expired-token".to_string(),
             expires_at: now - Duration::seconds(1),
@@ -311,7 +320,11 @@ mod tests {
         let user_id = Uuid::new_v4();
         let (service, _) = given_service("reset-token");
         let raw = service
-            .issue(user_id, "life-manager", EmailTokenPurpose::PasswordReset)
+            .issue(
+                user_id,
+                &Tenant::new("life-manager"),
+                EmailTokenPurpose::PasswordReset,
+            )
             .await
             .expect("issue");
 
@@ -328,7 +341,11 @@ mod tests {
         let user_id = Uuid::new_v4();
         let (service, repo) = given_service("first-token");
         let first = service
-            .issue(user_id, "life-manager", EmailTokenPurpose::SignupVerify)
+            .issue(
+                user_id,
+                &Tenant::new("life-manager"),
+                EmailTokenPurpose::SignupVerify,
+            )
             .await
             .expect("first issue");
         // Switch generator for second issue by rebuilding service with same repo.
@@ -342,7 +359,11 @@ mod tests {
 
         // When
         let second = service
-            .issue(user_id, "life-manager", EmailTokenPurpose::SignupVerify)
+            .issue(
+                user_id,
+                &Tenant::new("life-manager"),
+                EmailTokenPurpose::SignupVerify,
+            )
             .await
             .expect("second issue");
 

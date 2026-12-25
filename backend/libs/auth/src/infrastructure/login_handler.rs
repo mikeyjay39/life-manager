@@ -79,6 +79,7 @@ mod tests {
     use deadpool_diesel::sqlite::Pool;
 
     use super::*;
+    use crate::domain::tenant::Tenant;
     use crate::{
         AuthStateBuilder,
         domain::{jwt::UnverifiedToken, terms_policy::TermsPolicy},
@@ -103,7 +104,7 @@ mod tests {
 
     async fn given_auth_state(tenant: &str) -> AuthState {
         AuthStateBuilder::new()
-            .build(tenant.to_string(), test_pool())
+            .build(Tenant::new(tenant), test_pool())
             .await
             .expect("build auth state")
     }
@@ -162,7 +163,7 @@ mod tests {
             .await
             .expect("insert user");
         let auth_state = AuthStateBuilder::new()
-            .build("life-manager".to_string(), pool)
+            .build(Tenant::new("life-manager"), pool)
             .await
             .expect("build auth state");
         let req = LoginRequestDto {
@@ -192,7 +193,7 @@ mod tests {
     async fn given_terms_auth_state(pool: Arc<Pool>, version: &str) -> AuthState {
         AuthStateBuilder::new()
             .with_terms_policy(TermsPolicy::new(version))
-            .build("life-manager".to_string(), pool)
+            .build(Tenant::new("life-manager"), pool)
             .await
             .expect("build auth state")
     }
@@ -230,7 +231,7 @@ mod tests {
         let claims = UnverifiedToken::new(terms_token.into_string())
             .verify_terms_acceptance()
             .expect("Terms token should verify");
-        assert_eq!(claims.tenant, "life-manager");
+        assert_eq!(claims.tenant, Tenant::new("life-manager"));
     }
 
     #[tokio::test]
@@ -325,7 +326,7 @@ mod tests {
         // Given
         let pool = given_pool_with_user("user@example.com", "password123").await;
         let auth_state = AuthStateBuilder::new()
-            .build("life-manager".to_string(), pool)
+            .build(Tenant::new("life-manager"), pool)
             .await
             .expect("build auth state");
 

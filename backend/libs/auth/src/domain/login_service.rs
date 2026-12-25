@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use uuid::Uuid;
 
+use crate::domain::tenant::Tenant;
 use crate::domain::{
     jwt::{JwtIssueError, TermsAcceptanceToken},
     login_credentials::LoginCredentials,
@@ -10,7 +11,7 @@ use crate::domain::{
 #[derive(Debug)]
 pub struct SignedInLogin {
     pub user_id: Uuid,
-    pub tenant: String,
+    pub tenant: Tenant,
 }
 
 /// The password is correct, but the user must accept the current Terms first.

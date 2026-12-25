@@ -4,6 +4,7 @@ use auth::{AuthState, AuthStateBuilder};
 use deadpool_diesel::sqlite::Pool;
 
 use crate::infrastructure::db::{create_connection_pool, create_connection_pool_from_url};
+use auth::Tenant;
 
 #[derive(Clone)]
 pub struct TestTenantState {
@@ -47,7 +48,7 @@ impl TestTenantStateBuilder {
             Some(auth_state) => auth_state,
             None => {
                 AuthStateBuilder::new()
-                    .build("test-tenant".to_string(), pool)
+                    .build(Tenant::new("test-tenant"), pool)
                     .await?
             }
         };

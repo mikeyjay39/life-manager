@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+use crate::domain::tenant::Tenant;
 use crate::domain::terms_policy::TermsAcceptance;
 
 /**
@@ -9,7 +10,7 @@ use crate::domain::terms_policy::TermsAcceptance;
  */
 pub trait Principal: Sync + Send {
     fn user_id(&self) -> Uuid;
-    fn tenant(&self) -> &str;
+    fn tenant(&self) -> Tenant;
     fn password_hash(&self) -> &str;
     /// The Terms version the user accepted. None when the user never accepted Terms.
     fn terms_version(&self) -> Option<&str>;
@@ -67,7 +68,7 @@ pub trait PrincipalRepository: Sync + Send {
         &self,
         username: &str,
         password_hash: &str,
-        tenant: &str,
+        tenant: &Tenant,
         active: bool,
         terms_acceptance: Option<&TermsAcceptance>,
     ) -> Result<Uuid, CreateUserError>;
@@ -104,7 +105,7 @@ pub trait PrincipalRepository: Sync + Send {
 #[derive(Debug, Clone)]
 pub(crate) struct TestPrincipal {
     pub user_id: Uuid,
-    pub tenant: String,
+    pub tenant: Tenant,
     pub password_hash: String,
     pub terms_version: Option<String>,
 }
@@ -115,7 +116,7 @@ impl TestPrincipal {
     pub fn new(tenant: &str) -> Self {
         Self {
             user_id: Uuid::new_v4(),
-            tenant: tenant.to_string(),
+            tenant: Tenant::new(tenant),
             password_hash: "hash".to_string(),
             terms_version: None,
         }
@@ -128,8 +129,8 @@ impl Principal for TestPrincipal {
         self.user_id
     }
 
-    fn tenant(&self) -> &str {
-        &self.tenant
+    fn tenant(&self) -> Tenant {
+        self.tenant.clone()
     }
 
     fn password_hash(&self) -> &str {

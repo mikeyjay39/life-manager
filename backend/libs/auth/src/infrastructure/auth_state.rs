@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use deadpool_diesel::sqlite::Pool;
 
+use crate::domain::tenant::Tenant;
 use crate::{
     application::{
         auth_use_cases::AuthUseCases, principal_login_service::PrincipalLoginService,
@@ -78,7 +79,7 @@ impl AuthStateBuilder {
     ///         |
     ///         +--> AuthState { use_cases, email_sender, app_public_base_url }
     /// ```
-    pub async fn build(self, tenant: String, pool: Arc<Pool>) -> anyhow::Result<AuthState> {
+    pub async fn build(self, tenant: Tenant, pool: Arc<Pool>) -> anyhow::Result<AuthState> {
         jwt_secret()?;
         run_migrations(pool.as_ref()).await?;
         ensure_default_admin_user(&pool, &tenant).await?;

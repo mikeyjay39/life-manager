@@ -15,6 +15,7 @@ pub mod password_reset_service;
 pub mod principal;
 pub mod signup_command;
 pub mod signup_service;
+pub mod tenant;
 pub mod terms_acceptance_service;
 pub mod terms_policy;
 pub mod verify_email_service;

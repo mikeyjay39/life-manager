@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use backend_utils::{EmailAddress, EmailAddressError};
 use chrono::Utc;
 
+use crate::domain::tenant::Tenant;
 use crate::domain::{
     auth_password_hasher::AuthPasswordHasher,
     email_message::EmailMessage,
@@ -27,7 +28,7 @@ pub struct PrincipalSignupService {
     pub email_token_service: Arc<EmailTokenService>,
     pub email_sender: Arc<dyn EmailSender>,
     pub app_public_base_url: Option<String>,
-    pub tenant: String,
+    pub tenant: Tenant,
     /// None for tenants without Terms of Service. Then signup ignores `accepted_terms_version`.
     pub terms_policy: Option<TermsPolicy>,
 }
@@ -229,7 +230,7 @@ mod tests {
             &self,
             username: &str,
             _password_hash: &str,
-            _tenant: &str,
+            _tenant: &Tenant,
             active: bool,
             terms_acceptance: Option<&TermsAcceptance>,
         ) -> Result<Uuid, CreateUserError> {
@@ -414,7 +415,7 @@ mod tests {
             }),
             email_sender: email_sender.clone(),
             app_public_base_url: Some("https://life-manager.jeszenka.com".to_string()),
-            tenant: "life-manager".to_string(),
+            tenant: Tenant::new("life-manager"),
             terms_policy: Some(TermsPolicy::new(CURRENT_TERMS_VERSION)),
         };
         (service, principal_repository, email_sender)

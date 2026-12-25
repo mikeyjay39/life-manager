@@ -195,11 +195,12 @@ mod tests {
     use crate::application::health::health_member_repository::HealthMemberRepository;
     use crate::application::health::health_member_repository::tests::HealthMemberCollection;
     use crate::domain::health::health_member::HealthMember;
+    use auth::Tenant;
 
     fn test_auth_user() -> AuthUser {
         AuthUser {
             user_id: Uuid::new_v4(),
-            tenant: "life-manager".to_string(),
+            tenant: Tenant::new("life-manager"),
         }
     }
 

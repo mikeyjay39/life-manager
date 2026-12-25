@@ -116,6 +116,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
+    use crate::domain::tenant::Tenant;
     use crate::domain::{
         email_token::{EmailTokenRecord, NewEmailToken},
         email_token_repository::EmailTokenRepository,
@@ -228,7 +229,7 @@ mod tests {
             &self,
             _username: &str,
             _password_hash: &str,
-            _tenant: &str,
+            _tenant: &Tenant,
             _active: bool,
             _terms_acceptance: Option<&crate::domain::terms_policy::TermsAcceptance>,
         ) -> Result<Uuid, CreateUserError> {
@@ -284,7 +285,7 @@ mod tests {
         token_repo.rows.lock().unwrap().push(EmailTokenRecord {
             id: Uuid::new_v4(),
             user_id,
-            tenant: "life-manager".to_string(),
+            tenant: Tenant::new("life-manager"),
             purpose: EmailTokenPurpose::SignupVerify,
             token_hash: format!("hash:{raw}"),
             expires_at: now + Duration::hours(24),

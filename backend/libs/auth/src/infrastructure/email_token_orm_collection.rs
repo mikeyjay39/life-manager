@@ -36,7 +36,7 @@ impl EmailTokenRepository for EmailTokenOrmCollection {
         let entity = NewEmailTokenEntity {
             id: token.id.to_string(),
             user_id: token.user_id.to_string(),
-            tenant: token.tenant,
+            tenant: token.tenant.as_str().to_owned(),
             purpose: token.purpose.as_str().to_string(),
             token_hash: token.token_hash,
             expires_at: token.expires_at,
@@ -188,6 +188,7 @@ mod tests {
     use chrono::Duration;
 
     use super::*;
+    use crate::domain::tenant::Tenant;
     use crate::{
         domain::{email_token_service::EmailTokenService, opaque_token_hasher::OpaqueTokenHasher},
         infrastructure::{
@@ -226,7 +227,11 @@ mod tests {
 
         // When
         let raw = service
-            .issue(user_id, "life-manager", EmailTokenPurpose::SignupVerify)
+            .issue(
+                user_id,
+                &Tenant::new("life-manager"),
+                EmailTokenPurpose::SignupVerify,
+            )
             .await
             .expect("issue");
 
@@ -251,7 +256,11 @@ mod tests {
         // Given
         let (service, user_id, _) = given_service().await;
         let raw = service
-            .issue(user_id, "life-manager", EmailTokenPurpose::SignupVerify)
+            .issue(
+                user_id,
+                &Tenant::new("life-manager"),
+                EmailTokenPurpose::SignupVerify,
+            )
             .await
             .expect("issue");
 
@@ -269,7 +278,11 @@ mod tests {
         // Given
         let (service, user_id, _) = given_service().await;
         let raw = service
-            .issue(user_id, "life-manager", EmailTokenPurpose::PasswordReset)
+            .issue(
+                user_id,
+                &Tenant::new("life-manager"),
+                EmailTokenPurpose::PasswordReset,
+            )
             .await
             .expect("issue");
 
