@@ -12,7 +12,7 @@
       "supportsTablet": true
     },
     "android": {
-      "package": "com.jeszenka.lifemanager",
+      "package": "com.lifemancloud.lifemanager",
       "adaptiveIcon": {
         "backgroundColor": "#56C4F5",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

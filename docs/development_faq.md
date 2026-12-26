@@ -161,7 +161,7 @@ Build a standalone APK. It uses the prod backend `https://life-manager.jeszenka.
 Config:
 
 - Profile `production-apk` in `frontend/eas.json`.
-- `android.package` is `com.jeszenka.lifemanager` in `frontend/app.json`. Do not change it after a Play Store release.
+- `android.package` is `com.lifemancloud.lifemanager` in `frontend/app.json`. Do not change it after a Play Store release.
 - A native build needs the full origin in `EXPO_PUBLIC_API_BASE_URL`. An empty value works only on web behind the gateway.
 - `frontend/eas-config.test.ts` guards these values.
 
