@@ -18,7 +18,7 @@ if command -v jq >/dev/null 2>&1; then
     jq '[.[] | select(.default == true)] | length' "${TENANTS_FILE}"
   }
   duplicate_hostnames() {
-    jq -r '[.[].hostname] | group_by(.) | map(select(length > 1) | .[0]) | .[]' "${TENANTS_FILE}"
+    jq -r '[.[] | .hostname, (.aliases // [])[]] | group_by(.) | map(select(length > 1) | .[0]) | .[]' "${TENANTS_FILE}"
   }
 elif command -v python3 >/dev/null 2>&1; then
   read_tenants() {
@@ -42,7 +42,7 @@ print(sum(1 for t in tenants if t.get("default") is True))
     python3 -c '
 import json, sys
 from collections import Counter
-hosts = [t["hostname"] for t in json.load(open(sys.argv[1]))]
+hosts = [h for t in json.load(open(sys.argv[1])) for h in [t["hostname"], *t.get("aliases", [])]]
 for host, count in Counter(hosts).items():
     if count > 1:
         print(host)
@@ -76,6 +76,15 @@ tenant_field() {
   python3 -c 'import json,sys; print(json.loads(sys.argv[1])[sys.argv[2]])' "$1" "$2"
 }
 
+# The primary hostname, then each alias. Each one gets its own vhosts and cert.
+tenant_hostnames() {
+  python3 -c '
+import json, sys
+tenant = json.loads(sys.argv[1])
+print(*[tenant["hostname"], *tenant.get("aliases", [])], sep="\n")
+' "$1"
+}
+
 # Validate JSON shape and cross-check frontend hostnames.
 while IFS= read -r tenant; do
   id="$(tenant_field "${tenant}" id)"
@@ -101,10 +110,12 @@ while IFS= read -r tenant; do
     echo "error: missing frontend meta ${meta_file}" >&2
     exit 1
   fi
-  if ! grep -q "'${hostname}'" "${meta_file}" && ! grep -q "\"${hostname}\"" "${meta_file}"; then
-    echo "error: ${meta_file} must list hostname '${hostname}' in hostnames" >&2
-    exit 1
-  fi
+  while IFS= read -r served_hostname; do
+    if ! grep -q "'${served_hostname}'" "${meta_file}" && ! grep -q "\"${served_hostname}\"" "${meta_file}"; then
+      echo "error: ${meta_file} must list hostname '${served_hostname}' in hostnames" >&2
+      exit 1
+    fi
+  done <<<"$(tenant_hostnames "${tenant}")"
 done < <(read_tenants)
 
 # Duplicate hostname check.
@@ -144,6 +155,7 @@ HEADER
       default_hostname="${hostname}"
     fi
 
+    while IFS= read -r hostname; do
     # Named tenants only — unknown Host / bare IP hits the catch-all below (return 444).
     cat <<BLOCK
 server {
@@ -215,6 +227,7 @@ server {
 }
 
 BLOCK
+    done <<<"$(tenant_hostnames "${tenant}")"
   done < <(read_tenants)
 
   if [[ -z "${default_hostname}" ]]; then

@@ -83,6 +83,74 @@ server {
 
 server {
     listen 80;
+    server_name lifemancloud.com;
+
+    # HTTP-01: serve challenges on plain HTTP; do not redirect this path to HTTPS.
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type text/plain;
+    }
+
+    include /etc/nginx/snippets/drop-junk-locations.conf;
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    server_name lifemancloud.com;
+
+    ssl_certificate /etc/letsencrypt/live/lifemancloud.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/lifemancloud.com/privkey.pem;
+
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers on;
+    ssl_ciphers HIGH:!aNULL:!MD5;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type text/plain;
+    }
+
+    include /etc/nginx/snippets/drop-junk-locations.conf;
+
+    location /life-manager/api {
+        limit_req zone=api burst=20 nodelay;
+        # Document extract uploads (POST .../documents/extract). This is a transport
+        # ceiling only; the real file limit is max_file_bytes in the database.
+        client_max_body_size 25m;
+        proxy_pass http://life-manager:${APP_PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /api {
+        limit_req zone=api burst=20 nodelay;
+        proxy_pass http://life-manager:${APP_PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location / {
+        proxy_pass http://frontend:80;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+
+server {
+    listen 80;
     server_name test-tenant.jeszenka.com;
 
     # HTTP-01: serve challenges on plain HTTP; do not redirect this path to HTTPS.
