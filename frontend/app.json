@@ -12,7 +12,7 @@
       "supportsTablet": true
     },
     "android": {
-      "package": "com.lifemancloud.lifemanager",
+      "package": "com.lifemancloud",
       "adaptiveIcon": {
         "backgroundColor": "#56C4F5",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

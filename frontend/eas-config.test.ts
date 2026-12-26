@@ -38,6 +38,6 @@ describe('app.json android package', () => {
     // Given app.json
     // When the Android package is read
     // Then it is the fixed id. The id cannot change after a Play Store release.
-    expect(appJson.expo.android.package).toBe('com.lifemancloud.lifemanager');
+    expect(appJson.expo.android.package).toBe('com.lifemancloud');
   });
 });
