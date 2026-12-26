@@ -156,7 +156,7 @@ The script points Metro and the API at your LAN IP address. The browser on `loca
 
 ## Build an Android APK (production)
 
-Build a standalone APK. It uses the prod backend `https://life-manager.jeszenka.com` and tenant `life-manager`. It needs no Expo Go and no dev server.
+Build a standalone APK. It uses the prod backend `https://lifemancloud.com` and tenant `life-manager`. It needs no Expo Go and no dev server.
 
 Config:
 

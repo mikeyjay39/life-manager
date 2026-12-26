@@ -19,7 +19,7 @@ describe('eas.json production-apk profile', () => {
     // When the URL is checked
     // Then it is the exact origin. Native builds have no page origin,
     // so an empty URL breaks requests.
-    expect(url).toBe('https://life-manager.jeszenka.com');
+    expect(url).toBe('https://lifemancloud.com');
     expect(url.startsWith('https://')).toBe(true);
     expect(url).not.toBe('');
     expect(url.endsWith('/')).toBe(false);
