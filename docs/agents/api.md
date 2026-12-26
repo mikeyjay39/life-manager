@@ -205,6 +205,7 @@ Override order (`frontend/constants/config.ts`, `app.config.ts`):
 - **Dev:** usually `http://localhost:3000` (or host reachable from device/emulator)
 - **Prod:** same origin as **gateway** — see [../../README.md](../../README.md)
 
+- **Native (APK):** set the full origin `https://life-manager.jeszenka.com`. An empty URL breaks native requests. See [Build an Android APK](../development_faq.md#build-an-android-apk-production).
 ### Frontend path convention
 
 Import `apiV1` from `@/lib/api/client`. Example: `apiV1('/documents')` — do not hard-code `/api/v1` or `/life-manager` in components. The v1 prefix is set at runtime from the active tenant (`TenantProvider` → `configureApiClient`).
