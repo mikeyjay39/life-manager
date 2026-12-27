@@ -21,6 +21,11 @@
 set -uo pipefail
 umask 077
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly SCRIPT_DIR
+# shellcheck source=verify-database.sh
+source "$SCRIPT_DIR/verify-database.sh"
+
 readonly LOCK_TIMEOUT_MS=30000
 # .backup starts again after each write, so a busy database could copy forever.
 readonly COPY_TIMEOUT=5m
@@ -29,12 +34,6 @@ readonly OUTPUT_DIR="${BACKUP_OUTPUT_DIR:-/backups}"
 work_dir=''
 partial_file=''
 snapshot_file=''
-failure_reason=''
-
-fail_with() {
-  failure_reason="$1"
-  return 1
-}
 
 log_line() {
   echo "event=backup_snapshot $*"
@@ -106,20 +105,6 @@ copy_database() {
   fi
 }
 
-verify_copy() {
-  local copy="$1" integrity table_count
-  integrity="$(sqlite3 "$copy" 'PRAGMA integrity_check' 2>/dev/null)" &&
-    [[ "$integrity" == ok ]] || {
-    fail_with integrity_check_failed
-    return
-  }
-  table_count="$(sqlite3 "$copy" "SELECT count(*) FROM sqlite_master WHERE type='table'" 2>/dev/null)" || {
-    fail_with integrity_check_failed
-    return
-  }
-  ((table_count > 0)) || fail_with no_tables
-}
-
 # Sets snapshot_file on success.
 encrypt_copy() {
   local name="$1" copy="$2" timestamp final_file
@@ -167,7 +152,7 @@ create_snapshot() {
     return
   fi
   copy_database "$source" "$copy" &&
-    verify_copy "$copy" &&
+    verify_database "$copy" &&
     encrypt_copy "$name" "$copy"
 }
 
