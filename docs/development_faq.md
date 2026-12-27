@@ -168,14 +168,19 @@ Config:
 
 ### Build (EAS cloud)
 
-1. Create a free Expo account.
-2. In `frontend/`, run `npx eas-cli login`.
-3. In `frontend/`, run `npx eas-cli build --platform android --profile production-apk`.
-4. Wait for the build. Copy the APK download link.
+The build runs on Expo servers. You do not need Java or the Android SDK.
 
-If eas-cli asks you to add `extra.eas.projectId`, add it to `expo.extra.eas.projectId` in `frontend/app.json`. `app.config.ts` is dynamic and keeps the existing `extra`.
+1. Create a free Expo account. The free plan has a monthly build limit.
+2. Go to the frontend folder: `cd frontend`.
+3. Install the dependencies: `npm ci`.
+4. Log in: `npx eas-cli login`.
+5. Start the build: `npx eas-cli build --platform android --profile production-apk`.
+6. On the first build, answer yes when eas-cli asks to generate a new Android keystore.
+7. Wait for the build. Copy the APK download link.
 
-To build on your machine, add the `--local` option. It needs the Android SDK and a JDK. The dev container may not have them.
+EAS stores the keystore. Updates must use the same key, so keep a backup: `npx eas-cli credentials`.
+
+The EAS project id is in `expo.extra.eas.projectId` in `frontend/app.json`. If you use a different Expo account, replace it.
 
 ### Install on a phone
 
