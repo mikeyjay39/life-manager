@@ -12,7 +12,7 @@ Match CI: [`.github/workflows/main.yml`](../../.github/workflows/main.yml).
 
 ## Commands
 
-**Backup tool (bats in Docker, CI job `backup-tests`):** covers the snapshot, the upload (local folder and `rclone serve s3`), and `install.sh`. It runs when `tools/backup/**` or the workflow file changes, and on each push to `main`. See [../../tools/backup/README.md](../../tools/backup/README.md).
+**Backup tool (bats in Docker, CI job `backup-tests`):** covers the snapshot, the upload (local folder and `rclone serve s3`), `install.sh`, and the alert queries (`tools/backup/alerts/*.logql`) on a local Loki. It runs when `tools/backup/**` or the workflow file changes, and on each push to `main`. See [../../tools/backup/README.md](../../tools/backup/README.md).
 
 ```bash
 docker build --target test tools/backup

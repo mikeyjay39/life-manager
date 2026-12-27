@@ -1,0 +1,40 @@
+# Config of the local Loki that alerts.bats starts. It is not for production.
+# Each test has its own tenant (X-Scope-OrgID), so that tests do not share lines.
+auth_enabled: true
+
+server:
+  http_listen_address: 127.0.0.1
+  http_listen_port: 13100
+  grpc_listen_address: 127.0.0.1
+  grpc_listen_port: 19095
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: ${LOKI_DATA_DIR}
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+  storage:
+    filesystem:
+      chunks_directory: ${LOKI_DATA_DIR}/chunks
+      rules_directory: ${LOKI_DATA_DIR}/rules
+
+schema_config:
+  configs:
+    - from: "2020-01-01"
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+ingester:
+  # The test lines stay in the ingester. With the tsdb store, Loki does not look
+  # there for lines older than about max_chunk_age plus 1 hour, whatever
+  # querier.query_ingesters_within says. Thus the 25-hour test needs a large value.
+  max_chunk_age: 72h
+
+analytics:
+  reporting_enabled: false
