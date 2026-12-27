@@ -10,6 +10,7 @@ Prod vhosts are **generated** from [`tenants.prod.json`](tenants.prod.json) and 
 |-------|--------------------------|---------|
 | `id` | Indirectly (validates `mountPath`) | Tenant identifier; must match frontend `tenants/<id>/` |
 | `hostname` | Yes | `server_name`, TLS cert path |
+| `aliases` | Yes | Optional extra hostnames for the same tenant. Each one gets its own vhosts and TLS cert. List each one in the `hostnames` of the frontend `meta.ts` |
 | `mountPath` | Yes | `location <mountPath>/api` proxy block |
 | `default` | Yes | Exactly one tenant; its cert is used on the catch-all `default_server` (unknown Host / IP-only) |
 | `scope` | **No** | Documentation for add-tenant workflow (`auth-only` \| `full`); does not change generated vhosts |

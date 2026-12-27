@@ -2,6 +2,7 @@
   {
     "id": "life-manager",
     "hostname": "life-manager.jeszenka.com",
+    "aliases": ["lifemancloud.com"],
     "mountPath": "/life-manager",
     "default": true,
     "scope": "full"
