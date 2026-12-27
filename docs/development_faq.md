@@ -154,23 +154,51 @@ The script points Metro and the API at your LAN IP address. The browser on `loca
 - After a dependency change, run `npm ci` in `frontend/`.
 - The dev backend holds your dev database and the admin user. Use `--device` only on a network that you trust.
 
-## Test on a phone (Expo Go)
+## Build an Android APK (production)
 
-```bash
-./build_and_start_app.sh dev --device
-```
+Build a standalone APK. It uses the prod backend `https://lifemancloud.com` and tenant `life-manager`. It needs no Expo Go and no dev server.
 
-The script points Metro and the API at your LAN IP address. The browser on `localhost` still works.
+Config:
 
-1. Install Expo Go for SDK 54. On Android, use [expo.dev/go](https://expo.dev/go?sdkVersion=54&platform=android&device=true). The iOS App Store version supports only the newest SDK; see [version mismatch](https://docs.expo.dev/troubleshooting/expo-go-version-mismatch/).
-2. Connect the phone to the same network as the computer. Turn off VPNs.
-3. Run the `sudo ufw allow ...` command that the script prints, if your host has a firewall. Delete the rule when you do not test on a phone.
-4. In the phone browser, open the `Phone check` URL. It shows `packager-status:running`.
-5. In Expo Go, enter the `exp://` URL that the script prints.
+- Profile `production-apk` in `frontend/eas.json`.
+- `android.package` is `com.lifemancloud` in `frontend/app.json`. Do not change it after a Play Store release.
+- A native build needs the full origin in `EXPO_PUBLIC_API_BASE_URL`. An empty value works only on web behind the gateway.
+- `frontend/eas-config.test.ts` guards these values.
+- `.easignore` limits the EAS upload to `frontend/`. Keep it. Without it, EAS uploads the decrypted env files.
 
-- If the script finds the wrong address, set it: `DEV_LAN_IP=192.168.1.10 ./build_and_start_app.sh dev --device`.
-- After a dependency change, run `npm ci` in `frontend/`.
-- The dev backend holds your dev database and the admin user. Use `--device` only on a network that you trust.
+### Build (EAS cloud)
+
+The build runs on Expo servers. You do not need Java or the Android SDK.
+
+1. Create a free Expo account. The free plan has a monthly build limit.
+2. Go to the frontend folder: `cd frontend`.
+3. Install the dependencies: `npm ci`.
+4. Log in: `npx eas-cli login`.
+5. Start the build: `npx eas-cli build --platform android --profile production-apk`.
+6. On the first build, answer yes when eas-cli asks to generate a new Android keystore.
+7. Wait for the build. Copy the APK download link.
+
+EAS stores the keystore. Updates must use the same key, so keep a backup: `npx eas-cli credentials`.
+
+The EAS project id is in `expo.extra.eas.projectId` in `frontend/app.json`. If you use a different Expo account, replace it.
+
+### Install on a phone
+
+1. Download the APK on the phone, or copy it to the phone.
+2. Open the APK file.
+3. Allow installs from this source when Android asks.
+4. Tap Install.
+5. Open the app.
+
+### Checks
+
+- Log in against prod.
+- Confirm that the tenant is `life-manager`.
+- Scan a document with the camera. The permission text comes from the `expo-image-picker` plugin.
+- Confirm that requests succeed. Native requests send no browser `Origin`, so CORS does not apply.
+
+Out of scope: Play Store release (AAB, signing key, listing) and iOS builds.
+
 
 ## User signup and email verification
 

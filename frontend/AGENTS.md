@@ -188,6 +188,7 @@ For manager lists and read-only detail views, prefer `lib/format/display.ts` —
 ## API and auth
 
 - Base URL and device notes: [../docs/agents/api.md](../docs/agents/api.md)
+- Native APK builds use the `production-apk` profile in `eas.json`. Keep the full prod origin there, not an empty URL. `eas-config.test.ts` guards it. See [Build an Android APK](../docs/development_faq.md#build-an-android-apk-production).
 - `API_BASE_URL` — server origin (e.g. `http://localhost:3000` in dev, empty for same-origin prod)
 - Build API paths with `apiV1('/documents')` from `@/lib/api/client` — prefix comes from the active tenant via `configureApiClient`
 - Do not hard-code `/life-manager` or `/api/v1` in components

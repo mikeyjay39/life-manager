@@ -12,6 +12,7 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.lifemancloud",
       "adaptiveIcon": {
         "backgroundColor": "#56C4F5",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -51,6 +52,11 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "96ce66d9-e054-4623-81c3-42f2e3fb2527"
+      }
     }
   }
 }

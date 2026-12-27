@@ -1,0 +1,24 @@
+# Controls what eas-cli uploads. It replaces every .gitignore for EAS.
+# The repo holds decrypted git-crypt secrets, so upload the frontend only.
+/*
+!/frontend
+
+node_modules/
+.expo/
+dist/
+web-build/
+/frontend/android/
+/frontend/ios/
+
+# Secrets and signing files
+.env
+.env.*
+*.env
+*.pem
+*.key
+*.jks
+*.keystore
+*.p8
+*.p12
+*.mobileprovision
+credentials.json
