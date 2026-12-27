@@ -2,7 +2,7 @@
 
 Each day, the production server makes one consistent, encrypted snapshot of each SQLite database (`lifemancloud` and `test-tenant`). It uploads the files to a Cloudflare R2 bucket. It is safe to run while the backend writes to the databases.
 
-Grafana Cloud sends an email when a backup fails or is missing. See [alerts/README.md](alerts/README.md). Restore is not part of this tool yet.
+Grafana Cloud sends an email when a backup fails or is missing. See [alerts/README.md](alerts/README.md). To restore a database, see [RESTORE.md](RESTORE.md).
 
 ```text
 lifemancloud-backup.timer   daily 09:00 UTC, Persistent=true
@@ -173,11 +173,7 @@ event=backup_upload status=failure database=lifemancloud folder=monthly reason=u
 
 ## Read a backup
 
-The file name is `<database>-<YYYYMMDDTHHMMSSZ>.db.gz.age`, with the UTC time. Download the file from R2. Then, on a computer that has the private key:
-
-```bash
-age -d -i backup-key.txt lifemancloud-<time>.db.gz.age | gunzip > restored.db
-```
+The file name is `<database>-<YYYYMMDDTHHMMSSZ>.db.gz.age`, with the UTC time. To decrypt and check a backup, see [RESTORE.md](RESTORE.md).
 
 ## Update a pinned tool
 
@@ -192,4 +188,4 @@ age -d -i backup-key.txt lifemancloud-<time>.db.gz.age | gunzip > restored.db
 docker build --target test tools/backup
 ```
 
-The image is only for tests. The tests cover the snapshot, the upload to a local folder and to an S3 server of `rclone`, the install with a fake `systemctl`, and the [alert queries](alerts/README.md) on a local Loki. They do not use the real R2 or Grafana Cloud. They take about one minute, because one test waits for the lock timeout.
+The image is only for tests. The tests cover the snapshot, the upload and the restore round trip with a local folder and an S3 server of `rclone`, the install with a fake `systemctl`, and the [alert queries](alerts/README.md) on a local Loki. They do not use the real R2 or Grafana Cloud. They take about one minute, because one test waits for the lock timeout.

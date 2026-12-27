@@ -12,7 +12,7 @@ COPY install.sh /app/tools/backup/
 RUN /app/tools/backup/install.sh --tools-only
 # The alert queries are tested on a local Loki.
 COPY --from=loki /usr/bin/loki /usr/local/bin/loki
-COPY snapshot.sh upload.sh run-backup.sh /app/tools/backup/
+COPY snapshot.sh upload.sh run-backup.sh restore.sh settings.sh verify-database.sh /app/tools/backup/
 COPY systemd/ /app/tools/backup/systemd/
 COPY alerts/ /app/tools/backup/alerts/
 COPY tests/ /app/tools/backup/tests/

@@ -95,3 +95,25 @@ assert_no_endpoint_logged() {
   [[ -f "$(echo "$SERVED"/bucket/daily/lifemancloud-*.db.gz.age)" ]]
   assert_no_endpoint_logged
 }
+
+@test "given a backup on an S3 server, when restore runs, then it gives the same rows" {
+  start_server 0
+  wait_for_server
+  run "$REPO/tools/backup/run-backup.sh"
+  [[ "$status" -eq 0 ]]
+
+  run "$REPO/tools/backup/restore.sh" --database lifemancloud --key "$ROOT/key.txt" \
+    --output "$ROOT/restored.db"
+
+  [[ "$status" -eq 0 ]]
+  [[ "$(sqlite3 "$ROOT/restored.db" .dump)" == "$(sqlite3 "$REPO/backend/data/app.db" .dump)" ]]
+  assert_no_endpoint_logged
+
+  # S3 lists a missing object as an empty folder, so rclone alone reports no error.
+  run "$REPO/tools/backup/restore.sh" --database lifemancloud --key "$ROOT/key.txt" \
+    --output "$ROOT/absent.db" --object daily/lifemancloud-20000101T000000Z.db.gz.age
+
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *'status=failure reason=download_failed'* && ! -e "$ROOT/absent.db" ]]
+  assert_no_endpoint_logged
+}
