@@ -29,7 +29,6 @@ Run these commands in the repo folder on the server:
 uname -m                        # x86_64
 systemctl --version | head -n 1 # 244 or later
 command -v sqlite3 gzip md5sum timeout curl tar unzip sha256sum
-command -v unzip
 df -h /run
 du -h backend/data/*.db
 ```
