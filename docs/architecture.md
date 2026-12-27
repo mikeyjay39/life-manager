@@ -215,7 +215,18 @@ flowchart TB
   frontend -->|"stdout"| alloy
   api -->|"stdout"| alloy
   alloy -->|"HTTPS push"| grafanaCloud
+  timer["systemd timer (host)\ndaily 09:00 UTC"]
+  backup["lifemancloud-backup.service (host)"]
+  journal[("host journal")]
+  r2["Cloudflare R2 (external)"]
+  timer --> backup
+  db -->|"read-only snapshot"| backup
+  backup -->|"HTTPS, encrypted files"| r2
+  backup -->|"stdout"| journal
+  journal -->|"read-only mount"| alloy
 ```
+
+The backup service runs on the host, not in Compose. See [tools/backup/README.md](../tools/backup/README.md).
 
 The backend calls Cloudflare Workers AI only for `POST /documents/extract`. The image, the scanned page images, or the PDF text leave the Proton boundary. See [development_faq.md — Extract From File workflow](development_faq.md#extract-from-file-workflow).
 
@@ -259,6 +270,7 @@ sequenceDiagram
   LS->>ECR: docker compose pull prod images
   LS->>LS: docker compose up -d prod profile
   LS->>LS: force-recreate gateway no-deps
+  LS->>LS: sudo tools/backup/install.sh (last step)
 ```
 
 Image URLs are set in **`.prod.env`** at the repo root (`LIFE_MANAGER_*_IMAGE`). The deploy script is [`scripts/deploy-prod-lightsail.sh`](../scripts/deploy-prod-lightsail.sh). The gateway is always recreated after `up -d` so nginx re-resolves fresh upstream container IPs (avoids 502 when only backend/frontend images change).

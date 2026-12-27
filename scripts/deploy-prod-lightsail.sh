@@ -40,3 +40,6 @@ compose up -d
 # forces gateway to restart and resolve the new IPs.
 compose up -d --force-recreate --no-deps gateway
 compose ps
+
+# Last on purpose: a failure here must not stop the app deploy.
+sudo "${DEPLOY_PATH}/tools/backup/install.sh"

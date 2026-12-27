@@ -7,7 +7,7 @@
 #   snapshot.sh
 #     |-- check BACKUP_AGE_PUBLIC_KEY ------------- [bad] log, exit 1
 #     |-- make temp folder ------------------------ [fail] log, exit 1
-#     |-- for life-manager, then test-tenant:
+#     |-- for lifemancloud, then test-tenant:
 #     |     |-- check URL and database file ------- [fail] log, next database
 #     |     |-- sqlite3 .backup to temp folder ---- [fail] log, next database
 #     |     |-- integrity_check and table count --- [fail] log, next database
@@ -201,7 +201,7 @@ main() {
   }
 
   local exit_status=0
-  backup_database life-manager "${DATABASE_URL:-}" || exit_status=1
+  backup_database lifemancloud "${DATABASE_URL:-}" || exit_status=1
   backup_database test-tenant "${TEST_TENANT_DATABASE_URL:-}" || exit_status=1
   exit "$exit_status"
 }

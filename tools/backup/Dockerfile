@@ -1,20 +1,14 @@
-FROM debian:bookworm-slim AS base
+# Test image only. The server runs the scripts directly, see README.md.
+FROM debian:bookworm-slim AS test
+# The apt age package is only for age-keygen. The tests use the pinned age.
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends age gzip sqlite3 \
+  && apt-get install -y --no-install-recommends age bats ca-certificates curl gzip sqlite3 unzip \
   && rm -rf /var/lib/apt/lists/*
-# DATABASE_URL is relative (./data/...), so the data mount is /app/data.
 WORKDIR /app
-# /backups is not created on purpose: without a mount the run must fail,
-# or the backup is lost with the container.
-COPY snapshot.sh /usr/local/bin/snapshot.sh
-
-FROM base AS test
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends bats \
-  && rm -rf /var/lib/apt/lists/*
-COPY tests/ /app/tests/
-RUN bats /app/tests
-
-# Keep this stage last: it is the default build target.
-FROM base AS runtime
-ENTRYPOINT ["/usr/local/bin/snapshot.sh"]
+# Copied first, so that a change to another file keeps the download layer.
+COPY install.sh /app/tools/backup/
+RUN /app/tools/backup/install.sh --tools-only
+COPY snapshot.sh upload.sh run-backup.sh /app/tools/backup/
+COPY systemd/ /app/tools/backup/systemd/
+COPY tests/ /app/tools/backup/tests/
+RUN bats /app/tools/backup/tests
