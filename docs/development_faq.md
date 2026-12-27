@@ -164,6 +164,7 @@ Config:
 - `android.package` is `com.lifemancloud` in `frontend/app.json`. Do not change it after a Play Store release.
 - A native build needs the full origin in `EXPO_PUBLIC_API_BASE_URL`. An empty value works only on web behind the gateway.
 - `frontend/eas-config.test.ts` guards these values.
+- `.easignore` limits the EAS upload to `frontend/`. Keep it. Without it, EAS uploads the decrypted env files.
 
 ### Build (EAS cloud)
 
