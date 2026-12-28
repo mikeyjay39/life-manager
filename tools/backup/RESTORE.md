@@ -101,6 +101,8 @@ LIST
 
 The command hides the error text of `rclone`, because it can contain the account ID. If the list fails, use the Cloudflare dashboard.
 
+If the script cannot run, [restore without the script](#restore-without-the-script).
+
 ### Results
 
 | Exit code | Meaning |
@@ -128,6 +130,25 @@ A failure gives `event=backup_restore status=failure reason=...`. The text of th
 | `output_write_failed` | The script cannot write in the folder of the output. |
 
 If one object is damaged, use `--object` with an older one.
+
+### Restore without the script
+
+Use these steps if you have no unlocked checkout, or if the R2 API is not available. You need the private key file, `age`, and `sqlite3`.
+
+1. In the Cloudflare dashboard, open the backup bucket. Download one file from `daily/` or `monthly/`.
+2. Decrypt and decompress the file to a new path. Replace `<file>` with the name of the downloaded file.
+
+   ```bash
+   mkdir -p -m 700 ~/restore
+   (
+     set -o pipefail -o noclobber
+     umask 077
+     age -d -i ~/backup-key.txt <file>.db.gz.age | gunzip >~/restore/lifemancloud.db
+   ) && sqlite3 -init /dev/null ~/restore/lifemancloud.db 'PRAGMA integrity_check'
+   ```
+
+3. Continue only if the answer is `ok`. If a command fails, delete the output file that it made. Do not delete a file that was there before.
+4. Delete the downloaded file. Then continue with [Copy to the server](#copy-to-the-server).
 
 ## Copy to the server
 
@@ -256,7 +277,15 @@ Use these steps if the restored database is not satisfactory. Use the same shell
    sudo find "$damaged" -type f -exec mv -n -t "${database%/*}" {} +
    ```
 
-4. Start the backend:
+4. Check that the database file is there:
+
+   ```bash
+   sudo ls -l "$database"
+   ```
+
+   If the file is absent, do not start the backend, because it makes an empty database. Check the value of `damaged`, then do step 3 again.
+
+5. Start the backend:
 
    ```bash
    docker start life_manager_app

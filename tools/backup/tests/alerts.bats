@@ -209,18 +209,23 @@ assert_successes() {
 }
 
 @test "given no daily upload success, when the missing query runs, then other lines do not count" {
-  push_line 0 "$(log_line_of good "event=backup_snapshot status=success database=lifemancloud ")"
-  push_line 0 "$(log_line_of good "status=success database=lifemancloud folder=monthly ")"
-  push_line 0 "$(log_line_of upload-failure "status=failure database=lifemancloud folder=daily ")"
+  local snapshot monthly failed
+  snapshot="$(log_line_of good "event=backup_snapshot status=success database=lifemancloud ")"
+  monthly="$(log_line_of good "status=success database=lifemancloud folder=monthly ")"
+  failed="$(log_line_of upload-failure "status=failure database=lifemancloud folder=daily ")"
+  push_line 0 "$snapshot"
+  push_line 0 "$monthly"
+  push_line 0 "$failed"
 
   assert_successes '== 0'
 }
 
 @test "given lines of the local environment, when the queries run, then they do not count" {
-  local line
-  line="$(log_line_of good 'status=success database=lifemancloud folder=daily ')"
-  push_line 0 "$line" local
-  push_line 0 "$(log_line_of upload-failure 'status=failure ')" local
+  local succeeded failed
+  succeeded="$(log_line_of good 'status=success database=lifemancloud folder=daily ')"
+  failed="$(log_line_of upload-failure 'status=failure ')"
+  push_line 0 "$succeeded" local
+  push_line 0 "$failed" local
 
   assert_no_failure_series
   assert_successes '== 0'
