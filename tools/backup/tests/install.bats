@@ -32,7 +32,7 @@ assert_installed() {
 @test "given the test image, when it is built, then the pinned tools are installed" {
   [[ "$(command -v age)" == /usr/local/bin/age ]]
   [[ "$(command -v rclone)" == /usr/local/bin/rclone ]]
-  [[ "$(age --version)" == v1.2.1 ]]
+  [[ "$(age --version)" == v1.3.1 ]]
   [[ "$(rclone version | head -n 1)" == 'rclone v1.71.0' ]]
   [[ ! -e /usr/local/bin/age-keygen ]]
 }

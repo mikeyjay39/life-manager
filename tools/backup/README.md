@@ -49,13 +49,13 @@ The token cannot change the lock rules. Do not give it a permission that can.
 
 ### 3. Make the key pair
 
-Make the key pair off the server:
+Make the key pair off the server, with `age` 1.3.0 or later:
 
 ```bash
-age-keygen -o backup-key.txt
+age-keygen -pq -o backup-key.txt
 ```
 
-Give only the public key (`age1...`) to the server. Never put the private key on the server or in the repo. You cannot decrypt a backup without it.
+`-pq` makes a post-quantum key. Give only the public key (`age1pq1...`) to the server. Never put the private key on the server or in the repo. You cannot decrypt a backup without it.
 
 ### 4. Add the settings to `.prod.env`
 

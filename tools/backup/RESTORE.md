@@ -28,6 +28,8 @@ Operator          Workstation                  R2                    Server
    sudo pacman -S age rclone sqlite
    ```
 
+   A post-quantum key needs `age` 1.3.0 or later.
+
 2. Use a repo checkout that git-crypt unlocked. The script reads the `BACKUP_R2_*` settings from `.prod.env`.
 3. Get the private key from the password manager.
 4. Make an empty file with mode 600, outside the repo:
