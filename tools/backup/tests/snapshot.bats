@@ -286,3 +286,18 @@ assert_safe_log_lines() {
   [[ "${lines[0]}" == *' reason=database_file_missing '* ]]
   [[ "${lines[1]}" == *' reason=copy_failed '* ]]
 }
+
+@test "given a ~/.sqliterc that changes the output, when the snapshot runs, then it succeeds" {
+  export HOME="$ROOT/home"
+  mkdir "$HOME"
+  printf '.headers on\n.mode box\n' >"$HOME/.sqliterc"
+  # SQLite 3.40 finds the file from the passwd entry, not from HOME, so load it here.
+  # A later -init replaces this one.
+  fake_command sqlite3 "exec $(command -v sqlite3) -init '$HOME/.sqliterc' \"\$@\""
+
+  run "$SNAPSHOT"
+
+  [[ "$status" -eq 0 ]]
+  [[ "$output" == *'status=success database=lifemancloud '* ]]
+  [[ "$output" == *'status=success database=test-tenant '* ]]
+}

@@ -67,7 +67,7 @@ tools/backup/restore.sh --database lifemancloud --key ~/backup-key.txt \
   --output ~/restore/lifemancloud.db --object monthly/lifemancloud-<time>.db.gz.age
 ```
 
-For the test tenant, use `--database test-tenant`. To see the object names, use the Cloudflare dashboard or the [list commands](README.md#check-after-the-deploy).
+For the test tenant, use `--database test-tenant`. To see the object names, [list the backups](#list-the-backups).
 
 A success gives one line:
 
@@ -80,6 +80,26 @@ Look at the rows before you continue:
 ```bash
 sqlite3 -readonly ~/restore/lifemancloud.db '.tables'
 ```
+
+### List the backups
+
+Run this command in the repo folder on the workstation. It reads the R2 settings from `.prod.env` and does not print them.
+
+```bash
+bash <<'LIST'
+ENV_FILE=.prod.env
+log_failure() { echo "$*"; }
+source tools/backup/settings.sh
+read_settings BACKUP_R2_{ACCOUNT_ID,ACCESS_KEY_ID,SECRET_ACCESS_KEY,BUCKET} || exit 1
+export_remote_settings
+for folder in daily monthly; do
+  echo "$folder/"
+  rclone lsf "$BACKUP_REMOTE/$folder/" 2>/dev/null || echo 'The list failed.'
+done
+LIST
+```
+
+The command hides the error text of `rclone`, because it can contain the account ID. If the list fails, use the Cloudflare dashboard.
 
 ### Results
 
@@ -278,6 +298,11 @@ Use these steps if the restored database is not satisfactory. Use the same shell
    ```
 
 5. Keep the damaged folder until your check of the data is complete. Then delete it, because it holds unencrypted data.
+6. If you used [Go back](#go-back), also delete the `~/rejected-<time>` folder on the server. It holds an unencrypted copy of the database.
+
+   ```bash
+   sudo rm -r ~/rejected-<time>
+   ```
 
 ## Practice
 

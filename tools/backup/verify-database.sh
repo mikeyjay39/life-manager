@@ -8,14 +8,19 @@ fail_with() {
   return 1
 }
 
+# -init replaces ~/.sqliterc, which can change the output that this check reads.
+query_database() {
+  sqlite3 -init /dev/null "$1" "$2" 2>/dev/null
+}
+
 verify_database() {
   local database="$1" integrity table_count
-  integrity="$(sqlite3 "$database" 'PRAGMA integrity_check' 2>/dev/null)" &&
+  integrity="$(query_database "$database" 'PRAGMA integrity_check')" &&
     [[ "$integrity" == ok ]] || {
     fail_with integrity_check_failed
     return
   }
-  table_count="$(sqlite3 "$database" "SELECT count(*) FROM sqlite_master WHERE type='table'" 2>/dev/null)" || {
+  table_count="$(query_database "$database" "SELECT count(*) FROM sqlite_master WHERE type='table'")" || {
     fail_with integrity_check_failed
     return
   }

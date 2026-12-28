@@ -355,3 +355,18 @@ assert_usage() {
   assert_usage "${valid[@]}" --object "daily/../daily/lifemancloud-$NEW.db.gz.age"
   assert_usage "${valid[@]}" --object "other/lifemancloud-$NEW.db.gz.age"
 }
+
+@test "given a ~/.sqliterc that changes the output, when the script runs, then it restores" {
+  put_backup "daily/lifemancloud-$NEW.db.gz.age" row
+  export HOME="$ROOT/home"
+  mkdir "$HOME"
+  printf '.headers on\n.mode box\n' >"$HOME/.sqliterc"
+  # SQLite 3.40 finds the file from the passwd entry, not from HOME, so load it here.
+  # A later -init replaces this one.
+  fake_command sqlite3 "exec $(command -v sqlite3) -init '$HOME/.sqliterc' \"\$@\""
+
+  restore
+
+  [[ "$status" -eq 0 ]]
+  [[ "$output" == *'event=backup_restore status=success '* ]]
+}
