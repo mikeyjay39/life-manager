@@ -1,7 +1,0 @@
-sum(
-  count_over_time(
-    {environment="production", service="lifemancloud-backup"}
-      |= "event=backup_upload" | logfmt
-      | event="backup_upload" | status="success" | folder="daily" | database="test-tenant" [26h]
-  )
-) or vector(0)

@@ -1,8 +1,8 @@
 # Off-site database backup
 
-Each day, the production server makes one consistent, encrypted snapshot of each SQLite database (`lifemancloud` and `test-tenant`). It uploads the files to a Cloudflare R2 bucket. It is safe to run while the backend writes to the databases.
+Each day, the production server makes one consistent, encrypted snapshot of the `lifemancloud` SQLite database. It uploads the file to a Cloudflare R2 bucket. It is safe to run while the backend writes to the database.
 
-Grafana Cloud sends an email when a backup fails or is missing. See [alerts/README.md](alerts/README.md). Restore is not part of this tool yet.
+Grafana Cloud sends an email when a backup fails or is missing. See [alerts/README.md](alerts/README.md). To restore a database, see [RESTORE.md](RESTORE.md).
 
 ```text
 lifemancloud-backup.timer   daily 09:00 UTC, Persistent=true
@@ -14,8 +14,8 @@ lifemancloud-backup.timer   daily 09:00 UTC, Persistent=true
 
 | Folder | Content | Lock | Lifecycle delete |
 |--------|---------|------|------------------|
-| `daily/` | One file for each database and run | 30 days | after 30 days |
-| `monthly/` | The first good copy of each database in each month | 365 days | after 365 days |
+| `daily/` | One file for each run | 30 days | after 30 days |
+| `monthly/` | The first good copy in each month | 365 days | after 365 days |
 
 ## Owner steps before the first deploy
 
@@ -34,7 +34,7 @@ du -h backend/data/*.db
 ```
 
 - Each name in the `command -v` line must give a path. Install a tool that is missing.
-- `/run` must have space for one unencrypted copy of the largest database plus the encrypted files.
+- `/run` must have space for one unencrypted copy of the database plus the encrypted file.
 
 ### 2. Make the bucket and the token
 
@@ -64,14 +64,13 @@ Write the values without quotes. The script reads the lines as text.
 | Setting | Value |
 |---------|-------|
 | `DATABASE_URL` | Path or `file:` URI of the `lifemancloud` database. A relative path starts at `backend/`. |
-| `TEST_TENANT_DATABASE_URL` | Path or `file:` URI of the `test-tenant` database. |
 | `BACKUP_AGE_PUBLIC_KEY` | The age public key. |
 | `BACKUP_R2_ACCOUNT_ID` | The Cloudflare account ID. |
 | `BACKUP_R2_ACCESS_KEY_ID` | The access key ID of the token. |
 | `BACKUP_R2_SECRET_ACCESS_KEY` | The secret access key of the token. |
 | `BACKUP_R2_BUCKET` | The bucket name. |
 
-The database files must be in `backend/data`.
+The database file must be in `backend/data`.
 
 ## Install
 
@@ -94,7 +93,7 @@ You can run it again. It does not start a backup.
    journalctl -u lifemancloud-backup -n 20
    ```
 
-2. Check for `event=backup_upload status=success` for each database and folder.
+2. Check for `event=backup_upload status=success` for each folder.
 3. Load the token into the shell, in the repo folder:
 
    ```bash
@@ -126,11 +125,11 @@ The exit code of a run:
 
 | Code | Meaning | Service result |
 |------|---------|----------------|
-| 0 | All files are in R2. | Success |
+| 0 | The backup is in R2. | Success |
 | 1 | A setting is missing, or a snapshot or a daily upload failed. | Failure, retry |
 | 2 | Only a monthly copy failed. The next daily run tries it again. | Success (`SuccessExitStatus=2`) |
 
-Each upload has three tries in the same run. After a failed run, systemd starts a new run after one hour (`Restart=on-failure`). A new run makes new snapshots of both databases. The limit is 5 starts in 20 hours. If you reach the limit and you want to start a run by hand, first run:
+Each upload has three tries in the same run. After a failed run, systemd starts a new run after one hour (`Restart=on-failure`). A new run makes a new snapshot. The limit is 5 starts in 20 hours. If you reach the limit and you want to start a run by hand, first run:
 
 ```bash
 sudo systemctl reset-failed lifemancloud-backup
@@ -143,7 +142,7 @@ Each result is one [logfmt](https://brandur.org/logfmt) line on stdout. No line 
 ```text
 event=backup_run status=failure reason=setting_missing variable=BACKUP_R2_BUCKET
 event=backup_snapshot status=success database=lifemancloud file=lifemancloud-20261227T090000Z.db.gz.age bytes=1234 duration_ms=56
-event=backup_snapshot status=failure database=test-tenant reason=database_file_missing duration_ms=2
+event=backup_snapshot status=failure database=lifemancloud reason=database_file_missing duration_ms=2
 event=backup_upload status=success database=lifemancloud folder=daily file=lifemancloud-20261227T090000Z.db.gz.age bytes=1234 duration_ms=420
 event=backup_upload status=failure database=lifemancloud folder=monthly reason=upload_failed http_status=403 duration_ms=90
 ```
@@ -158,7 +157,7 @@ event=backup_upload status=failure database=lifemancloud folder=monthly reason=u
 | `backup_snapshot` | `public_key_missing` | `BACKUP_AGE_PUBLIC_KEY` is not set. |
 | `backup_snapshot` | `public_key_invalid` | `age` does not accept the key. |
 | `backup_snapshot` | `temp_dir_failed` | The tool cannot make a temp folder. |
-| `backup_snapshot` | `database_url_missing` | The URL variable of this database is not set. |
+| `backup_snapshot` | `database_url_missing` | `DATABASE_URL` is not set. |
 | `backup_snapshot` | `database_file_missing` | The database file does not exist. |
 | `backup_snapshot` | `database_locked` | The database stayed locked for 30 seconds. |
 | `backup_snapshot` | `copy_timeout` | The copy did not finish in 5 minutes, for example because of continuous writes. |
@@ -173,11 +172,7 @@ event=backup_upload status=failure database=lifemancloud folder=monthly reason=u
 
 ## Read a backup
 
-The file name is `<database>-<YYYYMMDDTHHMMSSZ>.db.gz.age`, with the UTC time. Download the file from R2. Then, on a computer that has the private key:
-
-```bash
-age -d -i backup-key.txt lifemancloud-<time>.db.gz.age | gunzip > restored.db
-```
+The file name is `<database>-<YYYYMMDDTHHMMSSZ>.db.gz.age`, with the UTC time. To decrypt and check a backup, see [RESTORE.md](RESTORE.md).
 
 ## Update a pinned tool
 
@@ -192,4 +187,4 @@ age -d -i backup-key.txt lifemancloud-<time>.db.gz.age | gunzip > restored.db
 docker build --target test tools/backup
 ```
 
-The image is only for tests. The tests cover the snapshot, the upload to a local folder and to an S3 server of `rclone`, the install with a fake `systemctl`, and the [alert queries](alerts/README.md) on a local Loki. They do not use the real R2 or Grafana Cloud. They take about one minute, because one test waits for the lock timeout.
+The image is only for tests. The tests cover the snapshot, the upload and the restore round trip with a local folder and an S3 server of `rclone`, the install with a fake `systemctl`, and the [alert queries](alerts/README.md) on a local Loki. They do not use the real R2 or Grafana Cloud. They take about one minute, because one test waits for the lock timeout.

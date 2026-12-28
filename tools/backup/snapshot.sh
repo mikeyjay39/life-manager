@@ -1,25 +1,28 @@
 #!/usr/bin/env bash
 # Usage: snapshot.sh
 #
-# Writes one consistent, encrypted snapshot of each SQLite database to the output
-# folder. Variables, log format, and reason codes: tools/backup/README.md.
+# Writes one consistent, encrypted snapshot of the lifemancloud SQLite database to
+# the output folder. Variables, log format, and reason codes: tools/backup/README.md.
 #
 #   snapshot.sh
 #     |-- check BACKUP_AGE_PUBLIC_KEY ------------- [bad] log, exit 1
 #     |-- make temp folder ------------------------ [fail] log, exit 1
-#     |-- for lifemancloud, then test-tenant:
-#     |     |-- check URL and database file ------- [fail] log, next database
-#     |     |-- sqlite3 .backup to temp folder ---- [fail] log, next database
-#     |     |-- integrity_check and table count --- [fail] log, next database
-#     |     |-- gzip | age to <final name>.partial  [fail] log, next database
-#     |     |-- rename to <final name> ------------ [exists] log, next database
-#     |     `-- remove copy and .partial, log one line
-#     `-- exit 1 if a database failed, else exit 0
+#     |-- check URL and database file ------------- [fail] log, exit 1
+#     |-- sqlite3 .backup to temp folder ---------- [fail] log, exit 1
+#     |-- integrity_check and table count --------- [fail] log, exit 1
+#     |-- gzip | age to <final name>.partial ------ [fail] log, exit 1
+#     |-- rename to <final name> ------------------ [exists] log, exit 1
+#     `-- remove copy and .partial, log one line, exit 0
 #
 # No "set -e": bash ignores it in functions that run after "if" or "||".
 # Each step checks its own result.
 set -uo pipefail
 umask 077
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly SCRIPT_DIR
+# shellcheck source=verify-database.sh
+source "$SCRIPT_DIR/verify-database.sh"
 
 readonly LOCK_TIMEOUT_MS=30000
 # .backup starts again after each write, so a busy database could copy forever.
@@ -29,12 +32,6 @@ readonly OUTPUT_DIR="${BACKUP_OUTPUT_DIR:-/backups}"
 work_dir=''
 partial_file=''
 snapshot_file=''
-failure_reason=''
-
-fail_with() {
-  failure_reason="$1"
-  return 1
-}
 
 log_line() {
   echo "event=backup_snapshot $*"
@@ -106,20 +103,6 @@ copy_database() {
   fi
 }
 
-verify_copy() {
-  local copy="$1" integrity table_count
-  integrity="$(sqlite3 "$copy" 'PRAGMA integrity_check' 2>/dev/null)" &&
-    [[ "$integrity" == ok ]] || {
-    fail_with integrity_check_failed
-    return
-  }
-  table_count="$(sqlite3 "$copy" "SELECT count(*) FROM sqlite_master WHERE type='table'" 2>/dev/null)" || {
-    fail_with integrity_check_failed
-    return
-  }
-  ((table_count > 0)) || fail_with no_tables
-}
-
 # Sets snapshot_file on success.
 encrypt_copy() {
   local name="$1" copy="$2" timestamp final_file
@@ -167,7 +150,7 @@ create_snapshot() {
     return
   fi
   copy_database "$source" "$copy" &&
-    verify_copy "$copy" &&
+    verify_database "$copy" &&
     encrypt_copy "$name" "$copy"
 }
 
@@ -200,10 +183,7 @@ main() {
     exit 1
   }
 
-  local exit_status=0
-  backup_database lifemancloud "${DATABASE_URL:-}" || exit_status=1
-  backup_database test-tenant "${TEST_TENANT_DATABASE_URL:-}" || exit_status=1
-  exit "$exit_status"
+  backup_database lifemancloud "${DATABASE_URL:-}"
 }
 
 main

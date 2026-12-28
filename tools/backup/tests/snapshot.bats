@@ -12,11 +12,9 @@ setup() {
   export BACKUP_AGE_PUBLIC_KEY
   export BACKUP_OUTPUT_DIR="$ROOT/out"
   export DATABASE_URL=./data/app.db
-  export TEST_TENANT_DATABASE_URL=./data/tenant.db
   export TMPDIR="$ROOT/tmp"
 
   make_database data/app.db
-  make_database data/tenant.db
 
   writer_pid=''
   locker_pid=''
@@ -80,11 +78,6 @@ assert_snapshot_count() {
   [[ "$(ls -A "$ROOT/out" | wc -l)" -eq "$1" ]]
 }
 
-assert_tenant_succeeded() {
-  [[ "$output" == *'status=success database=test-tenant '* ]]
-  decrypt_snapshot test-tenant
-}
-
 @test "given writes during the backup, when it runs, then the copy passes integrity_check" {
   grow_database data/app.db
   start_writer data/app.db
@@ -100,10 +93,10 @@ assert_tenant_succeeded() {
   run "$SNAPSHOT"
 
   [[ "$status" -eq 0 ]]
-  assert_snapshot_count 2
+  assert_snapshot_count 1
   local name
   for name in "$ROOT"/out/*; do
-    [[ "${name##*/}" =~ ^(lifemancloud|test-tenant)-[0-9]{8}T[0-9]{6}Z\.db\.gz\.age$ ]]
+    [[ "${name##*/}" =~ ^lifemancloud-[0-9]{8}T[0-9]{6}Z\.db\.gz\.age$ ]]
   done
   assert_folder_empty "$ROOT/tmp"
   decrypt_snapshot lifemancloud
@@ -145,7 +138,7 @@ assert_tenant_succeeded() {
   assert_folder_empty "$ROOT/out"
 }
 
-@test "given a missing database file, when it runs, then it does not create it and backs up the other" {
+@test "given a missing database file, when it runs, then it does not create it" {
   rm data/app.db
 
   run "$SNAPSHOT"
@@ -153,39 +146,29 @@ assert_tenant_succeeded() {
   [[ "$status" -eq 1 ]]
   [[ "$output" == *'status=failure database=lifemancloud reason=database_file_missing'* ]]
   [[ ! -e data/app.db ]]
-  assert_tenant_succeeded
-  assert_snapshot_count 1
+  assert_snapshot_count 0
 }
 
-@test "given an unset DATABASE_URL, when it runs, then that database fails without a default" {
+@test "given an unset DATABASE_URL, when it runs, then it fails without a default" {
   unset DATABASE_URL
 
   run "$SNAPSHOT"
 
   [[ "$status" -eq 1 ]]
   [[ "$output" == *'status=failure database=lifemancloud reason=database_url_missing'* ]]
-  assert_tenant_succeeded
-  assert_snapshot_count 1
+  assert_snapshot_count 0
 }
 
-@test "given an unset TEST_TENANT_DATABASE_URL, when it runs, then that database fails" {
-  unset TEST_TENANT_DATABASE_URL
-
+@test "given a plain path and a file URI, when it runs, then each one succeeds" {
   run "$SNAPSHOT"
-
-  [[ "$status" -eq 1 ]]
-  [[ "$output" == *'status=failure database=test-tenant reason=database_url_missing'* ]]
-  [[ "$output" == *'status=success database=lifemancloud '* ]]
-  assert_snapshot_count 1
-}
-
-@test "given a plain path and a file URI, when it runs, then both databases succeed" {
-  export TEST_TENANT_DATABASE_URL='file:./data/tenant.db?mode=rw'
+  [[ "$status" -eq 0 ]]
+  rm "$ROOT"/out/*
+  export DATABASE_URL='file:./data/app.db?mode=rw'
 
   run "$SNAPSHOT"
 
   [[ "$status" -eq 0 ]]
-  assert_snapshot_count 2
+  assert_snapshot_count 1
 }
 
 @test "given a damaged database, when it runs, then it fails and leaves no output for it" {
@@ -196,8 +179,7 @@ assert_tenant_succeeded() {
 
   [[ "$status" -eq 1 ]]
   [[ "$output" =~ database=lifemancloud\ reason=(copy_failed|integrity_check_failed)\  ]]
-  assert_tenant_succeeded
-  assert_snapshot_count 1
+  assert_snapshot_count 0
   assert_folder_empty "$ROOT/tmp"
 }
 
@@ -208,8 +190,7 @@ assert_tenant_succeeded() {
 
   [[ "$status" -eq 1 ]]
   [[ "$output" == *'database=lifemancloud reason=no_tables '* ]]
-  assert_tenant_succeeded
-  assert_snapshot_count 1
+  assert_snapshot_count 0
 }
 
 @test "given a locked database, when it runs, then it waits 30 seconds and continues" {
@@ -220,8 +201,7 @@ assert_tenant_succeeded() {
   [[ "$status" -eq 1 ]]
   [[ "$output" =~ database=lifemancloud\ reason=database_locked\ duration_ms=([0-9]+) ]]
   ((BASH_REMATCH[1] >= 29000 && BASH_REMATCH[1] < 40000))
-  assert_tenant_succeeded
-  assert_snapshot_count 1
+  assert_snapshot_count 0
 }
 
 @test "given an output write failure, when it runs, then no partial or unencrypted file remains" {
@@ -231,7 +211,6 @@ assert_tenant_succeeded() {
 
   [[ "$status" -eq 1 ]]
   [[ "$output" == *'database=lifemancloud reason=output_write_failed'* ]]
-  [[ "$output" == *'database=test-tenant reason=output_write_failed'* ]]
   assert_folder_empty "$ROOT/out"
   assert_folder_empty "$ROOT/tmp"
 }
@@ -256,19 +235,18 @@ assert_tenant_succeeded() {
   [[ "$status" -eq 1 ]]
   [[ "$output" == *'database=lifemancloud reason=output_exists'* ]]
   [[ "$(cat out/lifemancloud-20260101T000000Z.db.gz.age)" == original ]]
-  assert_snapshot_count 2
+  assert_snapshot_count 1
 }
 
 assert_safe_log_lines() {
-  [[ "${#lines[@]}" -eq 2 ]]
+  [[ "${#lines[@]}" -eq 1 ]]
   [[ "${lines[0]}" =~ ^event=backup_snapshot\ status=(success|failure)\ database=lifemancloud\ .*duration_ms=[0-9]+$ ]]
-  [[ "${lines[1]}" =~ ^event=backup_snapshot\ status=(success|failure)\ database=test-tenant\ .*duration_ms=[0-9]+$ ]]
   [[ "$output" != *"$BACKUP_AGE_PUBLIC_KEY"* ]]
   [[ "$output" != *data/* && "$output" != *file:* ]]
 }
 
-@test "given a success run, when it logs, then each database has one safe logfmt line" {
-  export TEST_TENANT_DATABASE_URL=file:./data/tenant.db
+@test "given a success run, when it logs, then the database has one safe logfmt line" {
+  export DATABASE_URL=file:./data/app.db
 
   run "$SNAPSHOT"
 
@@ -276,13 +254,25 @@ assert_safe_log_lines() {
   [[ "${lines[0]}" =~ \ file=lifemancloud-[0-9TZ]+\.db\.gz\.age\ bytes=[0-9]+\  ]]
 }
 
-@test "given a failure run, when it logs, then each database has one safe logfmt line" {
-  rm data/app.db
-  echo 'not a database, but long enough to have a bad header' >data/tenant.db
+@test "given a failure run, when it logs, then the database has one safe logfmt line" {
+  echo 'not a database, but long enough to have a bad header' >data/app.db
 
   run "$SNAPSHOT"
 
   assert_safe_log_lines
-  [[ "${lines[0]}" == *' reason=database_file_missing '* ]]
-  [[ "${lines[1]}" == *' reason=copy_failed '* ]]
+  [[ "${lines[0]}" == *' reason=copy_failed '* ]]
+}
+
+@test "given a ~/.sqliterc that changes the output, when the snapshot runs, then it succeeds" {
+  export HOME="$ROOT/home"
+  mkdir "$HOME"
+  printf '.headers on\n.mode box\n' >"$HOME/.sqliterc"
+  # SQLite 3.40 finds the file from the passwd entry, not from HOME, so load it here.
+  # A later -init replaces this one.
+  fake_command sqlite3 "exec $(command -v sqlite3) -init '$HOME/.sqliterc' \"\$@\""
+
+  run "$SNAPSHOT"
+
+  [[ "$status" -eq 0 ]]
+  [[ "$output" == *'status=success database=lifemancloud '* ]]
 }

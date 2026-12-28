@@ -228,7 +228,7 @@ flowchart TB
   journal -->|"read-only mount"| alloy
 ```
 
-The backup service runs on the host, not in Compose. See [tools/backup/README.md](../tools/backup/README.md). The email alerts for a failed or missing backup are in [tools/backup/alerts/README.md](../tools/backup/alerts/README.md).
+The backup service runs on the host, not in Compose. See [tools/backup/README.md](../tools/backup/README.md). To restore a database on the operator workstation and install it on the server, see [tools/backup/RESTORE.md](../tools/backup/RESTORE.md). The email alerts for a failed or missing backup are in [tools/backup/alerts/README.md](../tools/backup/alerts/README.md).
 
 The backend calls Cloudflare Workers AI only for `POST /documents/extract`. The image, the scanned page images, or the PDF text leave the Proton boundary. See [development_faq.md — Extract From File workflow](development_faq.md#extract-from-file-workflow).
 
