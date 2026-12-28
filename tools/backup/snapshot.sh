@@ -1,20 +1,18 @@
 #!/usr/bin/env bash
 # Usage: snapshot.sh
 #
-# Writes one consistent, encrypted snapshot of each SQLite database to the output
-# folder. Variables, log format, and reason codes: tools/backup/README.md.
+# Writes one consistent, encrypted snapshot of the lifemancloud SQLite database to
+# the output folder. Variables, log format, and reason codes: tools/backup/README.md.
 #
 #   snapshot.sh
 #     |-- check BACKUP_AGE_PUBLIC_KEY ------------- [bad] log, exit 1
 #     |-- make temp folder ------------------------ [fail] log, exit 1
-#     |-- for lifemancloud, then test-tenant:
-#     |     |-- check URL and database file ------- [fail] log, next database
-#     |     |-- sqlite3 .backup to temp folder ---- [fail] log, next database
-#     |     |-- integrity_check and table count --- [fail] log, next database
-#     |     |-- gzip | age to <final name>.partial  [fail] log, next database
-#     |     |-- rename to <final name> ------------ [exists] log, next database
-#     |     `-- remove copy and .partial, log one line
-#     `-- exit 1 if a database failed, else exit 0
+#     |-- check URL and database file ------------- [fail] log, exit 1
+#     |-- sqlite3 .backup to temp folder ---------- [fail] log, exit 1
+#     |-- integrity_check and table count --------- [fail] log, exit 1
+#     |-- gzip | age to <final name>.partial ------ [fail] log, exit 1
+#     |-- rename to <final name> ------------------ [exists] log, exit 1
+#     `-- remove copy and .partial, log one line, exit 0
 #
 # No "set -e": bash ignores it in functions that run after "if" or "||".
 # Each step checks its own result.
@@ -185,10 +183,7 @@ main() {
     exit 1
   }
 
-  local exit_status=0
-  backup_database lifemancloud "${DATABASE_URL:-}" || exit_status=1
-  backup_database test-tenant "${TEST_TENANT_DATABASE_URL:-}" || exit_status=1
-  exit "$exit_status"
+  backup_database lifemancloud "${DATABASE_URL:-}"
 }
 
 main

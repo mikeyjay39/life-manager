@@ -1,5 +1,5 @@
 [Unit]
-Description=Encrypted off-site backup of the lifemancloud databases
+Description=Encrypted off-site backup of the lifemancloud database
 Wants=network-online.target
 After=network-online.target
 # 5 tries, one each hour. The limit is shorter than one day, so it never blocks the next daily run.

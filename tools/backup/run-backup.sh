@@ -2,15 +2,15 @@
 # Usage: run-backup.sh
 #
 # Entry point of lifemancloud-backup.service. Reads the settings from .prod.env,
-# makes the encrypted snapshots, and uploads them. README.md gives the settings,
+# makes the encrypted snapshot, and uploads it. README.md gives the settings,
 # the log lines, and the exit codes.
 #
 #   timer        run-backup.sh       snapshot.sh        upload.sh         R2
 #     |--- start ----->|                  |                 |              |
 #     |                |-- read and check the settings      |              |
 #     |                |      [missing] log, exit 1         |              |
-#     |                |-- database URLs, public key ------>|              |
-#     |                |<-- encrypted files in out/ --|     |              |
+#     |                |-- database URL, public key  ------>|              |
+#     |                |<-- encrypted file in out/  --|     |              |
 #     |                |-- one file, R2 settings ---------->|              |
 #     |                |                  |                 |-- daily/ --->|
 #     |                |                  |                 |-- monthly/ ->|
@@ -31,7 +31,6 @@ source "$SCRIPT_DIR/settings.sh"
 readonly ENV_FILE="$REPO_DIR/.prod.env"
 readonly SETTING_NAMES=(
   DATABASE_URL
-  TEST_TENANT_DATABASE_URL
   BACKUP_AGE_PUBLIC_KEY
   BACKUP_R2_ACCOUNT_ID
   BACKUP_R2_ACCESS_KEY_ID
@@ -66,9 +65,8 @@ make_runtime_folders() {
   }
 }
 
-make_snapshots() {
+make_snapshot() {
   DATABASE_URL="${settings[DATABASE_URL]}" \
-    TEST_TENANT_DATABASE_URL="${settings[TEST_TENANT_DATABASE_URL]}" \
     BACKUP_AGE_PUBLIC_KEY="${settings[BACKUP_AGE_PUBLIC_KEY]}" \
     BACKUP_OUTPUT_DIR="$output_dir" \
     TMPDIR="$work_dir" \
@@ -76,7 +74,7 @@ make_snapshots() {
 }
 
 # Returns 1 if a daily upload failed, else 2 if a monthly copy failed.
-upload_snapshots() {
+upload_snapshot() {
   local file status result=0
   shopt -s nullglob
   for file in "$output_dir"/*.db.gz.age; do
@@ -101,9 +99,9 @@ main() {
   }
 
   local snapshot_status=0 upload_status=0
-  make_snapshots || snapshot_status=1
+  make_snapshot || snapshot_status=1
   export_remote_settings
-  upload_snapshots || upload_status=$?
+  upload_snapshot || upload_status=$?
 
   if ((snapshot_status != 0)); then
     exit 1

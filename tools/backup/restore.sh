@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Usage: restore.sh --database <lifemancloud|test-tenant> --key <private key file>
-#                   --output <new file> [--object <daily|monthly>/<file>]
+# Usage: restore.sh --key <private key file> --output <new file>
+#                   [--object <daily|monthly>/<file>]
 #
 # Runs on the workstation of the operator. Downloads one backup, decrypts it, and
 # writes a checked database to a new file. It never replaces a file and never
@@ -32,6 +32,8 @@ source "$SCRIPT_DIR/settings.sh"
 source "$SCRIPT_DIR/verify-database.sh"
 
 readonly ENV_FILE="$REPO_DIR/.prod.env"
+readonly DATABASE=lifemancloud
+readonly BACKUP_NAME_PATTERN="$DATABASE-[0-9]{8}T[0-9]{6}Z\.db\.gz\.age"
 readonly SETTING_NAMES=(
   BACKUP_R2_ACCOUNT_ID
   BACKUP_R2_ACCESS_KEY_ID
@@ -39,7 +41,6 @@ readonly SETTING_NAMES=(
   BACKUP_R2_BUCKET
 )
 
-database=''
 key_file=''
 output=''
 object=''
@@ -48,8 +49,8 @@ work_dir=''
 
 usage() {
   cat >&2 <<'USAGE'
-Usage: restore.sh --database <lifemancloud|test-tenant> --key <private key file>
-                  --output <new file> [--object <daily|monthly>/<file>]
+Usage: restore.sh --key <private key file> --output <new file>
+                  [--object <daily|monthly>/<file>]
 USAGE
 }
 
@@ -61,15 +62,10 @@ log_failure() {
   log_line "status=failure $*"
 }
 
-backup_name_pattern() {
-  printf '%s' "$database-[0-9]{8}T[0-9]{6}Z\.db\.gz\.age"
-}
-
 parse_arguments() {
   while (($# > 0)); do
     [[ -n "${2:-}" && "$2" != --* ]] || return 1
     case "$1" in
-      --database) database="$2" ;;
       --key) key_file="$2" ;;
       --output) output="$2" ;;
       --object) object="$2" ;;
@@ -77,9 +73,8 @@ parse_arguments() {
     esac
     shift 2
   done
-  [[ "$database" == lifemancloud || "$database" == test-tenant ]] || return 1
   [[ -n "$key_file" && -n "$output" ]] || return 1
-  [[ -z "$object" || "$object" =~ ^(daily|monthly)/$(backup_name_pattern)$ ]]
+  [[ -z "$object" || "$object" =~ ^(daily|monthly)/$BACKUP_NAME_PATTERN$ ]]
 }
 
 check_tools() {
@@ -145,7 +140,7 @@ run_rclone() {
   return "$status"
 }
 
-# Sets object when the folder has a backup of the database.
+# Sets object when the folder has a backup.
 select_newest_in() {
   local folder="$1" listing status=0 name
   listing="$(run_rclone lsf --files-only "$BACKUP_REMOTE/$folder/")" || status=$?
@@ -154,7 +149,7 @@ select_newest_in() {
     fail_with list_failed
     return
   fi
-  name="$(grep -E "^$(backup_name_pattern)\$" <<<"$listing" | LC_ALL=C sort | tail -n 1)"
+  name="$(grep -E "^$BACKUP_NAME_PATTERN\$" <<<"$listing" | LC_ALL=C sort | tail -n 1)"
   if [[ -n "$name" ]]; then
     object="$folder/$name"
   fi
@@ -226,7 +221,7 @@ main() {
     [[ -z "$failure_reason" ]] || log_failure "reason=$failure_reason"
     exit 1
   }
-  log_line "status=success database=$database object=$object bytes=$(stat -c %s -- "$output")"
+  log_line "status=success database=$DATABASE object=$object bytes=$(stat -c %s -- "$output")"
 }
 
 main "$@"

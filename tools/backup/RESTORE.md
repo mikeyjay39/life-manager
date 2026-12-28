@@ -1,6 +1,6 @@
 # Restore a database from a backup
 
-Use this runbook to restore one database from the off-site backup. [README.md](README.md) describes the backup.
+Use this runbook to restore the `lifemancloud` database from the off-site backup. [README.md](README.md) describes the backup.
 
 `restore.sh` runs on the workstation of the operator. It writes a checked database to a new file. It never replaces a file, never stops a service, and never connects to the server. You install the file on the server by hand.
 
@@ -54,20 +54,20 @@ Restore the latest backup:
 
 ```bash
 mkdir -p -m 700 ~/restore
-tools/backup/restore.sh --database lifemancloud --key ~/backup-key.txt \
+tools/backup/restore.sh --key ~/backup-key.txt \
   --output ~/restore/lifemancloud.db
 ```
 
-Without `--object`, the script takes the newest backup in `daily/`. If `daily/` has no backup of the database, it takes the newest one in `monthly/`.
+Without `--object`, the script takes the newest backup in `daily/`. If `daily/` has no backup, it takes the newest one in `monthly/`.
 
 Restore a specified backup:
 
 ```bash
-tools/backup/restore.sh --database lifemancloud --key ~/backup-key.txt \
+tools/backup/restore.sh --key ~/backup-key.txt \
   --output ~/restore/lifemancloud.db --object monthly/lifemancloud-<time>.db.gz.age
 ```
 
-For the test tenant, use `--database test-tenant`. To see the object names, [list the backups](#list-the-backups).
+To see the object names, [list the backups](#list-the-backups).
 
 A success gives one line:
 
@@ -119,7 +119,7 @@ A failure gives `event=backup_restore status=failure reason=...`. The text of th
 | `key_file_missing` | The key file does not exist, or you cannot read it. |
 | `setting_missing` | A setting is not in `.prod.env`, or `.prod.env` is absent or locked. `variable=` names it. |
 | `list_failed` | `rclone` cannot list the backups. |
-| `no_backup_found` | `daily/` and `monthly/` have no backup of the database. |
+| `no_backup_found` | `daily/` and `monthly/` have no backup. |
 | `download_failed` | The object does not exist, or `rclone` cannot download it. |
 | `decrypt_failed` | The key is wrong, or the object is damaged. |
 | `decompress_failed` | The decrypted file is not a complete gzip file. |
@@ -130,8 +130,6 @@ A failure gives `event=backup_restore status=failure reason=...`. The text of th
 If one object is damaged, use `--object` with an older one.
 
 ## Copy to the server
-
-These steps and the next steps use the `lifemancloud` database. For the test tenant, use the file name `test-tenant.db`.
 
 1. On the workstation, get the hash of the file:
 
@@ -173,14 +171,6 @@ Run the commands on the server, in the repo folder, in one shell session.
    restored=~/lifemancloud.db
    damaged=~/damaged-$(date -u +%Y%m%dT%H%M%SZ)
    ```
-
-   For the test tenant, set `restored=~/test-tenant.db`. Get the value of `database` from `TEST_TENANT_DATABASE_URL`:
-
-   ```bash
-   sed -n 's/^TEST_TENANT_DATABASE_URL=//p' .prod.env | tail -n 1
-   ```
-
-   Remove `file:` and the text from `?`. A relative path starts at `backend/`. For example, `./data/<file>` is `backend/data/<file>`.
 
 3. Move the database and its side files out of `backend/data`, together:
 
@@ -283,7 +273,7 @@ Use these steps if the restored database is not satisfactory. Use the same shell
    journalctl -u lifemancloud-backup -n 20
    ```
 
-2. Check for `event=backup_upload status=success` for each database.
+2. Check for `event=backup_upload status=success`.
 3. Delete the unencrypted copies and the key file on the workstation:
 
    ```bash

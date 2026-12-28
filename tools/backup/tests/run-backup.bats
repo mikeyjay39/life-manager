@@ -16,7 +16,6 @@ setup() {
   PUBLIC_KEY="$(age-keygen -y "$ROOT/key.txt")"
 
   make_database "$REPO/backend/data/app.db"
-  make_database "$REPO/backend/data/tenant.db"
   write_settings
 
   export RUNTIME_DIRECTORY="$ROOT/run"
@@ -31,8 +30,7 @@ make_database() {
 
 write_settings() {
   cat >"$REPO/.prod.env" <<SETTINGS
-DATABASE_URL=./data/app.db
-TEST_TENANT_DATABASE_URL=file:./data/tenant.db
+DATABASE_URL=file:./data/app.db
 BACKUP_AGE_PUBLIC_KEY=$PUBLIC_KEY
 BACKUP_R2_ACCOUNT_ID=$ACCOUNT_ID
 BACKUP_R2_ACCESS_KEY_ID=$ACCESS_KEY_ID
@@ -57,7 +55,6 @@ object_count() {
 
 assert_object_count() {
   [[ "$(object_count "$1" lifemancloud)" -eq "$2" ]]
-  [[ "$(object_count "$1" test-tenant)" -eq "$2" ]]
 }
 
 assert_runtime_folder_empty() {
@@ -75,16 +72,14 @@ assert_no_secret_logged() {
   done
 }
 
-@test "given a configured server, when the backup runs, then daily and monthly get each database" {
+@test "given a configured server, when the backup runs, then daily and monthly get the database" {
   run_backup
 
   [[ "$status" -eq 0 ]]
   assert_object_count daily 1
   assert_object_count monthly 1
   assert_upload_logged success lifemancloud daily
-  assert_upload_logged success test-tenant daily
   assert_upload_logged success lifemancloud monthly
-  assert_upload_logged success test-tenant monthly
   assert_runtime_folder_empty
   assert_no_secret_logged
 }
@@ -92,7 +87,6 @@ assert_no_secret_logged() {
 @test "given a monthly copy for this month, when the backup runs, then no second copy is made" {
   mkdir "$REMOTE/monthly"
   : >"$REMOTE/monthly/lifemancloud-${MONTH}01T000000Z.db.gz.age"
-  : >"$REMOTE/monthly/test-tenant-${MONTH}01T000000Z.db.gz.age"
 
   run_backup
 
@@ -105,7 +99,6 @@ assert_no_secret_logged() {
 @test "given only an older monthly copy, when the backup runs, then a new copy is made" {
   mkdir "$REMOTE/monthly"
   : >"$REMOTE/monthly/lifemancloud-20000101T000000Z.db.gz.age"
-  : >"$REMOTE/monthly/test-tenant-20000101T000000Z.db.gz.age"
 
   run_backup
 
@@ -113,7 +106,7 @@ assert_no_secret_logged() {
   assert_object_count monthly 2
 }
 
-@test "given an upload failure, when the backup runs, then each database fails and it exits 1" {
+@test "given an upload failure, when the backup runs, then it exits 1" {
   : >"$ROOT/file"
   export BACKUP_REMOTE="$ROOT/file/remote"
 
@@ -121,7 +114,6 @@ assert_no_secret_logged() {
 
   [[ "$status" -eq 1 ]]
   assert_upload_logged failure lifemancloud daily
-  assert_upload_logged failure test-tenant daily
   [[ "$output" == *reason=upload_failed* ]]
   [[ "$output" != *"event=backup_upload status=success"* ]]
   assert_runtime_folder_empty
@@ -137,30 +129,18 @@ assert_no_secret_logged() {
   assert_object_count daily 1
   assert_upload_logged success lifemancloud daily
   assert_upload_logged failure lifemancloud monthly
-  assert_upload_logged failure test-tenant monthly
   assert_runtime_folder_empty
 }
 
-@test "given one failed snapshot, when the backup runs, then the other is uploaded and it exits 1" {
+@test "given a failed snapshot, when the backup runs, then it uploads nothing and exits 1" {
   rm "$REPO/backend/data/app.db"
 
   run_backup
 
   [[ "$status" -eq 1 ]]
-  [[ "$(object_count daily lifemancloud)" -eq 0 ]]
-  [[ "$(object_count daily test-tenant)" -eq 1 ]]
+  [[ -z "$(ls -A "$REMOTE")" ]]
   assert_runtime_folder_empty
   assert_no_secret_logged
-}
-
-@test "given a snapshot failure and a monthly failure, when the backup runs, then it exits 1" {
-  rm "$REPO/backend/data/app.db"
-  : >"$REMOTE/monthly"
-
-  run_backup
-
-  [[ "$status" -eq 1 ]]
-  assert_upload_logged failure test-tenant monthly
 }
 
 @test "given a wrong remote hash, when the backup runs, then it logs verify_failed and no success" {
@@ -182,7 +162,7 @@ exec /usr/local/bin/rclone "$@"'
 
 @test "given a missing setting, when the backup runs, then it names it and does nothing" {
   local name
-  for name in DATABASE_URL TEST_TENANT_DATABASE_URL BACKUP_AGE_PUBLIC_KEY BACKUP_R2_ACCOUNT_ID \
+  for name in DATABASE_URL BACKUP_AGE_PUBLIC_KEY BACKUP_R2_ACCOUNT_ID \
     BACKUP_R2_ACCESS_KEY_ID BACKUP_R2_SECRET_ACCESS_KEY BACKUP_R2_BUCKET; do
     write_settings
     sed -i "/^$name=/d" "$REPO/.prod.env"
@@ -202,7 +182,7 @@ exec /usr/local/bin/rclone "$@"'
   run_backup
 
   [[ "$status" -eq 1 ]]
-  [[ "${#lines[@]}" -eq 7 ]]
+  [[ "${#lines[@]}" -eq 6 ]]
 }
 
 @test "given no runtime folder, when the backup runs, then it names the variable" {

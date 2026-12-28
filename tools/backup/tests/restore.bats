@@ -32,7 +32,6 @@ setup() {
 write_settings() {
   cat >"$REPO/.prod.env" <<SETTINGS
 DATABASE_URL=./data/app.db
-TEST_TENANT_DATABASE_URL=file:./data/tenant.db
 BACKUP_AGE_PUBLIC_KEY=$PUBLIC_KEY
 BACKUP_R2_ACCOUNT_ID=$ACCOUNT_ID
 BACKUP_R2_ACCESS_KEY_ID=$ACCESS_KEY_ID
@@ -65,7 +64,7 @@ put_backup() {
 }
 
 restore() {
-  run "$REPO/tools/backup/restore.sh" --database lifemancloud --key "$ROOT/key.txt" \
+  run "$REPO/tools/backup/restore.sh" --key "$ROOT/key.txt" \
     --output "$RESTORED" "$@"
 }
 
@@ -103,34 +102,27 @@ assert_no_secret_printed() {
   done
 }
 
-@test "given a backup run, when each database is restored, then the rows equal the source rows" {
+@test "given a backup run, when the database is restored, then the rows equal the source rows" {
   make_database "$REPO/backend/data/app.db" main-row
-  make_database "$REPO/backend/data/tenant.db" tenant-row
   run "$REPO/tools/backup/run-backup.sh"
   [[ "$status" -eq 0 ]]
 
-  local database source
-  for database in lifemancloud:app test-tenant:tenant; do
-    source="$REPO/backend/data/${database#*:}.db"
-    database="${database%:*}"
+  restore
 
-    restore --database "$database" --output "$OUT/$database.db"
-
-    [[ "$status" -eq 0 ]]
-    [[ "$output" == "event=backup_restore status=success database=$database object=daily/$database-"*" bytes="* ]]
-    [[ "$(sqlite3 "$OUT/$database.db" .dump)" == "$(sqlite3 "$source" .dump)" ]]
-    [[ "$(sqlite3 "$OUT/$database.db" 'PRAGMA integrity_check')" == ok ]]
-    [[ "$(stat -c %a "$OUT/$database.db")" == 600 ]]
-    assert_no_secret_printed
-  done
-  [[ "$(ls -A "$OUT")" == $'lifemancloud.db\ntest-tenant.db' ]]
+  [[ "$status" -eq 0 ]]
+  [[ "$output" == "event=backup_restore status=success database=lifemancloud object=daily/lifemancloud-"*" bytes="* ]]
+  [[ "$(sqlite3 "$RESTORED" .dump)" == "$(sqlite3 "$REPO/backend/data/app.db" .dump)" ]]
+  [[ "$(sqlite3 "$RESTORED" 'PRAGMA integrity_check')" == ok ]]
+  [[ "$(stat -c %a "$RESTORED")" == 600 ]]
+  [[ "$(ls -A "$OUT")" == restored.db ]]
+  assert_no_secret_printed
 }
 
 @test "given two daily backups, when the script runs, then it restores the newest matching name" {
   put_backup "daily/lifemancloud-$NEW.db.gz.age" newer
   put_backup "daily/lifemancloud-$OLD.db.gz.age" older
   put_backup "daily/lifemancloud-zz.db.gz.age" wrong-name
-  put_backup "daily/test-tenant-20270101T000000Z.db.gz.age" other-database
+  put_backup "daily/other-20270101T000000Z.db.gz.age" other-name
 
   restore
 
@@ -304,7 +296,7 @@ assert_no_secret_printed() {
 }
 
 @test "given no backup, when the script runs, then it fails with no_backup_found" {
-  put_backup "daily/test-tenant-$NEW.db.gz.age" other-database
+  put_backup "daily/other-$NEW.db.gz.age" other-name
 
   restore
 
@@ -340,18 +332,17 @@ assert_usage() {
 }
 
 @test "given bad arguments, when the script runs, then it prints the usage and exits 2" {
-  local valid=(--database lifemancloud --key "$ROOT/key.txt" --output "$RESTORED")
+  local valid=(--key "$ROOT/key.txt" --output "$RESTORED")
 
   assert_usage
-  assert_usage --key "$ROOT/key.txt" --output "$RESTORED"
-  assert_usage --database lifemancloud --output "$RESTORED"
-  assert_usage --database lifemancloud --key "$ROOT/key.txt"
+  assert_usage --output "$RESTORED"
+  assert_usage --key "$ROOT/key.txt"
   assert_usage "${valid[@]}" --force yes
   assert_usage "${valid[@]}" --object
   assert_usage "${valid[@]}" --object ''
-  assert_usage --database lifemancloud --key --output "$RESTORED"
-  assert_usage "${valid[@]}" --database other
-  assert_usage "${valid[@]}" --object "daily/test-tenant-$NEW.db.gz.age"
+  assert_usage --key --output "$RESTORED"
+  assert_usage "${valid[@]}" --database lifemancloud
+  assert_usage "${valid[@]}" --object "daily/other-$NEW.db.gz.age"
   assert_usage "${valid[@]}" --object "daily/../daily/lifemancloud-$NEW.db.gz.age"
   assert_usage "${valid[@]}" --object "other/lifemancloud-$NEW.db.gz.age"
 }

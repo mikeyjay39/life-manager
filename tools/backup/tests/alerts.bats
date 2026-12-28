@@ -53,10 +53,8 @@ make_log_lines() {
   cp "$SOURCE_DIR"/*.sh "$repo/tools/backup/"
   age-keygen -o "$BATS_FILE_TMPDIR/key.txt" 2>/dev/null
   sqlite3 "$repo/backend/data/app.db" 'CREATE TABLE notes(body TEXT);'
-  cp "$repo/backend/data/app.db" "$repo/backend/data/tenant.db"
   cat >"$repo/.prod.env" <<SETTINGS
 DATABASE_URL=./data/app.db
-TEST_TENANT_DATABASE_URL=./data/tenant.db
 BACKUP_AGE_PUBLIC_KEY=$(age-keygen -y "$BATS_FILE_TMPDIR/key.txt")
 BACKUP_R2_ACCOUNT_ID=account-id-value
 BACKUP_R2_ACCESS_KEY_ID=access-key-id-value
@@ -140,10 +138,10 @@ assert_no_failure_series() {
   assert_series 'length == 0'
 }
 
-# Takes the database and the expected jq condition on the value.
+# Takes the expected jq condition on the value.
 assert_successes() {
-  run_query "missing-backup-$1"
-  assert_series "length == 1 and (.[0].value[1] | tonumber $2)"
+  run_query missing-backup-lifemancloud
+  assert_series "length == 1 and (.[0].value[1] | tonumber $1)"
 }
 
 @test "given a real upload failure, when the failed query runs, then it gives event, database, and reason" {
@@ -196,55 +194,34 @@ assert_successes() {
 @test "given a daily success 25 hours ago, when the missing query runs, then it gives 1 or more" {
   push_line 25 "$(log_line_of good 'status=success database=lifemancloud folder=daily ')"
 
-  assert_successes lifemancloud '>= 1'
+  assert_successes '>= 1'
 }
 
 @test "given a daily success 27 hours ago, when the missing query runs, then it gives 0" {
   push_line 27 "$(log_line_of good 'status=success database=lifemancloud folder=daily ')"
 
   assert_line_stored
-  assert_successes lifemancloud '== 0'
+  assert_successes '== 0'
 }
 
-@test "given a success of one database, when both missing queries run, then only the other gives 0" {
-  local succeeded other
-  for succeeded in lifemancloud test-tenant; do
-    other=test-tenant
-    [[ "$succeeded" == test-tenant ]] && other=lifemancloud
-    TENANT="test-$BATS_TEST_NUMBER-$succeeded"
-
-    push_line 0 "$(log_line_of good "status=success database=$succeeded folder=daily ")"
-
-    assert_successes "$succeeded" '>= 1'
-    assert_successes "$other" '== 0'
-  done
+@test "given no lines, when the missing query runs, then it gives 0" {
+  assert_successes '== 0'
 }
 
-@test "given no lines, when the missing queries run, then each gives 0" {
-  assert_successes lifemancloud '== 0'
-  assert_successes test-tenant '== 0'
-}
+@test "given no daily upload success, when the missing query runs, then other lines do not count" {
+  push_line 0 "$(log_line_of good "event=backup_snapshot status=success database=lifemancloud ")"
+  push_line 0 "$(log_line_of good "status=success database=lifemancloud folder=monthly ")"
+  push_line 0 "$(log_line_of upload-failure "status=failure database=lifemancloud folder=daily ")"
 
-@test "given no daily upload success, when the missing queries run, then other lines do not count" {
-  local database
-  for database in lifemancloud test-tenant; do
-    push_line 0 "$(log_line_of good "event=backup_snapshot status=success database=$database ")"
-    push_line 0 "$(log_line_of good "status=success database=$database folder=monthly ")"
-    push_line 0 "$(log_line_of upload-failure "status=failure database=$database folder=daily ")"
-
-    assert_successes "$database" '== 0'
-  done
+  assert_successes '== 0'
 }
 
 @test "given lines of the local environment, when the queries run, then they do not count" {
   local line
   line="$(log_line_of good 'status=success database=lifemancloud folder=daily ')"
   push_line 0 "$line" local
-  line="$(log_line_of good 'status=success database=test-tenant folder=daily ')"
-  push_line 0 "$line" local
   push_line 0 "$(log_line_of upload-failure 'status=failure ')" local
 
   assert_no_failure_series
-  assert_successes lifemancloud '== 0'
-  assert_successes test-tenant '== 0'
+  assert_successes '== 0'
 }
