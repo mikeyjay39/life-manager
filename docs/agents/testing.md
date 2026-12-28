@@ -4,13 +4,19 @@ Parent hub: [../../AGENTS.md](../../AGENTS.md).
 
 Match CI: [`.github/workflows/main.yml`](../../.github/workflows/main.yml).
 
-**Triggers:** `pull_request` runs unit/integration when the PR is ready (path filters apply). The **`e2e-tests`** job runs when the PR **base** is `main` (and on **push to `main`**). Story PRs into a feature branch do not get Actions e2e; workers dry-run locally. On **push to `main`**, after unit, integration, and e2e pass, CI builds and pushes prod images to ECR only when their directories changed (`backend/` → `life-manager-backend`, `frontend/` → `life-manager-frontend`, `nginx/` → `life-manager-gateway`, `observability/` → `alloy`), then always deploys on Lightsail via SSH. The `path-filter` job is push-skipped; test and deploy jobs use `always()` plus explicit `needs.*.result == 'success'` so a skipped `path-filter` does not skip ECR/Lightsail. Sequence diagram: [architecture.md — CI deploy to AWS](../architecture.md#ci-deploy-to-aws-merge-to-main).
+**Triggers:** `pull_request` runs unit, integration, and backup tests when the PR is ready (path filters apply). The **`e2e-tests`** job runs when the PR **base** is `main` (and on **push to `main`**). Story PRs into a feature branch do not get Actions e2e; workers dry-run locally. On **push to `main`**, after unit, integration, backup, and e2e pass, CI builds and pushes prod images to ECR only when their directories changed (`backend/` → `life-manager-backend`, `frontend/` → `life-manager-frontend`, `nginx/` → `life-manager-gateway`, `observability/` → `alloy`), then always deploys on Lightsail via SSH. The `path-filter` job is push-skipped; test and deploy jobs use `always()` plus explicit `needs.*.result == 'success'` so a skipped `path-filter` does not skip ECR/Lightsail. Sequence diagram: [architecture.md — CI deploy to AWS](../architecture.md#ci-deploy-to-aws-merge-to-main).
 
 **Manual Lightsail relaunch:** workflow [`.github/workflows/deploy-lightsail.yml`](../../.github/workflows/deploy-lightsail.yml) (`workflow_dispatch`). Use **Actions → Deploy Lightsail → Run workflow** to pull `main` and redeploy existing `:latest` images without running tests or rebuilding ECR.
 
 **deliver-feature story PRs:** base is the feature branch, so Actions does not run. Workers must run the unit and integration commands below locally inside **pr-review-loop** (see [`.cursor/skills/deliver-feature/`](../../.cursor/skills/deliver-feature/)).
 
 ## Commands
+
+**Backup tool (bats in Docker, CI job `backup-tests`):** covers the snapshot, the upload (local folder and `rclone serve s3`), the restore round trip (`run-backup.sh`, then `restore.sh`, with a temporary key and no R2), `install.sh`, and the alert queries (`tools/backup/alerts/*.logql`) on a local Loki. It runs when `tools/backup/**` or the workflow file changes, and on each push to `main`. See [../../tools/backup/README.md](../../tools/backup/README.md).
+
+```bash
+docker build --target test tools/backup
+```
 
 **Frontend (Vitest):**
 

@@ -1,0 +1,30 @@
+[Unit]
+Description=Encrypted off-site backup of the lifemancloud database
+Wants=network-online.target
+After=network-online.target
+# 5 tries, one each hour. The limit is shorter than one day, so it never blocks the next daily run.
+StartLimitIntervalSec=20h
+StartLimitBurst=5
+
+[Service]
+Type=oneshot
+ExecStart=@REPO_DIR@/tools/backup/run-backup.sh
+Restart=on-failure
+RestartSec=1h
+# 2 = only the monthly copy failed. The next daily run tries it again.
+SuccessExitStatus=2
+TimeoutStartSec=30min
+RuntimeDirectory=lifemancloud-backup
+RuntimeDirectoryMode=0700
+UMask=0077
+ProtectSystem=strict
+ProtectHome=read-only
+ReadOnlyPaths=@REPO_DIR@/backend/data
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH

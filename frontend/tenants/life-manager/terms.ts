@@ -8,9 +8,9 @@ import type { TenantTerms } from '@/lib/tenant/types';
  * The backend asks each user to accept again when the version changes.
  */
 export const lifeManagerTerms: TenantTerms = {
-  version: '2026-12-14',
+  version: '2026-12-27',
   title: 'Terms of Service',
-  lastUpdated: '2026-12-14',
+  lastUpdated: '2026-12-27',
   draft: false,
   sections: [
     {
@@ -47,7 +47,12 @@ export const lifeManagerTerms: TenantTerms = {
       body:
         'You own the content that you put in the app. ' +
         'You are responsible for your own backups. ' +
-        'Do not use the app as the only copy of important records.',
+        'Do not use the app as the only copy of important records. ' +
+        'The app keeps encrypted backups of its database in Cloudflare R2. ' +
+        'Cloudflare cannot read them. ' +
+        'The backups are for recovery of the service. ' +
+        'They do not replace your own backups. ' +
+        'Data that you delete can stay in backups for up to 12 months.',
     },
     {
       heading: 'AI and OCR use',
@@ -74,7 +79,8 @@ export const lifeManagerTerms: TenantTerms = {
         'You can ask the owner to close your account at any time. ' +
         'The owner can close an account that breaks these terms. ' +
         'When an account closes, the owner removes its data from the app. ' +
-        'Files in Proton Drive stay in your Proton account.',
+        'Files in Proton Drive stay in your Proton account. ' +
+        'Copies in backups expire within 12 months.',
     },
     {
       heading: 'Changes to the terms',

@@ -18,6 +18,7 @@
 # Regenerate locally: ./scripts/generate-nginx-tenant-servers.sh. TLS: scripts/provision-tenant-tls.sh on deploy.
 #
 # Logs: the `alloy` service (prod and docker-dev profiles) ships Compose project logs to Grafana Cloud Loki.
+# It also ships the host journal of lifemancloud-backup.service (tools/backup).
 # Config is baked into observability/Dockerfile. Set GRAFANA_LOKI_URL, GRAFANA_LOKI_USERNAME,
 # GRAFANA_CLOUD_API_KEY, and GRAFANA_LOKI_ENVIRONMENT in .prod.env and/or .dev.env.
 
@@ -134,6 +135,10 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - alloy_data:/var/lib/alloy/data
+      # Host journal for the backup service. The machine ID finds the journal folder.
+      - /var/log/journal:/var/log/journal:ro
+      - /run/log/journal:/run/log/journal:ro
+      - /etc/machine-id:/etc/machine-id:ro
     ports:
       - "127.0.0.1:12345:12345"
     command:

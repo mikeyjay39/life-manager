@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily off-site backup of the lifemancloud database
+
+[Timer]
+OnCalendar=*-*-* 09:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

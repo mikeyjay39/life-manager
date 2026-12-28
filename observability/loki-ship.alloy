@@ -5,6 +5,9 @@
 //   docker-dev: life_manager_dev / frontend_dev
 //   → Docker json-file logs → discovery.docker → discovery.relabel (keep project)
 //   → loki.source.docker → loki.write.grafana_cloud (HTTPS + basic auth + environment label)
+//
+//   host: lifemancloud-backup.service (systemd)
+//   → journal (mounted read-only) → loki.source.journal → loki.write.grafana_cloud
 
 discovery.docker "containers" {
   host = "unix:///var/run/docker.sock"
@@ -53,6 +56,13 @@ loki.process "docker" {
     longer_than         = "240KB"
     drop_counter_reason = "line_exceeds_loki_max_size"
   }
+}
+
+// No "path" argument: the source then reads the persistent and the volatile journal.
+loki.source.journal "backup" {
+  matches    = "_SYSTEMD_UNIT=lifemancloud-backup.service"
+  labels     = { service = "lifemancloud-backup" }
+  forward_to = [loki.write.grafana_cloud.receiver]
 }
 
 loki.write "grafana_cloud" {
