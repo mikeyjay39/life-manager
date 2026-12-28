@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 
-SNAPSHOT=/usr/local/bin/snapshot.sh
+SNAPSHOT=/app/tools/backup/snapshot.sh
 
 setup() {
   ROOT="$BATS_TEST_TMPDIR"
@@ -92,8 +92,8 @@ assert_tenant_succeeded() {
   run "$SNAPSHOT"
 
   [[ "$status" -eq 0 ]]
-  decrypt_snapshot life-manager
-  [[ "$(sqlite3 life-manager.restored.db 'PRAGMA integrity_check')" == ok ]]
+  decrypt_snapshot lifemancloud
+  [[ "$(sqlite3 lifemancloud.restored.db 'PRAGMA integrity_check')" == ok ]]
 }
 
 @test "given a valid key, when it runs, then only encrypted files remain and tmp is empty" {
@@ -103,11 +103,11 @@ assert_tenant_succeeded() {
   assert_snapshot_count 2
   local name
   for name in "$ROOT"/out/*; do
-    [[ "${name##*/}" =~ ^(life-manager|test-tenant)-[0-9]{8}T[0-9]{6}Z\.db\.gz\.age$ ]]
+    [[ "${name##*/}" =~ ^(lifemancloud|test-tenant)-[0-9]{8}T[0-9]{6}Z\.db\.gz\.age$ ]]
   done
   assert_folder_empty "$ROOT/tmp"
-  decrypt_snapshot life-manager
-  [[ "$(sqlite3 life-manager.restored.db 'SELECT group_concat(body) FROM notes')" == 1,2,3 ]]
+  decrypt_snapshot lifemancloud
+  [[ "$(sqlite3 lifemancloud.restored.db 'SELECT group_concat(body) FROM notes')" == 1,2,3 ]]
 }
 
 @test "given no public key, when it runs, then it fails with public_key_missing" {
@@ -151,7 +151,7 @@ assert_tenant_succeeded() {
   run "$SNAPSHOT"
 
   [[ "$status" -eq 1 ]]
-  [[ "$output" == *'status=failure database=life-manager reason=database_file_missing'* ]]
+  [[ "$output" == *'status=failure database=lifemancloud reason=database_file_missing'* ]]
   [[ ! -e data/app.db ]]
   assert_tenant_succeeded
   assert_snapshot_count 1
@@ -163,7 +163,7 @@ assert_tenant_succeeded() {
   run "$SNAPSHOT"
 
   [[ "$status" -eq 1 ]]
-  [[ "$output" == *'status=failure database=life-manager reason=database_url_missing'* ]]
+  [[ "$output" == *'status=failure database=lifemancloud reason=database_url_missing'* ]]
   assert_tenant_succeeded
   assert_snapshot_count 1
 }
@@ -175,7 +175,7 @@ assert_tenant_succeeded() {
 
   [[ "$status" -eq 1 ]]
   [[ "$output" == *'status=failure database=test-tenant reason=database_url_missing'* ]]
-  [[ "$output" == *'status=success database=life-manager '* ]]
+  [[ "$output" == *'status=success database=lifemancloud '* ]]
   assert_snapshot_count 1
 }
 
@@ -195,7 +195,7 @@ assert_tenant_succeeded() {
   run "$SNAPSHOT"
 
   [[ "$status" -eq 1 ]]
-  [[ "$output" =~ database=life-manager\ reason=(copy_failed|integrity_check_failed)\  ]]
+  [[ "$output" =~ database=lifemancloud\ reason=(copy_failed|integrity_check_failed)\  ]]
   assert_tenant_succeeded
   assert_snapshot_count 1
   assert_folder_empty "$ROOT/tmp"
@@ -207,7 +207,7 @@ assert_tenant_succeeded() {
   run "$SNAPSHOT"
 
   [[ "$status" -eq 1 ]]
-  [[ "$output" == *'database=life-manager reason=no_tables '* ]]
+  [[ "$output" == *'database=lifemancloud reason=no_tables '* ]]
   assert_tenant_succeeded
   assert_snapshot_count 1
 }
@@ -218,7 +218,7 @@ assert_tenant_succeeded() {
   run "$SNAPSHOT"
 
   [[ "$status" -eq 1 ]]
-  [[ "$output" =~ database=life-manager\ reason=database_locked\ duration_ms=([0-9]+) ]]
+  [[ "$output" =~ database=lifemancloud\ reason=database_locked\ duration_ms=([0-9]+) ]]
   ((BASH_REMATCH[1] >= 29000 && BASH_REMATCH[1] < 40000))
   assert_tenant_succeeded
   assert_snapshot_count 1
@@ -230,7 +230,7 @@ assert_tenant_succeeded() {
   run "$SNAPSHOT"
 
   [[ "$status" -eq 1 ]]
-  [[ "$output" == *'database=life-manager reason=output_write_failed'* ]]
+  [[ "$output" == *'database=lifemancloud reason=output_write_failed'* ]]
   [[ "$output" == *'database=test-tenant reason=output_write_failed'* ]]
   assert_folder_empty "$ROOT/out"
   assert_folder_empty "$ROOT/tmp"
@@ -249,19 +249,19 @@ assert_tenant_succeeded() {
 
 @test "given an output file with the same name, when it runs, then it does not overwrite it" {
   fake_command date 'if [[ "$*" == *%Y* ]]; then echo 20260101T000000Z; else exec /bin/date "$@"; fi'
-  echo original >out/life-manager-20260101T000000Z.db.gz.age
+  echo original >out/lifemancloud-20260101T000000Z.db.gz.age
 
   run "$SNAPSHOT"
 
   [[ "$status" -eq 1 ]]
-  [[ "$output" == *'database=life-manager reason=output_exists'* ]]
-  [[ "$(cat out/life-manager-20260101T000000Z.db.gz.age)" == original ]]
+  [[ "$output" == *'database=lifemancloud reason=output_exists'* ]]
+  [[ "$(cat out/lifemancloud-20260101T000000Z.db.gz.age)" == original ]]
   assert_snapshot_count 2
 }
 
 assert_safe_log_lines() {
   [[ "${#lines[@]}" -eq 2 ]]
-  [[ "${lines[0]}" =~ ^event=backup_snapshot\ status=(success|failure)\ database=life-manager\ .*duration_ms=[0-9]+$ ]]
+  [[ "${lines[0]}" =~ ^event=backup_snapshot\ status=(success|failure)\ database=lifemancloud\ .*duration_ms=[0-9]+$ ]]
   [[ "${lines[1]}" =~ ^event=backup_snapshot\ status=(success|failure)\ database=test-tenant\ .*duration_ms=[0-9]+$ ]]
   [[ "$output" != *"$BACKUP_AGE_PUBLIC_KEY"* ]]
   [[ "$output" != *data/* && "$output" != *file:* ]]
@@ -273,7 +273,7 @@ assert_safe_log_lines() {
   run "$SNAPSHOT"
 
   assert_safe_log_lines
-  [[ "${lines[0]}" =~ \ file=life-manager-[0-9TZ]+\.db\.gz\.age\ bytes=[0-9]+\  ]]
+  [[ "${lines[0]}" =~ \ file=lifemancloud-[0-9TZ]+\.db\.gz\.age\ bytes=[0-9]+\  ]]
 }
 
 @test "given a failure run, when it logs, then each database has one safe logfmt line" {

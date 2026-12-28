@@ -48,7 +48,7 @@ This starts `backend/start_backend.sh` and `frontend/start_frontend.sh` in paral
 
 ### Grafana Cloud logs (prod and docker-dev)
 
-The **`alloy`** service (**prod** and **docker-dev** profiles) ships Docker logs from the **`life-manager`** Compose project to [Grafana Cloud Loki](https://grafana.com/products/cloud/logs/). Query logs in your Grafana Cloud stack (**Explore** → Loki); there is no log UI on the gateway.
+The **`alloy`** service (**prod** and **docker-dev** profiles) ships Docker logs from the **`life-manager`** Compose project to [Grafana Cloud Loki](https://grafana.com/products/cloud/logs/). It also ships the host journal of [`lifemancloud-backup.service`](tools/backup/README.md). Query logs in your Grafana Cloud stack (**Explore** → Loki); there is no log UI on the gateway.
 
 Add these to **`.prod.env`** and/or **`.dev.env`** (both git-crypt):
 
@@ -63,6 +63,7 @@ Obtain Loki credentials from Grafana Cloud → **Connections** → **Loki** (or 
 
 - `{environment="production", service="life-manager"}`
 - `{environment="production", service="gateway"} |= "error"`
+- `{environment="production", service="lifemancloud-backup"}`
 - `{environment="local", service="life_manager_dev"}`
 
 Config: [`observability/loki-ship.alloy`](observability/loki-ship.alloy) (baked into the **`alloy`** image via [`observability/Dockerfile`](observability/Dockerfile); rebuild after editing: `docker compose --env-file .dev.env --profile docker-dev build alloy`).
