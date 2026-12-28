@@ -48,6 +48,32 @@ A restore returns the database to the time of the backup. The file name gives th
 - Data that a user deleted after that time returns. If the user asked for the deletion, delete the data again.
 - Old passwords and old account states also return.
 
+## Select the backup
+
+**The newest backup is not always a good one.** The backup checks that the database is complete. It does not check that your data is in it.
+
+- After data damage or data loss, each later backup holds the damaged data.
+- A new or empty database also passes the check, and no alert fires.
+- A person who controls the server can upload new objects.
+
+In these cases, [list the backups](#list-the-backups). Use `--object` with a backup from before the incident. A backup that is much smaller than the ones before it can be empty.
+
+## Lost host
+
+Use these steps if the server or its data is gone.
+
+1. Set up the new server and deploy the app. The backend makes an empty database, and the deploy starts the backup timer.
+2. On the new server, stop the timer immediately. This prevents a backup of the empty database.
+
+   ```bash
+   sudo systemctl stop lifemancloud-backup.timer
+   ```
+
+3. On the workstation, restore a backup from before the loss. [List the backups](#list-the-backups), and use `--object`.
+4. Do [Copy to the server](#copy-to-the-server), [Install](#install), [Verify](#verify), and [Finish](#finish).
+
+Each deploy starts the timer again. Do not deploy between step 2 and [Finish](#finish). If a deploy occurs, do step 2 again.
+
 ## Restore to a file
 
 Run the commands in the repo folder on the workstation. The output file must be new. The `-wal`, `-shm`, and `-journal` files with its name must also be absent.
@@ -77,11 +103,17 @@ A success gives one line:
 event=backup_restore status=success database=lifemancloud object=daily/lifemancloud-20261227T090000Z.db.gz.age bytes=1234
 ```
 
-Look at the rows before you continue:
+Before you continue, count the rows of each table:
 
 ```bash
-sqlite3 -readonly ~/restore/lifemancloud.db '.tables'
+query() { sqlite3 -init /dev/null -readonly ~/restore/lifemancloud.db "$1"; }
+query "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name" |
+  while read -r table; do
+    echo "$table $(query "SELECT count(*) FROM \"$table\"")"
+  done
 ```
+
+The counts must agree with the data that you expect. If the user tables are empty, select an older backup.
 
 ### List the backups
 
@@ -96,12 +128,12 @@ read_settings BACKUP_R2_{ACCOUNT_ID,ACCESS_KEY_ID,SECRET_ACCESS_KEY,BUCKET} || e
 export_remote_settings
 for folder in daily monthly; do
   echo "$folder/"
-  rclone lsf "$BACKUP_REMOTE/$folder/" 2>/dev/null || echo 'The list failed.'
+  rclone lsf --format sp "$BACKUP_REMOTE/$folder/" 2>/dev/null || echo 'The list failed.'
 done
 LIST
 ```
 
-The command hides the error text of `rclone`, because it can contain the account ID. If the list fails, use the Cloudflare dashboard.
+Each line shows the size in bytes and the name. The command hides the error text of `rclone`, because it can contain the account ID. If the list fails, use the Cloudflare dashboard.
 
 If the script cannot run, [restore without the script](#restore-without-the-script).
 
