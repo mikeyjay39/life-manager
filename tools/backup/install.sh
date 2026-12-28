@@ -14,8 +14,9 @@
 #     `-- write units, reload, enable and restart the timer
 set -euo pipefail
 
-readonly AGE_VERSION=1.2.1
-readonly AGE_SHA256=7df45a6cc87d4da11cc03a539a7470c15b1041ab2b396af088fe9990f7c79d50
+# Post-quantum keys (age1pq1...) need age 1.3.0 or later.
+readonly AGE_VERSION=1.3.1
+readonly AGE_SHA256=bdc69c09cbdd6cf8b1f333d372a1f58247b3a33146406333e30c0f26e8f51377
 readonly RCLONE_VERSION=1.71.0
 readonly RCLONE_SHA256=3ddbcfd535ef2e6eb00cd006831766537f1fef1c8baeed1ee4632e7bcc699e93
 

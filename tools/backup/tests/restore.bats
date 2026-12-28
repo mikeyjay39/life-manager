@@ -118,6 +118,21 @@ assert_no_secret_printed() {
   assert_no_secret_printed
 }
 
+@test "given a post-quantum key, when backup and restore run, then the rows are equal" {
+  age-keygen -pq -o "$ROOT/pq.txt" 2>/dev/null
+  PUBLIC_KEY="$(age-keygen -y "$ROOT/pq.txt")"
+  [[ "$PUBLIC_KEY" == age1pq1* ]]
+  write_settings
+  make_database "$REPO/backend/data/app.db" main-row
+  run "$REPO/tools/backup/run-backup.sh"
+  [[ "$status" -eq 0 ]]
+
+  run "$REPO/tools/backup/restore.sh" --key "$ROOT/pq.txt" --output "$RESTORED"
+
+  [[ "$status" -eq 0 ]]
+  [[ "$(sqlite3 "$RESTORED" .dump)" == "$(sqlite3 "$REPO/backend/data/app.db" .dump)" ]]
+}
+
 @test "given two daily backups, when the script runs, then it restores the newest matching name" {
   put_backup "daily/lifemancloud-$NEW.db.gz.age" newer
   put_backup "daily/lifemancloud-$OLD.db.gz.age" older
