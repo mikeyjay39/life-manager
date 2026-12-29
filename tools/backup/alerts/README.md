@@ -30,7 +30,7 @@ Each file holds only one query. Copy the full text of the file.
 
 | Setting | Failed backup | Missing backup |
 |---------|---------------|---------------------------------------------|
-| Name | `Backup failed` | `Backup missing: lifemancloud` |
+| Name | `Lifemancloud database backup failed` | `lifemancloud prod database backup MISSING` |
 | Query type | Instant | Instant |
 | Condition | Last value is above 0 | Last value is below 1 |
 | Evaluate every | 5 min | 5 min |
@@ -38,7 +38,7 @@ Each file holds only one query. Copy the full text of the file.
 | No Data state | Normal | Alerting |
 | Error state | Error | Alerting |
 | Labels | `component=lifemancloud-backup` | `component=lifemancloud-backup` and `database=lifemancloud` |
-| Summary | `Backup failed: {{ $labels.event }} {{ $labels.database }} {{ $labels.reason }}` | `No verified backup of lifemancloud for 26 hours` |
+| Summary | `Backup failed: {{ $labels.event }} {{ $labels.database }} {{ $labels.reason }}` | `No verified backup of lifemancloud prod database for 26 hours` |
 
 The failed-backup query returns no series when all is well. Thus its No Data state is `Normal`.
 
@@ -57,6 +57,33 @@ The failed-backup query returns no series when all is well. Thus its No Data sta
 4. In Grafana Cloud, make an email contact point. Use its **Test** button. The address is only in Grafana Cloud. Never put it in the repo.
 5. Make the two rules from the table. In each rule, select the Loki data source and the contact point. Copy each query from its file.
 6. Do the test procedure.
+
+## Restore the rules
+
+[`grafana-rules.tf`](grafana-rules.tf) is a Terraform export of the two live rules. Use it only when the rules are gone. If they exist, Terraform gives a conflict or makes a second copy.
+
+The export does not contain the folder or the contact point. It holds no email address and no token.
+
+1. In Grafana, make the folder `lifemancloud` and the contact point `backup-email`. The contact point sends email.
+2. Copy `grafana-rules.tf` to an empty folder outside the repo.
+3. In the copy, set `folder_uid` to the UID of the folder. The UID is in the URL of the folder page.
+4. If the Loki data source of the stack is not `grafanacloud-logs`, change that UID in the copy.
+5. In the copy, add `disable_provenance = true` to the `grafana_rule_group` resource. Then you can edit the rules in the Grafana UI.
+6. Make a service account token in Grafana that can write alert rules. Then, in the folder of the copy:
+
+   ```bash
+   export GRAFANA_URL=https://<stack>.grafana.net
+   read -rs GRAFANA_AUTH && export GRAFANA_AUTH   # paste the token
+   terraform init
+   terraform apply
+   ```
+
+7. Delete the token in Grafana, and delete the folder of the copy. Never commit the token or the Terraform state.
+8. Do the [test procedure](#test-procedure).
+
+Without Terraform, make the rules by hand with the values in the file and the [rule settings](#rule-settings).
+
+After a change of a rule in Grafana, export the group `backups` again as Terraform. Replace the rules in `grafana-rules.tf` with the new export, and keep the lines above `resource`. The `.logql` files are the queries that CI tests.
 
 ## Test procedure
 
