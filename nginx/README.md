@@ -34,7 +34,7 @@ Do **not** hand-edit the generated file. [`templates/default.conf.template`](tem
 ## TLS renewal (server cron)
 
 ```cron
-0 0 * * * certbot renew --webroot -w /home/ec2-user/life-manager/nginx/certbot/webroot --quiet && docker exec life_manager_gateway nginx -s reload
+0 0 * * * certbot renew --webroot -w /home/ec2-user/lifemancloud/nginx/certbot/webroot --quiet && docker exec lifemancloud_gateway nginx -s reload
 ```
 
 Set `LETSENCRYPT_EMAIL` in `.prod.env`.
@@ -58,7 +58,7 @@ flowchart TD
   junk -->|no| api{API location?}
   api -->|yes| rate{Under rate limit?}
   rate -->|no| tooMany[429]
-  rate -->|yes| backend[Proxy to life-manager]
+  rate -->|yes| backend[Proxy to lifemancloud]
   api -->|no| frontend[Proxy to frontend]
 ```
 

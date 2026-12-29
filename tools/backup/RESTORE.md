@@ -216,7 +216,7 @@ Run the commands on the server, in the repo folder, in one shell session.
 
    ```bash
    sudo systemctl stop lifemancloud-backup.timer lifemancloud-backup.service
-   docker stop life_manager_app
+   docker stop lifemancloud_app
    ```
 
 2. Set the paths.
@@ -263,8 +263,8 @@ Run the commands on the server, in the repo folder, in one shell session.
 6. Start the backend. Then restart the gateway, because nginx resolves the backend address only at startup.
 
    ```bash
-   docker start life_manager_app
-   docker restart life_manager_gateway
+   docker start lifemancloud_app
+   docker restart lifemancloud_gateway
    ```
 
 ## Verify
@@ -274,7 +274,7 @@ The backend applies the migrations that are newer than the backup at startup.
 1. Read the log. Look for errors.
 
    ```bash
-   docker logs --tail 100 life_manager_app
+   docker logs --tail 100 lifemancloud_app
    ```
 
 2. Do a request through the gateway. The answer must be `up`.
@@ -292,7 +292,7 @@ Use these steps if the restored database is not satisfactory. Use the same shell
 1. Stop the backend:
 
    ```bash
-   docker stop life_manager_app
+   docker stop lifemancloud_app
    ```
 
 2. Move the restored file and its side files away:
@@ -322,8 +322,8 @@ Use these steps if the restored database is not satisfactory. Use the same shell
 5. Start the backend:
 
    ```bash
-   docker start life_manager_app
-   docker restart life_manager_gateway
+   docker start lifemancloud_app
+   docker restart lifemancloud_gateway
    ```
 
 ## Finish

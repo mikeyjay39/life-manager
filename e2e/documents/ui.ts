@@ -5,7 +5,7 @@ const FORBIDDEN_HOST_RE =
 
 /**
  * Fail the test if the page calls Resend or Proton hosts.
- * Local life-manager API and static assets stay allowed.
+ * Local lifemancloud API and static assets stay allowed.
  */
 export function attachNoResendNoProtonGuard(page: Page): () => void {
   const onRequest = (request: Request) => {

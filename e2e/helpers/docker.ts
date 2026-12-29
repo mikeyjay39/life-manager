@@ -10,7 +10,7 @@ export function e2eEnvFilePath(): string {
 }
 
 /**
- * Run one command inside the e2e `life_manager_dev` container and return
+ * Run one command inside the e2e `lifemancloud_dev` container and return
  * stdout as raw bytes. Throws when the env file is missing or the command
  * fails.
  *
@@ -34,7 +34,7 @@ export function execInLifemancloudDev(command: string[]): Buffer {
       'docker-dev',
       'exec',
       '-T',
-      'life_manager_dev',
+      'lifemancloud_dev',
       ...command,
     ],
     {

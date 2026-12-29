@@ -1,8 +1,8 @@
-// Log shipper: Docker containers in the life-manager Compose project → Grafana Cloud Loki.
+// Log shipper: Docker containers in the lifemancloud Compose project → Grafana Cloud Loki.
 //
 // Sequence:
-//   prod: life-manager / gateway / frontend
-//   docker-dev: life_manager_dev / frontend_dev
+//   prod: lifemancloud / gateway / frontend
+//   docker-dev: lifemancloud_dev / frontend_dev
 //   → Docker json-file logs → discovery.docker → discovery.relabel (keep project)
 //   → loki.source.docker → loki.write.grafana_cloud (HTTPS + basic auth + environment label)
 //
@@ -18,7 +18,7 @@ discovery.relabel "containers" {
 
   rule {
     source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
-    regex         = "life-manager"
+    regex         = "lifemancloud"
     action        = "keep"
   }
 

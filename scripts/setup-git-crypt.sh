@@ -28,7 +28,7 @@ fail() {
 command -v git-crypt >/dev/null || fail 'git-crypt is not installed'
 
 COMMON_DIR="$(git rev-parse --path-format=absolute --git-common-dir)" ||
-  fail 'run this from inside the life-manager clone'
+  fail 'run this from inside the lifemancloud clone'
 cd "$(dirname "$COMMON_DIR")"
 
 if [[ -n "$KEY_FILE" ]]; then

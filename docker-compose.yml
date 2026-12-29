@@ -1,13 +1,13 @@
 # Compose file lives at the repository root (paths below are relative to this directory).
 #
 # Prod profile: the `gateway` service is the main entry (HTTP NGINX_PORT defaults to 80; HTTPS 443).
-# It proxies / to the static frontend, /lifemancloud/api to the life-manager v1 API, and /api to
+# It proxies / to the static frontend, /lifemancloud/api to the lifemancloud v1 API, and /api to
 # health/version endpoints. The prod frontend build defaults to an empty EXPO_PUBLIC_API_BASE_URL
 # so the browser uses same-origin /lifemancloud/api paths. Override
 # with a full origin if you must talk to the API on another host (non-gateway devices, etc.).
 #
 # Dev (frontend_dev) defaults EXPO_PUBLIC_API_BASE_URL to http://localhost:3000 for direct backend access.
-# docker-dev profile: life_manager_dev (cargo run + source mount) and frontend_dev in Docker; uses .dev.env.
+# docker-dev profile: lifemancloud_dev (cargo run + source mount) and frontend_dev in Docker; uses .dev.env.
 #
 # Deploy checklist (API path changes): API paths are baked into the static frontend bundle at
 # build time, so prod needs matching backend and frontend images. On merge to main, CI rebuilds
@@ -22,15 +22,15 @@
 # Config is baked into observability/Dockerfile. Set GRAFANA_LOKI_URL, GRAFANA_LOKI_USERNAME,
 # GRAFANA_CLOUD_API_KEY, and GRAFANA_LOKI_ENVIRONMENT in .prod.env and/or .dev.env.
 
-name: life-manager
+name: lifemancloud
 
 services:
-  life-manager:
-    image: ${LIFE_MANAGER_BACKEND_IMAGE}
+  lifemancloud:
+    image: ${LIFEMANCLOUD_BACKEND_IMAGE:-089366939950.dkr.ecr.us-west-2.amazonaws.com/lifemancloud-backend:latest}
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: life_manager_app
+    container_name: lifemancloud_app
     env_file:
       - ${ENV_FILE}
     environment:
@@ -42,7 +42,7 @@ services:
     restart: on-failure
     profiles: ["prod"]
 
-  life_manager_dev:
+  lifemancloud_dev:
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -56,20 +56,20 @@ services:
       - "${APP_PORT}:${APP_PORT}"
     volumes:
       # Compile cache only; source comes from the development image (see backend/Dockerfile).
-      - life_manager_dev_target:/app/target
+      - lifemancloud_dev_target:/app/target
       - ./backend/data:/app/data
     restart: on-failure
     profiles: ["docker-dev"]
 
   frontend:
-    image: ${LIFE_MANAGER_FRONTEND_IMAGE}
+    image: ${LIFEMANCLOUD_FRONTEND_IMAGE:-089366939950.dkr.ecr.us-west-2.amazonaws.com/lifemancloud-frontend:latest}
     build:
       context: ./frontend
       dockerfile: Dockerfile
       target: production
       args:
         EXPO_PUBLIC_API_BASE_URL: ${EXPO_PUBLIC_API_BASE_URL:-}
-    container_name: life_manager_frontend
+    container_name: lifemancloud_frontend
     ports:
       - "${FRONTEND_PORT:-8080}:80"
     volumes:
@@ -79,11 +79,11 @@ services:
     profiles: ["prod"]
 
   gateway:
-    image: ${LIFE_MANAGER_GATEWAY_IMAGE}
+    image: ${LIFEMANCLOUD_GATEWAY_IMAGE:-089366939950.dkr.ecr.us-west-2.amazonaws.com/lifemancloud-gateway:latest}
     build:
       context: ./nginx
       dockerfile: gateway.Dockerfile
-    container_name: life_manager_gateway
+    container_name: lifemancloud_gateway
     profiles: ["prod"]
     env_file:
       - ${ENV_FILE}
@@ -102,7 +102,7 @@ services:
       - ./nginx/generated/tenant-servers.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ./nginx/snippets:/etc/nginx/snippets:ro
     depends_on:
-      - life-manager
+      - lifemancloud
       - frontend
     restart: on-failure
 
@@ -127,8 +127,8 @@ services:
     build:
       context: ./observability
       dockerfile: Dockerfile
-    image: ${LIFE_MANAGER_ALLOY_IMAGE:-life-manager-alloy:local}
-    container_name: life_manager_alloy
+    image: ${LIFEMANCLOUD_ALLOY_IMAGE:-089366939950.dkr.ecr.us-west-2.amazonaws.com/alloy:latest}
+    container_name: lifemancloud_alloy
     profiles: ["prod", "docker-dev"]
     env_file:
       - ${ENV_FILE}
@@ -152,4 +152,4 @@ services:
 volumes:
   alloy_data:
   frontend_dev_node_modules:
-  life_manager_dev_target:
+  lifemancloud_dev_target:
