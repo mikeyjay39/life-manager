@@ -517,7 +517,7 @@ mod tests {
                 tenant: Tenant::new("life-manager"),
                 hash: "old".to_string(),
             }),
-            Some("https://life-manager.jeszenka.com"),
+            Some("https://lifemancloud.com"),
         );
 
         // When
@@ -533,7 +533,7 @@ mod tests {
         assert!(
             sent[0]
                 .body
-                .contains("https://life-manager.jeszenka.com/reset-password?token=reset-raw-token")
+                .contains("https://lifemancloud.com/reset-password?token=reset-raw-token")
         );
         assert!(sent[0].subject.contains("Lifemancloud"));
         assert!(sent[0].body.contains("Lifemancloud"));

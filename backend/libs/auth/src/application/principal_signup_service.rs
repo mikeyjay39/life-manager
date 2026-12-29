@@ -414,7 +414,7 @@ mod tests {
                 generator: Arc::new(FixedGenerator),
             }),
             email_sender: email_sender.clone(),
-            app_public_base_url: Some("https://life-manager.jeszenka.com".to_string()),
+            app_public_base_url: Some("https://lifemancloud.com".to_string()),
             tenant: Tenant::new("life-manager"),
             terms_policy: Some(TermsPolicy::new(CURRENT_TERMS_VERSION)),
         };
@@ -441,7 +441,7 @@ mod tests {
         assert!(
             sent[0]
                 .body
-                .contains("https://life-manager.jeszenka.com/verify-email?token=signup-raw-token")
+                .contains("https://lifemancloud.com/verify-email?token=signup-raw-token")
         );
         assert!(sent[0].subject.contains("Lifemancloud"));
         assert!(sent[0].body.contains("Lifemancloud"));

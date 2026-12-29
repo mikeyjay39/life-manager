@@ -43,7 +43,7 @@ async fn given_active_user_when_requesting_reset_then_generic_success_and_token_
         move |pool| async move {
             unsafe {
                 std::env::set_var("EMAIL_PROVIDER", "log");
-                std::env::set_var("APP_PUBLIC_BASE_URL", "https://life-manager.jeszenka.com");
+                std::env::set_var("APP_PUBLIC_BASE_URL", "https://lifemancloud.com");
             }
             let user_id =
                 test_support::insert_auth_user(&pool, email, "oldpassword", "life-manager", true)
@@ -86,7 +86,7 @@ async fn given_unknown_email_when_requesting_reset_then_same_success_and_no_toke
     run_test_with_test_profile(|server: TestServer| async move {
         unsafe {
             std::env::set_var("EMAIL_PROVIDER", "log");
-            std::env::set_var("APP_PUBLIC_BASE_URL", "https://life-manager.jeszenka.com");
+            std::env::set_var("APP_PUBLIC_BASE_URL", "https://lifemancloud.com");
         }
         let res = do_request(&server, "missing@example.com")
             .await
@@ -113,7 +113,7 @@ async fn given_inactive_user_when_requesting_reset_then_no_token() {
         move |pool| async move {
             unsafe {
                 std::env::set_var("EMAIL_PROVIDER", "log");
-                std::env::set_var("APP_PUBLIC_BASE_URL", "https://life-manager.jeszenka.com");
+                std::env::set_var("APP_PUBLIC_BASE_URL", "https://lifemancloud.com");
             }
             let user_id =
                 test_support::insert_auth_user(&pool, email, "oldpassword", "life-manager", false)
@@ -158,7 +158,7 @@ async fn given_valid_token_when_confirming_then_password_changes_and_token_not_r
         move |pool| async move {
             unsafe {
                 std::env::set_var("EMAIL_PROVIDER", "log");
-                std::env::set_var("APP_PUBLIC_BASE_URL", "https://life-manager.jeszenka.com");
+                std::env::set_var("APP_PUBLIC_BASE_URL", "https://lifemancloud.com");
             }
             let user_id =
                 test_support::insert_auth_user(&pool, email, old_password, "life-manager", true)
@@ -215,7 +215,7 @@ async fn given_bad_token_when_confirming_then_errors_and_hash_unchanged() {
         move |pool| async move {
             unsafe {
                 std::env::set_var("EMAIL_PROVIDER", "log");
-                std::env::set_var("APP_PUBLIC_BASE_URL", "https://life-manager.jeszenka.com");
+                std::env::set_var("APP_PUBLIC_BASE_URL", "https://lifemancloud.com");
             }
             test_support::insert_auth_user(&pool, email, "oldpassword", "life-manager", true)
                 .await
