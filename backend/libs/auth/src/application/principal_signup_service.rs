@@ -18,7 +18,7 @@ use crate::domain::{
 };
 
 const MIN_PASSWORD_LEN: usize = 8;
-const VERIFY_EMAIL_SUBJECT: &str = "Verify your Life Manager account";
+const VERIFY_EMAIL_SUBJECT: &str = "Verify your Lifemancloud account";
 const EMAIL_SEND_FAILED_MESSAGE: &str =
     "Could not send the verification email. Please try signing up again in a few minutes.";
 
@@ -114,7 +114,7 @@ impl SignupService for PrincipalSignupService {
 
         let link = build_verify_link(base_url, &raw_token);
         let body = format!(
-            "Welcome to Life Manager.\n\nOpen this link to verify your email and activate your account:\n{link}\n\nIf you did not sign up, you can ignore this message."
+            "Welcome to Lifemancloud.\n\nOpen this link to verify your email and activate your account:\n{link}\n\nIf you did not sign up, you can ignore this message."
         );
         let message = EmailMessage {
             to: email.clone(),
@@ -443,6 +443,8 @@ mod tests {
                 .body
                 .contains("https://life-manager.jeszenka.com/verify-email?token=signup-raw-token")
         );
+        assert!(sent[0].subject.contains("Lifemancloud"));
+        assert!(sent[0].body.contains("Lifemancloud"));
     }
 
     #[tokio::test]

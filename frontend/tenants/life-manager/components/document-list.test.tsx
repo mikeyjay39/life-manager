@@ -985,7 +985,7 @@ describe('DocumentList Proton preview and download', () => {
     // Then ConfirmDialog appears before any delete API call
     expect(screen.getByText('Delete document?')).toBeTruthy();
     expect(
-      screen.getByText(/Delete "Doc A" from Life Manager\? This cannot be undone\./)
+      screen.getByText(/Delete "Doc A" from Lifemancloud\? This cannot be undone\./)
     ).toBeTruthy();
     expect(screen.getByLabelText('Delete')).toBeTruthy();
     expect(mockAuthenticatedFetch).not.toHaveBeenCalledWith(

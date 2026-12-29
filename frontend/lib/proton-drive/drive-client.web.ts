@@ -55,10 +55,10 @@ async function createDriveClient(session: ProtonActiveSession): Promise<ProtonDr
       };
     },
     getSrpVerifier: async () => {
-      throw new Error('SRP verifier generation is not supported in life-manager.');
+      throw new Error('SRP verifier generation is not supported in Lifemancloud.');
     },
     computeKeyPassword: async () => {
-      throw new Error('Key password computation is not supported in life-manager.');
+      throw new Error('Key password computation is not supported in Lifemancloud.');
     },
   };
 

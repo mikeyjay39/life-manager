@@ -4,6 +4,8 @@ import { createEphemeralUser } from '../helpers/auth';
 import { assertEmailProviderIsCapture } from '../helpers/env';
 import { screenshotProof, signInToHub } from '../helpers/ui';
 
+const OLD_PRODUCT_NAME = /life[- ]manager/i;
+
 /**
  * Minimal harness smoke: ephemeral user signs in and reaches the manager hub.
  * Manager domain scenarios are later stories (#255+).
@@ -24,6 +26,10 @@ test.describe('e2e harness smoke', () => {
     await expect(
       page.getByText('Managers').locator('visible=true').first()
     ).toBeVisible();
+    await expect(
+      page.getByText('Lifemancloud').locator('visible=true').first()
+    ).toBeVisible();
+    await expect(page.getByText(OLD_PRODUCT_NAME).locator('visible=true')).toHaveCount(0);
     await screenshotProof(page, testInfo, 'smoke-hub.png');
   });
 });

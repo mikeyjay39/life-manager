@@ -132,7 +132,7 @@ pub async fn get_document(
         })
 }
 
-/// Deletes an owned document from Life Manager (hard delete).
+/// Deletes an owned document from Lifemancloud (hard delete).
 /// Proton Drive file removal is client-side and must happen before this call when storage exists.
 ///
 /// +--------+     +------------------+     +--------+
