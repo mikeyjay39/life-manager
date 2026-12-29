@@ -5,19 +5,9 @@ describe('resolveTenantId', () => {
     expect(
       resolveTenantId({
         platform: 'web',
-        hostname: 'life-manager.jeszenka.com',
-        search: '',
-      })
-    ).toEqual({ tenantId: 'life-manager', source: 'hostname' });
-  });
-
-  it('resolves the lifemancloud.com alias to life-manager', () => {
-    expect(
-      resolveTenantId({
-        platform: 'web',
         hostname: 'lifemancloud.com',
         search: '',
-      }),
+      })
     ).toEqual({ tenantId: 'life-manager', source: 'hostname' });
   });
 
