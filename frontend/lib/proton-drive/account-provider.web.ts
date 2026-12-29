@@ -19,7 +19,7 @@ function toDriveAddress(address: ProtonAccountAddress): ProtonDriveAccountAddres
   };
 }
 
-export class LifeManagerProtonAccount implements ProtonDriveAccount {
+export class LifemancloudProtonAccount implements ProtonDriveAccount {
   constructor(private readonly addresses: ProtonAccountAddress[]) {}
 
   async getOwnPrimaryAddress(): Promise<ProtonDriveAccountAddress> {

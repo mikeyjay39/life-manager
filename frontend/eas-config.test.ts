@@ -1,6 +1,6 @@
 import appJson from './app.json';
 import easJson from './eas.json';
-import { lifeManagerTenantMeta } from '@/tenants/life-manager/meta';
+import { lifemancloudTenantMeta } from '@/tenants/lifemancloud/meta';
 
 const productionApk = easJson.build['production-apk'];
 
@@ -29,7 +29,7 @@ describe('eas.json production-apk profile', () => {
     // Given the production-apk env
     // When the tenant is read
     // Then it equals the tenant meta id
-    expect(productionApk.env.EXPO_PUBLIC_TENANT).toBe(lifeManagerTenantMeta.id);
+    expect(productionApk.env.EXPO_PUBLIC_TENANT).toBe(lifemancloudTenantMeta.id);
   });
 });
 
@@ -59,7 +59,7 @@ describe('app.json names', () => {
     // Given the tenant meta
     // When the display name is read
     // Then it is the product name
-    expect(lifeManagerTenantMeta.displayName).toBe('Lifemancloud');
+    expect(lifemancloudTenantMeta.displayName).toBe('Lifemancloud');
   });
 
   it('uses the lifemancloud slug', () => {

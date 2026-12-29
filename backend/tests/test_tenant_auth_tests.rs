@@ -14,7 +14,7 @@ use reqwest::{ClientBuilder, Error, Response, StatusCode};
 use serial_test::serial;
 use tracing_test::traced_test;
 
-const LIFE_MANAGER_AUTH_URL: &str = "/life-manager/api/v1/auth";
+const LIFEMANCLOUD_AUTH_URL: &str = "/life-manager/api/v1/auth";
 
 #[tokio::test]
 #[serial]
@@ -49,9 +49,9 @@ async fn given_test_tenant_token_when_calling_protected_endpoint_then_succeeds()
 #[tokio::test]
 #[serial]
 #[traced_test]
-async fn given_life_manager_token_when_calling_test_tenant_protected_endpoint_then_fails() {
+async fn given_lifemancloud_token_when_calling_test_tenant_protected_endpoint_then_fails() {
     run_test_with_both_tenants(|server: TestServer| async move {
-        let auth_header = build_auth_header_at(&server, LIFE_MANAGER_AUTH_URL).await;
+        let auth_header = build_auth_header_at(&server, LIFEMANCLOUD_AUTH_URL).await;
         let res = call_protected_endpoint(&server, TEST_TENANT_AUTH_URL, &auth_header)
             .await
             .expect("Failed to send request");
@@ -63,10 +63,10 @@ async fn given_life_manager_token_when_calling_test_tenant_protected_endpoint_th
 #[tokio::test]
 #[serial]
 #[traced_test]
-async fn given_test_tenant_token_when_calling_life_manager_protected_endpoint_then_fails() {
+async fn given_test_tenant_token_when_calling_lifemancloud_protected_endpoint_then_fails() {
     run_test_with_both_tenants(|server: TestServer| async move {
         let auth_header = build_auth_header_at(&server, TEST_TENANT_AUTH_URL).await;
-        let res = call_protected_endpoint(&server, LIFE_MANAGER_AUTH_URL, &auth_header)
+        let res = call_protected_endpoint(&server, LIFEMANCLOUD_AUTH_URL, &auth_header)
             .await
             .expect("Failed to send request");
         assert!(res.status().is_client_error());
@@ -79,7 +79,7 @@ async fn given_test_tenant_token_when_calling_life_manager_protected_endpoint_th
 #[traced_test]
 async fn given_user_only_in_test_tenant_db_when_logging_in_then_tenant_isolation_holds() {
     run_test_with_both_tenants_and_db_setup(
-        |_life_manager_pool, test_tenant_pool| async move {
+        |_lifemancloud_pool, test_tenant_pool| async move {
             auth::test_support::insert_auth_user(
                 &test_tenant_pool,
                 "pilot-user",
@@ -97,11 +97,11 @@ async fn given_user_only_in_test_tenant_db_when_logging_in_then_tenant_isolation
                     .expect("Failed to send request");
             assert!(test_tenant_login.status().is_success());
 
-            let life_manager_login =
-                do_login(&server, LIFE_MANAGER_AUTH_URL, "pilot-user", "password")
+            let lifemancloud_login =
+                do_login(&server, LIFEMANCLOUD_AUTH_URL, "pilot-user", "password")
                     .await
                     .expect("Failed to send request");
-            assert_unauthorized_login_response(life_manager_login).await;
+            assert_unauthorized_login_response(lifemancloud_login).await;
         },
     )
     .await;
@@ -116,7 +116,7 @@ async fn given_test_tenant_without_terms_when_signing_up_then_stores_no_terms() 
     let pool_holder_clone = pool_holder.clone();
 
     run_test_with_both_tenants_and_db_setup(
-        move |_life_manager_pool, test_tenant_pool| async move {
+        move |_lifemancloud_pool, test_tenant_pool| async move {
             *pool_holder_clone.lock().unwrap() = Some(test_tenant_pool);
         },
         move |server: TestServer| async move {

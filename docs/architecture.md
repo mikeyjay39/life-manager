@@ -13,7 +13,7 @@ flowchart TB
     subgraph libs["libs/"]
       host["server-host\nAppBootstrap, TenantMount"]
       auth["auth\nJWT login, auth middleware"]
-      lm["life-manager tenant\nLifeManagerState, own DB pool"]
+      lm["life-manager tenant\nLifemancloudState, own DB pool"]
       tt["test-tenant pilot\nTestTenantState, own DB pool"]
     end
     tests["tests/ (integration)"]
@@ -37,12 +37,12 @@ flowchart TB
 | **`mikeyjay-server`** | HTTP server entrypoint; stateless top-level routes (`/api/health`, `/api/version`); mounts tenant routers |
 | **`server-host`** | Composition-only `AppBootstrap` and `TenantMount` trait — not Axum state |
 | **`auth`** | Authentication router and JWT helpers; mounted under each tenant's `/api/v1/auth` |
-| **`life-manager`** | Primary tenant crate: domain logic, Diesel/SQLite, Document + Health + Car APIs; owns `LifeManagerState` and `DATABASE_URL` pool |
+| **`lifemancloud`** | Primary tenant crate: domain logic, Diesel/SQLite, Document + Health + Car APIs; owns `LifemancloudState` and `DATABASE_URL` pool |
 | **`test-tenant`** | Second tenant (pilot): auth-only API; owns `TestTenantState` and `TEST_TENANT_DATABASE_URL` pool |
 
 Each tenant crate implements `TenantMount`, builds its own state (including DB pool and migrations), and registers `.with_state()` on its nested router only. The parent router has no global Axum state.
 
-Diesel migrations and schema live in **`backend/libs/life-manager/`** (see **`backend/diesel.toml`**) and **`backend/libs/auth/`** (see **`backend/libs/auth/diesel.toml`**). Life-manager startup runs life-manager migrations on its pool; auth migrations run when `AuthStateBuilder` builds auth state for that tenant.
+Diesel migrations and schema live in **`backend/libs/lifemancloud/`** (see **`backend/diesel.toml`**) and **`backend/libs/auth/`** (see **`backend/libs/auth/diesel.toml`**). Life-manager startup runs life-manager migrations on its pool; auth migrations run when `AuthStateBuilder` builds auth state for that tenant.
 
 ## Tenant domain boundaries
 
@@ -51,8 +51,8 @@ Multitenancy is **composition-based**: each product tenant is a separate Rust cr
 | Layer | Shared? | Where |
 |-------|---------|-------|
 | Auth (login, JWT, `auth_users`) | Yes | `backend/libs/auth/` — mounted per tenant |
-| Domain aggregates (Document, HealthMember, HealthReading, DoctorVisit, Car, CarMaintenanceEvent) | No (today) | `backend/libs/life-manager/` only |
-| Tenant UI (documents + Health Manager + Car Manager) | No (today) | `frontend/tenants/life-manager/` only |
+| Domain aggregates (Document, HealthMember, HealthReading, DoctorVisit, Car, CarMaintenanceEvent) | No (today) | `backend/libs/lifemancloud/` only |
+| Tenant UI (documents + Health Manager + Car Manager) | No (today) | `frontend/tenants/lifemancloud/` only |
 
 ```mermaid
 flowchart LR
@@ -92,7 +92,7 @@ flowchart LR
 
 **Rules:**
 
-- Adding a tenant does **not** copy life-manager routes or UI. The new crate must explicitly wire the routes and state it needs (see `life_manager_tenant.rs` vs `test_tenant.rs`).
+- Adding a tenant does **not** copy life-manager routes or UI. The new crate must explicitly wire the routes and state it needs (see `lifemancloud_tenant.rs` vs `test_tenant.rs`).
 - A `full` entry in [`nginx/tenants.prod.json`](../nginx/tenants.prod.json) means “mirror life-manager when authoring the tenant by hand” — not automatic inclusion of documents. See [nginx/README.md](../nginx/README.md#tenantsprodjson-fields) for which registry fields nginx actually reads.
 - Procedural checklist for new tenants: [`.cursor/skills/add-tenant/SKILL.md`](../.cursor/skills/add-tenant/SKILL.md).
 
@@ -114,9 +114,9 @@ flowchart LR
   end
 
   subgraph server["mikeyjay-server (Axum)"]
-    r1["/life-manager\nLifeManagerTenant::mount()"]
+    r1["/life-manager\nLifemancloudTenant::mount()"]
     r1b["/test-tenant\nTestTenant::mount()"]
-    r2["/api/v1\nauth + documents + health + car\n.with_state(LifeManagerState)"]
+    r2["/api/v1\nauth + documents + health + car\n.with_state(LifemancloudState)"]
     r2b["/api/v1\nauth only\n.with_state(TestTenantState)"]
     r3["/api/health, /api/version\n(stateless top-level)"]
   end

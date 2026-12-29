@@ -280,9 +280,9 @@ Change the Terms if a change adds a feature, a new third-party service (for exam
 
 ### How to change the Terms and bump the version
 
-1. Edit the life-manager Terms text in `frontend/tenants/life-manager/terms.ts`.
+1. Edit the life-manager Terms text in `frontend/tenants/lifemancloud/terms.ts`.
 2. Set a new `version` string in that module.
-3. Set the same string in the backend constant `LIFE_MANAGER_TERMS_VERSION` (`backend/libs/life-manager/src/life_manager_terms.rs`).
+3. Set the same string in the backend constant `LIFEMANCLOUD_TERMS_VERSION` (`backend/libs/lifemancloud/src/lifemancloud_terms.rs`).
 4. Set the same string in `e2e/helpers/terms.ts`.
 5. Set `lastUpdated` in the module to the date of the change.
 6. Keep `draft: true` until the owner reviews the text. Set `draft: false` only after the owner review.
@@ -433,7 +433,7 @@ sequenceDiagram
   User->>Form: Submit title, content, file
   Form->>Form: assetToFile(pickedFile)
   Note over Form,DriveAPI: File bytes stay in browser. Encrypted upload goes to Proton only
-  Form->>ProtonLib: uploadToLifeManagerFolder(file)
+  Form->>ProtonLib: uploadToLifemancloudFolder(file)
   ProtonLib->>SDK: getMyFilesRootFolder / ensure life-manager folder
   SDK->>DriveAPI: volume and folder metadata
   ProtonLib->>SDK: getFileUploader + uploadFromFile

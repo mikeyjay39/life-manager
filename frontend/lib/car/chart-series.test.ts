@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { CarMaintenanceEventDto } from '@/lib/api/generated/life-manager/CarMaintenanceEventDto';
+import type { CarMaintenanceEventDto } from '@/lib/api/generated/lifemancloud/CarMaintenanceEventDto';
 
 import {
   buildCarChartSeries,

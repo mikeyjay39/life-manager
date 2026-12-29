@@ -7,7 +7,7 @@ use std::sync::{Arc, OnceLock};
 use axum_test::TestServer;
 use deadpool_diesel::sqlite::Pool;
 use diesel::RunQueryDsl;
-use life_manager::infrastructure::document::document_extraction_api_types::ExtractionLimitsDto;
+use lifemancloud::infrastructure::document::document_extraction_api_types::ExtractionLimitsDto;
 use reqwest::StatusCode;
 use serial_test::serial;
 use tracing_test::traced_test;

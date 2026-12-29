@@ -6,7 +6,7 @@ use std::fs;
 
 use axum_test::TestServer;
 use chrono::NaiveDate;
-use life_manager::infrastructure::document::{
+use lifemancloud::infrastructure::document::{
     document_api_types::{CreateDocumentCommandDto, UpdateDocumentCommandDto},
     document_dto::DocumentDto,
 };
@@ -548,7 +548,7 @@ const DOCUMENTS_JSON_URL: &str = "/life-manager/api/v1/documents/json";
 #[serial]
 #[traced_test]
 async fn create_and_get_document_json_with_proton_storage() {
-    use life_manager::infrastructure::document::document_api_types::DocumentStorageRefDto;
+    use lifemancloud::infrastructure::document::document_api_types::DocumentStorageRefDto;
 
     run_test_with_test_profile(|server: TestServer| async move {
         let auth_header = build_auth_header(&server).await;

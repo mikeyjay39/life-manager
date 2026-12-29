@@ -8,7 +8,7 @@ import { TenantTestProvider } from '@/lib/tenant/TenantContext';
 import { TenantThemeTestProvider } from '@/lib/tenant/TenantThemeContext';
 import { defaultResolvedTheme } from '@/lib/tenant/theme/defaults';
 import type { TenantModule } from '@/lib/tenant/types';
-import { lifeManagerTenantMeta } from '@/tenants/life-manager/meta';
+import { lifemancloudTenantMeta } from '@/tenants/lifemancloud/meta';
 
 // The test lives outside app/ so Expo Router does not load it as a route.
 vi.mock('expo-router', () => ({
@@ -21,7 +21,7 @@ vi.mock('@/contexts/AuthContext', () => ({
 }));
 
 const testTenant: TenantModule = {
-  ...lifeManagerTenantMeta,
+  ...lifemancloudTenantMeta,
   screens: { Home: () => null },
 };
 

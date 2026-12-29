@@ -85,6 +85,18 @@ for hostname in json.loads(sys.argv[1]).get("redirectHostnames", []):
 ' "$1"
 }
 
+# The folder name of a tenant can differ from its id, so find meta.ts by the id in it.
+tenant_meta_file() {
+  local id="$1"
+  local matches
+  matches="$(grep -lE "id: ['\"]${id}['\"]" "${REPO_ROOT}"/frontend/tenants/*/meta.ts || true)"
+  if [[ -z "${matches}" || "${matches}" == *$'\n'* ]]; then
+    echo "error: expected exactly one frontend/tenants/*/meta.ts with id '${id}', found: ${matches:-none}" >&2
+    return 1
+  fi
+  printf '%s\n' "${matches}"
+}
+
 # Validate JSON shape and cross-check frontend hostnames.
 while IFS= read -r tenant; do
   id="$(tenant_field "${tenant}" id)"
@@ -105,11 +117,7 @@ while IFS= read -r tenant; do
     exit 1
   fi
 
-  meta_file="${REPO_ROOT}/frontend/tenants/${id}/meta.ts"
-  if [[ ! -f "${meta_file}" ]]; then
-    echo "error: missing frontend meta ${meta_file}" >&2
-    exit 1
-  fi
+  meta_file="$(tenant_meta_file "${id}")"
   if ! grep -q "'${hostname}'" "${meta_file}" && ! grep -q "\"${hostname}\"" "${meta_file}"; then
     echo "error: ${meta_file} must list hostname '${hostname}' in hostnames" >&2
     exit 1

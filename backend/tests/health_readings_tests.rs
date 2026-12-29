@@ -4,12 +4,12 @@ mod common;
 
 use axum_test::TestServer;
 use chrono::NaiveDate;
-use life_manager::infrastructure::health::health_member_api_types::CreateHealthMemberCommandDto;
-use life_manager::infrastructure::health::health_member_dto::HealthMemberDto;
-use life_manager::infrastructure::health::health_reading_api_types::{
+use lifemancloud::infrastructure::health::health_member_api_types::CreateHealthMemberCommandDto;
+use lifemancloud::infrastructure::health::health_member_dto::HealthMemberDto;
+use lifemancloud::infrastructure::health::health_reading_api_types::{
     CreateHealthReadingCommandDto, UpdateHealthReadingCommandDto,
 };
-use life_manager::infrastructure::health::health_reading_dto::HealthReadingDto;
+use lifemancloud::infrastructure::health::health_reading_dto::HealthReadingDto;
 use reqwest::StatusCode;
 use serial_test::serial;
 use tracing_test::traced_test;

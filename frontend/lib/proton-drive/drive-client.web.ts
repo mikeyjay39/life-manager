@@ -9,11 +9,11 @@ import {
 } from '@protontech/drive-sdk';
 import { getSrp } from '@protontech/crypto/srp';
 
-import { LifeManagerProtonAccount } from './account-provider.web';
+import { LifemancloudProtonAccount } from './account-provider.web';
 import { toApiSession } from './auth.web';
 import { ensureProtonCryptoReady, CryptoProxy } from './crypto-setup.web';
 import { createDriveHttpClient } from './drive-http-client.web';
-import { LIFE_MANAGER_FOLDER_NAME } from './constants';
+import { LIFEMANCLOUD_FOLDER_NAME } from './constants';
 import { splitNodeUid } from './node-uid';
 import {
   getActiveProtonSession as readActiveSession,
@@ -66,7 +66,7 @@ async function createDriveClient(session: ProtonActiveSession): Promise<ProtonDr
     httpClient: createDriveHttpClient(apiSession),
     entitiesCache: new MemoryCache(),
     cryptoCache: new MemoryCache(),
-    account: new LifeManagerProtonAccount(session.addresses),
+    account: new LifemancloudProtonAccount(session.addresses),
     openPGPCryptoModule,
     srpModule,
     config: {
@@ -102,14 +102,14 @@ async function findChildFolder(
   return null;
 }
 
-async function ensureLifeManagerFolder(client: ProtonDriveClient): Promise<string> {
+async function ensureLifemancloudFolder(client: ProtonDriveClient): Promise<string> {
   const root = await client.getMyFilesRootFolder();
   const rootNode = unwrapNode(root);
-  const existing = await findChildFolder(client, rootNode.uid, LIFE_MANAGER_FOLDER_NAME);
+  const existing = await findChildFolder(client, rootNode.uid, LIFEMANCLOUD_FOLDER_NAME);
   if (existing) {
     return existing.uid;
   }
-  const created = await client.createFolder(rootNode.uid, LIFE_MANAGER_FOLDER_NAME);
+  const created = await client.createFolder(rootNode.uid, LIFEMANCLOUD_FOLDER_NAME);
   return unwrapNode(created).uid;
 }
 
@@ -133,13 +133,13 @@ function resolveUploadFilename(file: File, fallbackName?: string): string {
   return extension ? `upload.${extension}` : 'upload';
 }
 
-export async function uploadFileToLifeManagerFolder(
+export async function uploadFileToLifemancloudFolder(
   file: File,
   onProgress?: (uploadedBytes: number) => void,
   fallbackFilename?: string
 ): Promise<ProtonStorageUploadResult> {
   const client = await getClient();
-  const folderUid = await ensureLifeManagerFolder(client);
+  const folderUid = await ensureLifemancloudFolder(client);
   const filename = resolveUploadFilename(file, fallbackFilename);
   const metadata: UploadMetadata = {
     expectedSize: file.size,

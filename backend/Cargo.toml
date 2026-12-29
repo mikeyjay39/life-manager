@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "libs/auth", "libs/common/server-host", "libs/common/backend-utils", "libs/life-manager", "libs/test-tenant"]
+members = [".", "libs/auth", "libs/common/server-host", "libs/common/backend-utils", "libs/lifemancloud", "libs/test-tenant"]
 resolver = "2"
 
 [workspace.lints.clippy]
@@ -30,7 +30,7 @@ edition = "2024"
 license-file = "../LICENSE"
 
 [[bin]]
-name = "life-manager"
+name = "lifemancloud"
 path = "src/main.rs"
 
 [lints]
@@ -40,7 +40,7 @@ workspace = true
 anyhow = { workspace = true }
 auth = { path = "libs/auth" }
 backend-utils = { path = "libs/common/backend-utils" }
-life-manager = { path = "libs/life-manager" }
+lifemancloud = { path = "libs/lifemancloud" }
 server-host = { path = "libs/common/server-host" }
 test-tenant = { path = "libs/test-tenant" }
 axum = { workspace = true }
@@ -65,7 +65,7 @@ image = "0.25.5"
 imageproc = "0.25.0"
 jsonwebtoken = { workspace = true }
 lopdf = "0.34"
-life-manager = { path = "libs/life-manager" }
+lifemancloud = { path = "libs/lifemancloud" }
 test-tenant = { path = "libs/test-tenant" }
 once_cell = "1"
 reqwest = { version = "0.12", features = ["json", "multipart", "rustls-tls"] }

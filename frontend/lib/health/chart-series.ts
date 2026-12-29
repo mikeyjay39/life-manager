@@ -1,4 +1,4 @@
-import type { HealthReadingDto } from '@/lib/api/generated/life-manager/HealthReadingDto';
+import type { HealthReadingDto } from '@/lib/api/generated/lifemancloud/HealthReadingDto';
 import {
   computeBmi,
   displayHeightCm,

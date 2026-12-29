@@ -6,7 +6,7 @@ export type { ProtonSessionTokens };
 
 export const PROTON_DRIVE_PROVIDER = 'proton_drive';
 
-export { LIFE_MANAGER_FOLDER_NAME } from './constants';
+export { LIFEMANCLOUD_FOLDER_NAME } from './constants';
 
 export interface ProtonStorageUploadResult {
   provider: typeof PROTON_DRIVE_PROVIDER;

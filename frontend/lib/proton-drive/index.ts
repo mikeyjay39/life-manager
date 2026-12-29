@@ -21,7 +21,7 @@ export function getProtonSession(): null {
   return null;
 }
 
-export async function uploadToLifeManagerFolder(): Promise<never> {
+export async function uploadToLifemancloudFolder(): Promise<never> {
   throw new Error('Proton Drive is only available on web.');
 }
 
