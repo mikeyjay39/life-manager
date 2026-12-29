@@ -20,7 +20,7 @@ const EXTRACT_FILE_TYPES = ['image/*', 'application/pdf'];
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 
 const CAMERA_PERMISSION_MESSAGE =
-  'Camera access is off. To scan a document, allow the camera for life-manager in your device Settings.';
+  'Camera access is off. To scan a document, allow the camera for Lifemancloud in your device Settings.';
 const SCAN_UNSUPPORTED_MESSAGE = 'Scanning is not available on this device.';
 
 /** One file to send to POST /documents/extract. */

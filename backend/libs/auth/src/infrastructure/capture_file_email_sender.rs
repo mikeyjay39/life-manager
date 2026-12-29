@@ -120,7 +120,7 @@ mod tests {
             "Open http://localhost:8100/verify-email?token=secret-token-abc to verify.".to_string();
         let message = EmailMessage {
             to: EmailAddress::parse("user@example.com").expect("valid email"),
-            subject: "Verify your Life Manager account".to_string(),
+            subject: "Verify your Lifemancloud account".to_string(),
             body: body.clone(),
         };
 
@@ -135,7 +135,7 @@ mod tests {
         assert_eq!(entries.len(), 1, "one capture file");
         let text = fs::read_to_string(entries[0].path()).expect("read capture");
         assert!(text.contains("To: user@example.com"));
-        assert!(text.contains("Subject: Verify your Life Manager account"));
+        assert!(text.contains("Subject: Verify your Lifemancloud account"));
         assert!(text.contains("secret-token-abc"));
         assert!(text.contains(&body));
         let _ = fs::remove_dir_all(&dir);
@@ -149,7 +149,7 @@ mod tests {
         let sender = CaptureFileEmailSender::new(&dir);
         let message = EmailMessage {
             to: EmailAddress::parse("new@example.com").expect("valid email"),
-            subject: "Reset your Life Manager password".to_string(),
+            subject: "Reset your Lifemancloud password".to_string(),
             body: "http://localhost:8100/reset-password?token=reset-1".to_string(),
         };
 
@@ -170,7 +170,7 @@ mod tests {
         let sender = CaptureFileEmailSender::new(&dir);
         let message = EmailMessage {
             to: EmailAddress::parse("a@example.com").expect("valid email"),
-            subject: "Verify your Life Manager account".to_string(),
+            subject: "Verify your Lifemancloud account".to_string(),
             body: "link-a".to_string(),
         };
 

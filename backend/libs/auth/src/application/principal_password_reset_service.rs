@@ -118,9 +118,9 @@ impl PasswordResetService for PrincipalPasswordResetService {
         let link = reset_link(base_url, &raw_token);
         let message = EmailMessage {
             to: email,
-            subject: "Reset your Life Manager password".to_string(),
+            subject: "Reset your Lifemancloud password".to_string(),
             body: format!(
-                "Use this link to reset your password. It expires in one hour.\n\n{link}\n"
+                "Use this link to reset your Lifemancloud password. It expires in one hour.\n\n{link}\n"
             ),
         };
 
@@ -535,6 +535,8 @@ mod tests {
                 .body
                 .contains("https://life-manager.jeszenka.com/reset-password?token=reset-raw-token")
         );
+        assert!(sent[0].subject.contains("Lifemancloud"));
+        assert!(sent[0].body.contains("Lifemancloud"));
     }
 
     #[tokio::test]

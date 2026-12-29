@@ -1356,7 +1356,7 @@ describe('DocumentCreateForm scan document', () => {
     await waitFor(() => {
       expect(screen.getByTestId('extract-feedback-error')).toBeTruthy();
     });
-    expect(screen.getByText(/Settings/)).toBeTruthy();
+    expect(screen.getByText(/allow the camera for Lifemancloud in your device Settings/)).toBeTruthy();
     expect(callsTo('/documents/extract')).toHaveLength(0);
     expect(mockDeleteCachedFile).not.toHaveBeenCalled();
   });

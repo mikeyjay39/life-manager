@@ -8,14 +8,15 @@ import type { TenantTerms } from '@/lib/tenant/types';
  * The backend asks each user to accept again when the version changes.
  */
 export const lifeManagerTerms: TenantTerms = {
-  version: '2026-12-27',
+  version: '2026-12-29',
   title: 'Terms of Service',
-  lastUpdated: '2026-12-27',
+  lastUpdated: '2026-12-29',
   draft: false,
   sections: [
     {
       heading: 'Acceptance of the terms',
       body:
+        'These terms are for Lifemancloud ("the app"). ' +
         'You must accept these terms before you use the app. ' +
         'Only adults who hold an account can use the app. ' +
         'You are responsible for your account and for all activity on it. ' +

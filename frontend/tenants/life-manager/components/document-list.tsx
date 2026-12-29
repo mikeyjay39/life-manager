@@ -598,7 +598,7 @@ export default function DocumentList({
   }, [populateEditDrafts, resetExtraction, selected]);
 
   /**
-   * Deletes the selected document (Proton trash first when storage exists, then Life Manager API).
+   * Deletes the selected document (Proton trash first when storage exists, then Lifemancloud API).
    *
    * ```
    * User -> DocumentList : Delete
@@ -1147,8 +1147,8 @@ export default function DocumentList({
         title="Delete document?"
         message={
           isProtonStorage
-            ? `Delete "${selected?.title ?? 'this document'}" from Life Manager and move its file to Proton Drive trash? This cannot be undone in Life Manager.`
-            : `Delete "${selected?.title ?? 'this document'}" from Life Manager? This cannot be undone.`
+            ? `Delete "${selected?.title ?? 'this document'}" from Lifemancloud and move its file to Proton Drive trash? This cannot be undone in Lifemancloud.`
+            : `Delete "${selected?.title ?? 'this document'}" from Lifemancloud? This cannot be undone.`
         }
         confirmLabel="Delete"
         cancelLabel="Cancel"

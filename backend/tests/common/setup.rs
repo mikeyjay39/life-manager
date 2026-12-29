@@ -215,7 +215,7 @@ where
         .server_url("/api/health")
         .expect("Failed to get server URL");
 
-    wait_for_service_to_be_ready(health_url.as_str(), "Life Manager Backend").await;
+    wait_for_service_to_be_ready(health_url.as_str(), "Lifemancloud Backend").await;
     server
 }
 
@@ -286,7 +286,7 @@ where
         .server_url("/api/health")
         .expect("Failed to get server URL");
 
-    wait_for_service_to_be_ready(health_url.as_str(), "Life Manager Backend").await;
+    wait_for_service_to_be_ready(health_url.as_str(), "Lifemancloud Backend").await;
     server
 }
 

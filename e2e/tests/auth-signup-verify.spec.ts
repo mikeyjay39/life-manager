@@ -102,6 +102,8 @@ test.describe('auth signup and verify', () => {
       to: email,
       subjectIncludes: 'Verify',
     });
+    expect(mail.subject).toContain('Lifemancloud');
+    expect(mail.body).toContain('Lifemancloud');
     const verifyUrl = extractAuthLink(mail.body, 'verify-email');
     await page.goto(verifyUrl, { waitUntil: 'networkidle' });
     // Require success copy — "Go to sign in" also appears on verify errors.

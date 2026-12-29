@@ -115,7 +115,7 @@ mod tests {
         });
         let sender = ResendEmailSender::new(
             Zeroizing::new("re_test_key".to_string()),
-            "Life Manager <noreply@example.com>".to_string(),
+            "Lifemancloud <noreply@example.com>".to_string(),
             http.clone(),
         )
         .with_api_url("https://api.resend.com/emails".to_string());
@@ -132,7 +132,7 @@ mod tests {
         let (url, api_key, body) = http.last.lock().expect("lock").clone().expect("captured");
         assert_eq!(url, "https://api.resend.com/emails");
         assert_eq!(api_key, "re_test_key");
-        assert_eq!(body["from"], "Life Manager <noreply@example.com>");
+        assert_eq!(body["from"], "Lifemancloud <noreply@example.com>");
         assert_eq!(body["to"], json!(["user@example.com"]));
         assert_eq!(body["subject"], "Reset your password");
         assert_eq!(body["text"], "Click the link to reset.");

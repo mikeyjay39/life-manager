@@ -150,7 +150,7 @@ mod tests {
     #[test]
     fn given_resend_without_api_key_when_building_provider_then_names_missing_config() {
         // Given / When
-        let err = try_resend_provider(None, Some("Life Manager <noreply@example.com>".to_string()))
+        let err = try_resend_provider(None, Some("Lifemancloud <noreply@example.com>".to_string()))
             .expect_err("missing key must fail");
         // Then
         let message = format!("{err:#}");

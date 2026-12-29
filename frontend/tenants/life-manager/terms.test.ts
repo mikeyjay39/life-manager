@@ -2,11 +2,18 @@ import { lifeManagerTerms } from '@/tenants/life-manager/terms';
 
 describe('lifeManagerTerms', () => {
   it('uses the version that the backend requires', () => {
-    expect(lifeManagerTerms.version).toBe('2026-12-27');
+    expect(lifeManagerTerms.version).toBe('2026-12-29');
   });
 
-  it('is not a draft because the owner approved the text', () => {
+  it('is final after the owner review', () => {
     expect(lifeManagerTerms.draft).toBe(false);
+  });
+
+  it('names Lifemancloud in the first section', () => {
+    // Given the Terms
+    // When the first section is read
+    // Then it names the product
+    expect(lifeManagerTerms.sections[0].body).toContain('Lifemancloud');
   });
 
   it('has every required section heading', () => {

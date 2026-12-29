@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "life-manager",
-    "slug": "life-manager",
+    "name": "Lifemancloud",
+    "slug": "lifemancloud",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "lifemanager",
+    "scheme": "lifemancloud",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
@@ -31,7 +31,7 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Allow life-manager to use the camera to scan documents.",
+          "cameraPermission": "Allow Lifemancloud to use the camera to scan documents.",
           "photosPermission": false,
           "microphonePermission": false
         }

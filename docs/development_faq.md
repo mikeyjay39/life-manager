@@ -182,6 +182,13 @@ EAS stores the keystore. Updates must use the same key, so keep a backup: `npx e
 
 The EAS project id is in `expo.extra.eas.projectId` in `frontend/app.json`. If you use a different Expo account, replace it.
 
+`expo.slug` is `lifemancloud`. The EAS project of that project id still has the slug `life-manager`, so `eas build` can fail until the two match. The owner must do one of these:
+
+- Rename the slug of the EAS project on expo.dev, if expo.dev permits it.
+- Make a new EAS project with `eas init`, and replace `projectId`. A new project gets new Android credentials, unless you copy the keystore from the old project.
+
+Neither option is tested.
+
 ### Install on a phone
 
 1. Download the APK on the phone, or copy it to the phone.
@@ -281,7 +288,7 @@ Change the Terms if a change adds a feature, a new third-party service (for exam
 6. Keep `draft: true` until the owner reviews the text. Set `draft: false` only after the owner review.
 7. Deploy. All users must accept the new Terms at the next login. A JWT from before the change works until it expires (1 hour).
 
-The owner reviewed and approved the current text. For each new text change, set `draft: true` again until the owner review.
+The owner reviewed the 2026-12-29 text. It has `draft: false`. For each new text change, set `draft: true` again until the owner review.
 
 To see who accepted which version, read `auth_users.terms_version` and `auth_users.terms_accepted_at`. Use `SELECT` only:
 
@@ -499,9 +506,9 @@ sequenceDiagram
 
 ### Delete workflow
 
-Deleting a document is owner-only (same as get/update). Life Manager hard-deletes the SQLite row (`document_tags` cascade). Proton file removal is client-side only.
+Deleting a document is owner-only (same as get/update). Lifemancloud hard-deletes the SQLite row (`document_tags` cascade). Proton file removal is client-side only.
 
-- **With Proton `storage`:** Confirm → require Proton session (web) → `trashNodes` (Drive trash; missing/already-trashed counts as success) → `DELETE .../documents/{id}` (204). If Proton trash fails for another reason, the Life Manager row is left intact.
+- **With Proton `storage`:** Confirm → require Proton session (web) → `trashNodes` (Drive trash; missing/already-trashed counts as success) → `DELETE .../documents/{id}` (204). If Proton trash fails for another reason, the Lifemancloud row is left intact.
 - **Without storage:** Confirm → `DELETE` only (works on native).
 - **Blocked:** Proton-backed delete when Proton is not connected, or on native (use web + Proton).
 

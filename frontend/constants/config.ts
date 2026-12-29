@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 
 /**
- * API configuration for the Life Manager backend.
+ * API configuration for the Lifemancloud backend.
  *
  * Default API URL is plain HTTP on localhost (matches the Axum server).
  *
