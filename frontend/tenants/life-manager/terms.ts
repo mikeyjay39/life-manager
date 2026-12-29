@@ -11,7 +11,7 @@ export const lifeManagerTerms: TenantTerms = {
   version: '2026-12-29',
   title: 'Terms of Service',
   lastUpdated: '2026-12-29',
-  draft: true,
+  draft: false,
   sections: [
     {
       heading: 'Acceptance of the terms',

@@ -288,7 +288,7 @@ Change the Terms if a change adds a feature, a new third-party service (for exam
 6. Keep `draft: true` until the owner reviews the text. Set `draft: false` only after the owner review.
 7. Deploy. All users must accept the new Terms at the next login. A JWT from before the change works until it expires (1 hour).
 
-The owner must review the 2026-12-29 text. It has `draft: true`. Set `draft: false` after the review and before the merge to `main`. For each new text change, set `draft: true` again until the owner review.
+The owner reviewed the 2026-12-29 text. It has `draft: false`. For each new text change, set `draft: true` again until the owner review.
 
 To see who accepted which version, read `auth_users.terms_version` and `auth_users.terms_accepted_at`. Use `SELECT` only:
 

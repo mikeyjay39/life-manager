@@ -5,8 +5,8 @@ describe('lifeManagerTerms', () => {
     expect(lifeManagerTerms.version).toBe('2026-12-29');
   });
 
-  it('is a draft until the owner reviews the text', () => {
-    expect(lifeManagerTerms.draft).toBe(true);
+  it('is final after the owner review', () => {
+    expect(lifeManagerTerms.draft).toBe(false);
   });
 
   it('names Lifemancloud in the first section', () => {
