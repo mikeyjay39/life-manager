@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { e2eEnvFilePath, execInLifeManagerDev } from './docker';
+import { e2eEnvFilePath, execInLifemancloudDev } from './docker';
 import {
   emailCaptureDirContainer,
   emailCaptureDirHost,
@@ -66,7 +66,7 @@ function listCapturedMailsFromDocker(containerDir: string): CapturedMail[] {
 
   let listing = '';
   try {
-    listing = execInLifeManagerDev([
+    listing = execInLifemancloudDev([
       'sh',
       '-c',
       `ls -1 "${containerDir}"/*.eml 2>/dev/null || true`,
@@ -83,7 +83,7 @@ function listCapturedMailsFromDocker(containerDir: string): CapturedMail[] {
   const out: CapturedMail[] = [];
   for (const filePath of files) {
     try {
-      const text = execInLifeManagerDev(['cat', filePath]).toString('utf8');
+      const text = execInLifemancloudDev(['cat', filePath]).toString('utf8');
       // Prefer filename millis prefix when present; else Date.now order.
       const base = path.basename(filePath);
       const millis = Number.parseInt(base.split('-')[0] || '', 10);

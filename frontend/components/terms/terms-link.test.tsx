@@ -6,8 +6,8 @@ import { TenantTestProvider } from '@/lib/tenant/TenantContext';
 import { TenantThemeTestProvider } from '@/lib/tenant/TenantThemeContext';
 import { defaultResolvedTheme } from '@/lib/tenant/theme/defaults';
 import type { TenantModule } from '@/lib/tenant/types';
-import { lifeManagerTenantMeta } from '@/tenants/life-manager/meta';
-import { lifeManagerTerms } from '@/tenants/life-manager/terms';
+import { lifemancloudTenantMeta } from '@/tenants/lifemancloud/meta';
+import { lifemancloudTerms } from '@/tenants/lifemancloud/terms';
 import { testTenantMeta } from '@/tenants/test-tenant/meta';
 
 vi.mock('expo-router', async () => {
@@ -19,10 +19,10 @@ vi.mock('expo-router', async () => {
   };
 });
 
-const lifeManagerTenant: TenantModule = {
-  ...lifeManagerTenantMeta,
+const lifemancloudTenant: TenantModule = {
+  ...lifemancloudTenantMeta,
   screens: { Home: () => null },
-  terms: lifeManagerTerms,
+  terms: lifemancloudTerms,
 };
 
 const testTenant: TenantModule = {
@@ -42,7 +42,7 @@ function renderTermsLink(tenant: TenantModule) {
 
 describe('TermsLink', () => {
   it('links to /terms for the life-manager tenant', () => {
-    renderTermsLink(lifeManagerTenant);
+    renderTermsLink(lifemancloudTenant);
 
     expect(screen.getByText('Terms of Service')).toBeTruthy();
     expect(screen.getByTestId('link-/terms')).toBeTruthy();

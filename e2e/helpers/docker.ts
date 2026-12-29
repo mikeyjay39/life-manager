@@ -17,7 +17,7 @@ export function e2eEnvFilePath(): string {
  * Helpers use it when host bind mounts diverge (docker-from-dev-container):
  * then files under `/app/data` are not visible at the host path.
  */
-export function execInLifeManagerDev(command: string[]): Buffer {
+export function execInLifemancloudDev(command: string[]): Buffer {
   const envPath = e2eEnvFilePath();
   if (!fs.existsSync(envPath)) {
     throw new Error(`No e2e env file at ${envPath}; start the stack with up.sh`);

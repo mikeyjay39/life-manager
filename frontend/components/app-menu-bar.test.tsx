@@ -10,12 +10,12 @@ import { TenantThemeTestProvider } from '@/lib/tenant/TenantThemeContext';
 import { defaultResolvedTheme } from '@/lib/tenant/theme/defaults';
 import { withAlpha } from '@/lib/tenant/theme/color-utils';
 import type { TenantModule } from '@/lib/tenant/types';
-import { lifeManagerTenantMeta } from '@/tenants/life-manager/meta';
+import { lifemancloudTenantMeta } from '@/tenants/lifemancloud/meta';
 import {
   MANAGER_MENU_ACTIVE_FILL_ALPHA,
   MANAGER_MENU_ICON_SIZE,
-} from '@/tenants/life-manager/manager-nav-chrome';
-import { LIFE_MANAGER_MANAGERS } from '@/tenants/life-manager/manager-registry';
+} from '@/tenants/lifemancloud/manager-nav-chrome';
+import { LIFEMANCLOUD_MANAGERS } from '@/tenants/lifemancloud/manager-registry';
 
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: vi.fn(),
@@ -42,7 +42,7 @@ const mockUseAuth = vi.mocked(useAuth);
 const mockUsePathname = vi.mocked(usePathname);
 
 const tenantWithOptionalScreens: TenantModule = {
-  ...lifeManagerTenantMeta,
+  ...lifemancloudTenantMeta,
   screens: {
     Home: () => null,
     Documents: () => null,
@@ -52,7 +52,7 @@ const tenantWithOptionalScreens: TenantModule = {
 };
 
 const tenantWithoutOptionalScreens: TenantModule = {
-  ...lifeManagerTenantMeta,
+  ...lifemancloudTenantMeta,
   id: 'test-tenant',
   screens: {
     Home: () => null,
@@ -227,7 +227,7 @@ describe('AppMenuBar', () => {
     // When the menu renders
     renderAppMenuBar(tenantWithOptionalScreens);
     // Then labels match the registry and every menu icon uses the shared size
-    for (const entry of LIFE_MANAGER_MANAGERS) {
+    for (const entry of LIFEMANCLOUD_MANAGERS) {
       expect(screen.getByLabelText(entry.label)).toBeTruthy();
       expect(screen.getByText(entry.label)).toBeTruthy();
       expect(screen.getByTestId(`menu-icon-${entry.icon}`).props.children).toBe(

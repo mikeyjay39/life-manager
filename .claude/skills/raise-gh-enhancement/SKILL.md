@@ -89,7 +89,7 @@ From the repo root, read at least:
 - [README.md](../../../README.md) — planned features and aggregate diagram
 - [docs/agents/api.md](../../../docs/agents/api.md) — existing routes and auth
 - Nearest existing domain (for example Document under
-  `backend/libs/life-manager/` and `frontend/tenants/life-manager/`)
+  `backend/libs/lifemancloud/` and `frontend/tenants/lifemancloud/`)
 
 Note ownership patterns, layer rules, and UI placement so stories fit this
 codebase.

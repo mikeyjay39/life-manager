@@ -60,7 +60,7 @@ async fn bad_credentials_fail_login() {
 #[tokio::test]
 #[serial]
 #[traced_test]
-async fn given_valid_login_when_decoding_token_then_tenant_is_life_manager() {
+async fn given_valid_login_when_decoding_token_then_tenant_is_lifemancloud() {
     run_test_with_test_profile(|server: TestServer| async move {
         // Given
         let auth_header = build_auth_header(&server).await;

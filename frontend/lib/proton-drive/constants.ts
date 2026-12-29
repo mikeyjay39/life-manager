@@ -5,4 +5,4 @@ export const PROTON_SESSION_STORAGE_KEY = 'proton_session:life-manager';
 
 export const PROTON_APP_VERSION = 'external-drive-life_manager@1.0.0-alpha';
 
-export const LIFE_MANAGER_FOLDER_NAME = 'life-manager';
+export const LIFEMANCLOUD_FOLDER_NAME = 'life-manager';

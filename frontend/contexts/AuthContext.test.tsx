@@ -4,7 +4,7 @@ import { AuthProvider, TERMS_PENDING_TIMEOUT_MS, useAuth } from '@/contexts/Auth
 import { apiFetch, resolveApiUrl, resetApiClientConfig, configureApiClient } from '@/lib/api/client';
 import { clearStoredToken, getStoredToken, setStoredToken } from '@/lib/auth/storage';
 import { TenantTestProvider } from '@/lib/tenant/TenantContext';
-import { lifeManagerTenantMeta } from '@/tenants/life-manager/meta';
+import { lifemancloudTenantMeta } from '@/tenants/lifemancloud/meta';
 import type { TenantModule } from '@/lib/tenant/types';
 
 vi.mock('@/lib/api/client', async (importOriginal) => {
@@ -27,7 +27,7 @@ const mockSetStoredToken = vi.mocked(setStoredToken);
 const mockClearStoredToken = vi.mocked(clearStoredToken);
 
 const testTenant: TenantModule = {
-  ...lifeManagerTenantMeta,
+  ...lifemancloudTenantMeta,
   screens: { Home: () => null },
 };
 

@@ -9,8 +9,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use deadpool_diesel::sqlite::Pool;
 use diesel::RunQueryDsl;
-use life_manager::infrastructure::document::document_dto::DocumentDto;
-use life_manager::infrastructure::document::document_extraction_api_types::{
+use lifemancloud::infrastructure::document::document_dto::DocumentDto;
+use lifemancloud::infrastructure::document::document_extraction_api_types::{
     ExtractDocumentResponseDto, ExtractedDocumentFieldsDto, ExtractionLimitsDto,
 };
 use lopdf::{Document as PdfDocument, Object, Stream, dictionary};
@@ -260,7 +260,7 @@ fn build_scanned_pdf(pages: u32, with_images: bool) -> Vec<u8> {
     bytes
 }
 
-// No `traced_test`: its global subscriber would hide the life_manager log line.
+// No `traced_test`: its global subscriber would hide the lifemancloud log line.
 #[tokio::test]
 #[serial]
 async fn given_jpeg_when_extract_then_200_with_fields_and_no_document_stored() {

@@ -3,11 +3,11 @@
 mod common;
 
 use crate::common::setup::{
-    LIFE_MANAGER_AUTH_URL, LoginRequest, TEST_TENANT_AUTH_URL, decode_token_tenant,
+    LIFEMANCLOUD_AUTH_URL, LoginRequest, TEST_TENANT_AUTH_URL, decode_token_tenant,
     decode_token_user_id, run_test_with_both_tenants, run_test_with_test_profile_and_db_setup,
 };
 use axum_test::TestServer;
-use life_manager::LIFE_MANAGER_TERMS_VERSION;
+use lifemancloud::LIFEMANCLOUD_TERMS_VERSION;
 use std::sync::{Arc, Mutex};
 
 use reqwest::{ClientBuilder, Response, StatusCode};
@@ -29,7 +29,7 @@ const TERMS_OUTDATED_MESSAGE: &str =
 async fn given_user_without_terms_when_logging_in_then_403_terms_acceptance_required() {
     run_with_user_without_terms(|server: TestServer, _user_id: Uuid| async move {
         // When
-        let res = do_login(&server, LIFE_MANAGER_AUTH_URL, USER_EMAIL, USER_PASSWORD).await;
+        let res = do_login(&server, LIFEMANCLOUD_AUTH_URL, USER_EMAIL, USER_PASSWORD).await;
 
         // Then
         assert_eq!(res.status(), StatusCode::FORBIDDEN);
@@ -44,7 +44,7 @@ async fn given_user_without_terms_when_logging_in_then_403_terms_acceptance_requ
             json!({
                 "error": "terms_acceptance_required",
                 "message": "You must accept the Terms of Service to continue.",
-                "current_terms_version": LIFE_MANAGER_TERMS_VERSION,
+                "current_terms_version": LIFEMANCLOUD_TERMS_VERSION,
             })
         );
         assert!(body.get("token").is_none());
@@ -58,7 +58,7 @@ async fn given_user_without_terms_when_logging_in_then_403_terms_acceptance_requ
 async fn given_user_without_terms_and_wrong_password_when_logging_in_then_401() {
     run_with_user_without_terms(|server: TestServer, _user_id: Uuid| async move {
         // When
-        let res = do_login(&server, LIFE_MANAGER_AUTH_URL, USER_EMAIL, "badpassword").await;
+        let res = do_login(&server, LIFEMANCLOUD_AUTH_URL, USER_EMAIL, "badpassword").await;
 
         // Then
         assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
@@ -78,9 +78,9 @@ async fn given_user_without_terms_when_accepting_current_version_then_jwt_and_ne
         // When
         let accept = do_accept(
             &server,
-            LIFE_MANAGER_AUTH_URL,
+            LIFEMANCLOUD_AUTH_URL,
             &terms_token,
-            LIFE_MANAGER_TERMS_VERSION,
+            LIFEMANCLOUD_TERMS_VERSION,
         )
         .await;
 
@@ -90,7 +90,7 @@ async fn given_user_without_terms_when_accepting_current_version_then_jwt_and_ne
         assert_eq!(decode_token_user_id(&token), user_id);
         assert_eq!(decode_token_tenant(&token), "life-manager");
 
-        let login = do_login(&server, LIFE_MANAGER_AUTH_URL, USER_EMAIL, USER_PASSWORD).await;
+        let login = do_login(&server, LIFEMANCLOUD_AUTH_URL, USER_EMAIL, USER_PASSWORD).await;
         assert_eq!(login.status(), StatusCode::OK);
         assert!(!token_of(login).await.is_empty());
     })
@@ -106,9 +106,9 @@ async fn given_accepted_terms_when_accepting_again_with_same_token_then_401_and_
         let terms_token = login_for_terms_token(&server).await;
         let first = do_accept(
             &server,
-            LIFE_MANAGER_AUTH_URL,
+            LIFEMANCLOUD_AUTH_URL,
             &terms_token,
-            LIFE_MANAGER_TERMS_VERSION,
+            LIFEMANCLOUD_TERMS_VERSION,
         )
         .await;
         assert_eq!(first.status(), StatusCode::OK);
@@ -116,12 +116,12 @@ async fn given_accepted_terms_when_accepting_again_with_same_token_then_401_and_
         // When
         let second = do_accept(
             &server,
-            LIFE_MANAGER_AUTH_URL,
+            LIFEMANCLOUD_AUTH_URL,
             &terms_token,
-            LIFE_MANAGER_TERMS_VERSION,
+            LIFEMANCLOUD_TERMS_VERSION,
         )
         .await;
-        let login = do_login(&server, LIFE_MANAGER_AUTH_URL, USER_EMAIL, USER_PASSWORD).await;
+        let login = do_login(&server, LIFEMANCLOUD_AUTH_URL, USER_EMAIL, USER_PASSWORD).await;
 
         // Then
         assert_eq!(second.status(), StatusCode::UNAUTHORIZED);
@@ -139,14 +139,14 @@ async fn given_no_terms_token_when_accepting_then_401_with_failed_login_body() {
     run_with_user_without_terms(|server: TestServer, _user_id: Uuid| async move {
         // Given
         let failed_login =
-            do_login(&server, LIFE_MANAGER_AUTH_URL, USER_EMAIL, "badpassword").await;
+            do_login(&server, LIFEMANCLOUD_AUTH_URL, USER_EMAIL, "badpassword").await;
         let failed_login_body = body_of(failed_login).await;
 
         // When
         let accept = post_json(
             &server,
-            &format!("{LIFE_MANAGER_AUTH_URL}/terms/accept"),
-            &json!({ "version": LIFE_MANAGER_TERMS_VERSION }),
+            &format!("{LIFEMANCLOUD_AUTH_URL}/terms/accept"),
+            &json!({ "version": LIFEMANCLOUD_TERMS_VERSION }),
         )
         .await;
 
@@ -164,15 +164,15 @@ async fn given_no_terms_token_when_accepting_then_401_with_failed_login_body() {
 async fn given_session_jwt_when_accepting_then_401() {
     run_with_user_without_terms(|server: TestServer, _user_id: Uuid| async move {
         // Given
-        let admin_login = do_login(&server, LIFE_MANAGER_AUTH_URL, ADMIN, ADMIN_PASSWORD).await;
+        let admin_login = do_login(&server, LIFEMANCLOUD_AUTH_URL, ADMIN, ADMIN_PASSWORD).await;
         let session_token = token_of(admin_login).await;
 
         // When
         let accept = do_accept(
             &server,
-            LIFE_MANAGER_AUTH_URL,
+            LIFEMANCLOUD_AUTH_URL,
             &session_token,
-            LIFE_MANAGER_TERMS_VERSION,
+            LIFEMANCLOUD_TERMS_VERSION,
         )
         .await;
 
@@ -213,9 +213,9 @@ async fn given_user_deactivated_after_login_when_accepting_then_401() {
             // When
             let accept = do_accept(
                 &server,
-                LIFE_MANAGER_AUTH_URL,
+                LIFEMANCLOUD_AUTH_URL,
                 &terms_token,
-                LIFE_MANAGER_TERMS_VERSION,
+                LIFEMANCLOUD_TERMS_VERSION,
             )
             .await;
 
@@ -260,7 +260,7 @@ async fn given_password_reset_after_login_when_accepting_then_401_and_terms_unch
                     .expect("issue reset token");
             let confirm = post_json(
                 &server,
-                &format!("{LIFE_MANAGER_AUTH_URL}/password-reset/confirm"),
+                &format!("{LIFEMANCLOUD_AUTH_URL}/password-reset/confirm"),
                 &json!({ "token": reset_token, "new_password": "newpassword1" }),
             )
             .await;
@@ -269,9 +269,9 @@ async fn given_password_reset_after_login_when_accepting_then_401_and_terms_unch
             // When
             let accept = do_accept(
                 &server,
-                LIFE_MANAGER_AUTH_URL,
+                LIFEMANCLOUD_AUTH_URL,
                 &terms_token,
-                LIFE_MANAGER_TERMS_VERSION,
+                LIFEMANCLOUD_TERMS_VERSION,
             )
             .await;
 
@@ -296,7 +296,7 @@ async fn given_old_version_when_accepting_then_400_and_login_still_requires_term
         let terms_token = login_for_terms_token(&server).await;
 
         // When
-        let accept = do_accept(&server, LIFE_MANAGER_AUTH_URL, &terms_token, "2026-01-01").await;
+        let accept = do_accept(&server, LIFEMANCLOUD_AUTH_URL, &terms_token, "2026-01-01").await;
 
         // Then
         assert_eq!(accept.status(), StatusCode::BAD_REQUEST);
@@ -320,7 +320,7 @@ async fn given_test_tenant_when_logging_in_then_200_and_terms_accept_is_404() {
             &server,
             TEST_TENANT_AUTH_URL,
             "not-a-token",
-            LIFE_MANAGER_TERMS_VERSION,
+            LIFEMANCLOUD_TERMS_VERSION,
         )
         .await;
 
@@ -363,7 +363,7 @@ where
 }
 
 async fn assert_login_still_requires_terms(server: &TestServer) {
-    let login = do_login(server, LIFE_MANAGER_AUTH_URL, USER_EMAIL, USER_PASSWORD).await;
+    let login = do_login(server, LIFEMANCLOUD_AUTH_URL, USER_EMAIL, USER_PASSWORD).await;
     assert_eq!(login.status(), StatusCode::FORBIDDEN);
 }
 
@@ -393,7 +393,7 @@ async fn do_login(server: &TestServer, auth_url: &str, username: &str, password:
 
 /// Logs in the user without Terms and returns the `terms_token` of the 403 body.
 async fn login_for_terms_token(server: &TestServer) -> String {
-    let login = do_login(server, LIFE_MANAGER_AUTH_URL, USER_EMAIL, USER_PASSWORD).await;
+    let login = do_login(server, LIFEMANCLOUD_AUTH_URL, USER_EMAIL, USER_PASSWORD).await;
     assert_eq!(login.status(), StatusCode::FORBIDDEN);
     let body = body_of(login).await;
     body["terms_token"]

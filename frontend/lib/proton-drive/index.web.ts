@@ -55,13 +55,13 @@ export async function restoreProtonSessionFromStorage(
   return session;
 }
 
-export async function uploadToLifeManagerFolder(
+export async function uploadToLifemancloudFolder(
   file: File,
   onProgress?: (uploadedBytes: number) => void,
   fallbackFilename?: string
 ): Promise<ProtonStorageUploadResult> {
-  const { uploadFileToLifeManagerFolder } = await import('./drive-client.web');
-  return uploadFileToLifeManagerFolder(file, onProgress, fallbackFilename);
+  const { uploadFileToLifemancloudFolder } = await import('./drive-client.web');
+  return uploadFileToLifemancloudFolder(file, onProgress, fallbackFilename);
 }
 
 export async function buildNodeUid(shareId: string, nodeId: string): Promise<string> {

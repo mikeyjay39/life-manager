@@ -37,11 +37,11 @@ RUN useradd --system --create-home --shell /usr/sbin/nologin appuser
 
 WORKDIR /app
 
-COPY --from=builder /app/target/release/life-manager /app/life-manager
+COPY --from=builder /app/target/release/lifemancloud /app/lifemancloud
 COPY --from=builder /app/rev.txt /app/rev.txt
 
-RUN chmod +x /app/life-manager \
- && chown appuser:appuser /app/life-manager /app/rev.txt
+RUN chmod +x /app/lifemancloud \
+ && chown appuser:appuser /app/lifemancloud /app/rev.txt
 
 COPY docker-entrypoint.sh /docker-entrypoint.sh
 RUN chmod +x /docker-entrypoint.sh
@@ -51,4 +51,4 @@ ENV PORT=3000
 EXPOSE 3000
 
 ENTRYPOINT ["/docker-entrypoint.sh"]
-CMD ["/app/life-manager"]
+CMD ["/app/lifemancloud"]

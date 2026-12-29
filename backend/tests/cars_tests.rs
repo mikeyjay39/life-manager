@@ -3,10 +3,10 @@
 mod common;
 
 use axum_test::TestServer;
-use life_manager::infrastructure::car::car_api_types::{CreateCarCommandDto, UpdateCarCommandDto};
-use life_manager::infrastructure::car::car_dto::CarDto;
-use life_manager::infrastructure::document::document_api_types::CreateDocumentCommandDto;
-use life_manager::infrastructure::document::document_dto::DocumentDto;
+use lifemancloud::infrastructure::car::car_api_types::{CreateCarCommandDto, UpdateCarCommandDto};
+use lifemancloud::infrastructure::car::car_dto::CarDto;
+use lifemancloud::infrastructure::document::document_api_types::CreateDocumentCommandDto;
+use lifemancloud::infrastructure::document::document_dto::DocumentDto;
 use reqwest::StatusCode;
 use serial_test::serial;
 use tracing_test::traced_test;

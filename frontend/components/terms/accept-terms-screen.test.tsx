@@ -8,8 +8,8 @@ import { TenantTestProvider } from '@/lib/tenant/TenantContext';
 import { TenantThemeTestProvider } from '@/lib/tenant/TenantThemeContext';
 import { defaultResolvedTheme } from '@/lib/tenant/theme/defaults';
 import type { TenantModule } from '@/lib/tenant/types';
-import { lifeManagerTenantMeta } from '@/tenants/life-manager/meta';
-import { lifeManagerTerms } from '@/tenants/life-manager/terms';
+import { lifemancloudTenantMeta } from '@/tenants/lifemancloud/meta';
+import { lifemancloudTerms } from '@/tenants/lifemancloud/terms';
 
 vi.mock('expo-router', () => ({
   Link: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -24,9 +24,9 @@ const RELOAD_MESSAGE =
   'The Terms of Service changed. Reload the page and accept the current version.';
 
 const tenantWithTerms: TenantModule = {
-  ...lifeManagerTenantMeta,
+  ...lifemancloudTenantMeta,
   screens: { Home: () => null },
-  terms: lifeManagerTerms,
+  terms: lifemancloudTerms,
 };
 
 const acceptTerms = vi.fn<(version: string) => Promise<AcceptTermsResult>>();
@@ -42,7 +42,7 @@ function mockAuth(overrides: Partial<ReturnType<typeof useAuth>> = {}) {
     logout: vi.fn(),
     handleUnauthorized: vi.fn(),
     isTermsPending: true,
-    pendingTermsVersion: lifeManagerTerms.version,
+    pendingTermsVersion: lifemancloudTerms.version,
     acceptTerms,
     cancelTermsPending,
     isSignInAgainRequired: false,
@@ -108,7 +108,7 @@ describe('AcceptTermsScreen', () => {
 
     // Then
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/(tabs)'));
-    expect(acceptTerms).toHaveBeenCalledWith(lifeManagerTerms.version);
+    expect(acceptTerms).toHaveBeenCalledWith(lifemancloudTerms.version);
   });
 
   it('given accept returns outdated when pressing I accept then shows the message and keeps pending state', async () => {

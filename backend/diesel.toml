@@ -2,8 +2,8 @@
 # see https://diesel.rs/guides/configuring-diesel-cli
 
 [print_schema]
-file = "libs/life-manager/src/schema.rs"
+file = "libs/lifemancloud/src/schema.rs"
 custom_type_derives = ["diesel::query_builder::QueryId", "Clone"]
 
 [migrations_directory]
-dir = "libs/life-manager/migrations"
+dir = "libs/lifemancloud/migrations"

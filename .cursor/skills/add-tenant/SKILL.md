@@ -69,7 +69,7 @@ Follow existing patterns:
 | Scope | Reference |
 |-------|-----------|
 | `auth-only` | [`backend/libs/test-tenant/`](backend/libs/test-tenant/) |
-| `full` | [`backend/libs/life-manager/`](backend/libs/life-manager/) |
+| `full` | [`backend/libs/lifemancloud/`](backend/libs/lifemancloud/) |
 
 Wire mount in [`backend/src/lib.rs`](backend/src/lib.rs). Add workspace member in [`backend/Cargo.toml`](backend/Cargo.toml).
 
