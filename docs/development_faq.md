@@ -238,8 +238,8 @@ Set these in git-crypt `.<profile>.env` (for example `.dev.env`, `.prod.env`). D
 | `EMAIL_PROVIDER` | `log` (default; prints mail to logs, body redacted), `capture` / `file` (full body to `EMAIL_CAPTURE_DIR` for e2e), or `resend` (HTTPS send). Prod uses `resend`. |
 | `EMAIL_CAPTURE_DIR` | Required when `EMAIL_PROVIDER` is `capture` or `file`. Adapter creates the directory if missing. Do not commit captured files. |
 | `RESEND_API_KEY` | Resend secret. Required when `EMAIL_PROVIDER=resend`. Never log it. |
-| `EMAIL_FROM` | From address that Resend accepts for the verified domain (for example `noreply@life-manager.jeszenka.com`). |
-| `APP_PUBLIC_BASE_URL` | Public app origin for links in mail. **Required for signup** even with `EMAIL_PROVIDER=log` (unset → signup `503`). Prod: `https://life-manager.jeszenka.com`. E2e / deep-link tests use the frontend origin. |
+| `EMAIL_FROM` | From address that Resend accepts for the verified domain (for example `noreply@lifemancloud.com`). |
+| `APP_PUBLIC_BASE_URL` | Public app origin for links in mail. **Required for signup** even with `EMAIL_PROVIDER=log` (unset → signup `503`). Prod: `https://lifemancloud.com`. E2e / deep-link tests use the frontend origin. |
 
 Local stacks can keep `EMAIL_PROVIDER=log` so mail is written to logs instead of Resend. You must still set `APP_PUBLIC_BASE_URL`; signup builds the verify link from it before send. E2e uses `capture` so Playwright can read verify/reset links.
 
@@ -248,10 +248,10 @@ Local stacks can keep `EMAIL_PROVIDER=log` so mail is written to logs instead of
 Agents do not create Resend accounts or change DNS. A human does these steps before prod mail is reliable:
 
 1. Create a Resend free account.
-2. Add domain `life-manager.jeszenka.com` in Resend and publish the SPF/DKIM (and related) DNS records Resend shows.
-3. **Verify DNS in Resend** after propagation. **Status (2026-11-10):** Resend marks `life-manager.jeszenka.com` as verified. Re-check in Resend if you change DNS later.
-4. Set `EMAIL_FROM` (address on that domain), `RESEND_API_KEY`, and `EMAIL_PROVIDER=resend` in git-crypt `.prod.env` (and `.dev.env` when you want real sends from a local stack). Human already set encrypted env for this delivery.
-5. Set `APP_PUBLIC_BASE_URL=https://life-manager.jeszenka.com` for prod so verify and reset links hit the public app.
+2. Add the domain `lifemancloud.com` in Resend. Publish the SPF, DKIM, and related DNS records that Resend shows. Add these records in Cloudflare.
+3. **Verify DNS in Resend** after propagation. The owner must confirm in Resend that the status of `lifemancloud.com` is verified. Check the status again after each DNS change.
+4. Set `EMAIL_FROM` (address on that domain), `RESEND_API_KEY`, and `EMAIL_PROVIDER=resend` in git-crypt `.prod.env` (and `.dev.env` when you want real sends from a local stack).
+5. Set `APP_PUBLIC_BASE_URL=https://lifemancloud.com` for prod so verify and reset links hit the public app.
 6. After pull, apply both migration sets when you use the Diesel CLI. Agents regenerate `schema.rs` only from a throwaway DB; the human applies migrations to real databases. From `backend/`: `diesel migration run`, then `cd libs/auth && diesel migration run --config-file diesel.toml`. See [README.md](../README.md). The server also applies both sets on startup for each tenant pool, so a restart after deploy is enough for Resend readiness when you do not run Diesel by hand.
 
 ### Ops escape hatch (SQLite activation)
