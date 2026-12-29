@@ -56,14 +56,14 @@ Add these to **`.prod.env`** and/or **`.dev.env`** (both git-crypt):
 GRAFANA_LOKI_URL=https://logs-prod-XXX.grafana.net/loki/api/v1/push
 GRAFANA_LOKI_USERNAME=<instance-id>
 GRAFANA_CLOUD_API_KEY=<access-policy-token>
-GRAFANA_LOKI_ENVIRONMENT=production   # use local in .dev.env for docker-dev
+GRAFANA_LOKI_ENVIRONMENT=prod         # use local in .dev.env for docker-dev
 ```
 
-Obtain Loki credentials from Grafana Cloud → **Connections** → **Loki** (or the Docker integration wizard). Set **`GRAFANA_LOKI_ENVIRONMENT`** to **`production`** in **`.prod.env`** and **`local`** in **`.dev.env`** so local and prod logs are easy to filter. Example Explore queries (use the same value you set in **`GRAFANA_LOKI_ENVIRONMENT`**):
+Obtain Loki credentials from Grafana Cloud → **Connections** → **Loki** (or the Docker integration wizard). Set **`GRAFANA_LOKI_ENVIRONMENT`** to **`prod`** in **`.prod.env`** and **`local`** in **`.dev.env`** so local and prod logs are easy to filter. Example Explore queries (use the same value you set in **`GRAFANA_LOKI_ENVIRONMENT`**):
 
-- `{environment="production", service="life-manager"}`
-- `{environment="production", service="gateway"} |= "error"`
-- `{environment="production", service="lifemancloud-backup"}`
+- `{environment="prod", service="life-manager"}`
+- `{environment="prod", service="gateway"} |= "error"`
+- `{environment="prod", service="lifemancloud-backup"}`
 - `{environment="local", service="life_manager_dev"}`
 
 Config: [`observability/loki-ship.alloy`](observability/loki-ship.alloy) (baked into the **`alloy`** image via [`observability/Dockerfile`](observability/Dockerfile); rebuild after editing: `docker compose --env-file .dev.env --profile docker-dev build alloy`).

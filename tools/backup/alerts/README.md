@@ -51,8 +51,8 @@ The failed-backup query returns no series when all is well. Thus its No Data sta
    sudo systemctl start lifemancloud-backup
    ```
 
-3. In Grafana Cloud **Explore**, run `{environment="production", service="lifemancloud-backup"}`. Make sure that the lines of the run are there.
-   - If `GRAFANA_LOKI_ENVIRONMENT` is not `production`, change the label in the queries.
+3. In Grafana Cloud **Explore**, run `{environment="prod", service="lifemancloud-backup"}`. Make sure that the lines of the run are there.
+   - If `GRAFANA_LOKI_ENVIRONMENT` is not `prod`, change the label in the queries.
    - If there are no lines, do the [Alloy checks](../../../README.md#grafana-cloud-logs-prod-and-docker-dev).
 4. In Grafana Cloud, make an email contact point. Use its **Test** button. The address is only in Grafana Cloud. Never put it in the repo.
 5. Make the two rules from the table. In each rule, select the Loki data source and the contact point. Copy each query from its file.

@@ -86,7 +86,7 @@ log_line_of() {
 }
 
 push_line() {
-  local hours_ago="$1" line="$2" environment="${3:-production}" body code
+  local hours_ago="$1" line="$2" environment="${3:-prod}" body code
   body="$(jq -n --arg time "$(date -d "$hours_ago hours ago" +%s%N)" --arg line "$line" \
     --arg environment "$environment" \
     '{streams: [{stream: {environment: $environment, service: "lifemancloud-backup"},
