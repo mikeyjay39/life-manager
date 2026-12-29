@@ -98,7 +98,7 @@ Domain, application, and infrastructure feature modules live under flat aggregat
 - `backend/src/lib.rs`: stateless `/api/health`, `/api/version`; nest tenants via `TenantMount::mount`
 - `backend/libs/lifemancloud/src/lifemancloud_tenant.rs`: `LifemancloudTenant` implements `TenantMount`; builds `LifemancloudState` (own DB pool) and calls `.with_state()` on the nested router
 - `backend/libs/lifemancloud/src/lifemancloud_tenant.rs` → `api_router()`: nest `/api/v1` → `auth`, `documents`, `health-members`, `health-readings`, `doctor-visits`, `cars`, `car-maintenance-events`
-- Public v1 paths: `/life-manager/api/v1/...` — see [../docs/agents/api.md](../docs/agents/api.md)
+- Public v1 paths: `/lifemancloud/api/v1/...` — see [../docs/agents/api.md](../docs/agents/api.md)
 - Per feature: `*_router.rs`, `*_handler.rs`, `*_state.rs` (handler state via `FromRef<LifemancloudState>`)
 - Health API: metric vitals only; no imperial request fields. Ownership: auth `user_id` on `HealthMember`; readings/visits reference `HealthMemberId`.
 - Car API: auth `user_id` on `Car`; events reference `CarId`. Optional Document links are UUID refs only (owned Documents). Hard-delete of a Car cascades events.

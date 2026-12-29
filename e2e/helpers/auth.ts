@@ -30,7 +30,7 @@ export async function createEphemeralUser(): Promise<EphemeralUser> {
   const email = `e2e-${stamp}@example.com`;
   const password = `E2ePass-${stamp}!`;
 
-  const response = await fetch(`${apiBaseUrl()}/life-manager/api/v1/auth/signup`, {
+  const response = await fetch(`${apiBaseUrl()}/lifemancloud/api/v1/auth/signup`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ email, password, accepted_terms_version: LIFEMANCLOUD_TERMS_VERSION }),
@@ -52,7 +52,7 @@ export async function createEphemeralUser(): Promise<EphemeralUser> {
   }
 
   const verify = await fetch(
-    `${apiBaseUrl()}/life-manager/api/v1/auth/verify-email`,
+    `${apiBaseUrl()}/lifemancloud/api/v1/auth/verify-email`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },

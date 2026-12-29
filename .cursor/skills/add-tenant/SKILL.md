@@ -60,7 +60,7 @@ Add to [`nginx/tenants.prod.json`](nginx/tenants.prod.json):
 }
 ```
 
-Only **one** tenant may have `"default": true` (life-manager). That tenant’s cert is used on the nginx catch-all `default_server` (unknown Host / IP-only → `444`); named tenant vhosts are not `default_server`.
+Only **one** tenant may have `"default": true` (`lifemancloud`). That tenant’s cert is used on the nginx catch-all `default_server` (unknown Host / IP-only → `444`); named tenant vhosts are not `default_server`.
 
 ### 2. Backend
 
@@ -77,7 +77,7 @@ Env var naming: `<TENANT_ID_UPPER>_DATABASE_URL` or reuse `TEST_TENANT_DATABASE_
 
 ### 3. Frontend
 
-Mirror [`frontend/tenants/test-tenant/`](frontend/tenants/test-tenant/) or life-manager for `full` scope.
+Mirror [`frontend/tenants/test-tenant/`](frontend/tenants/test-tenant/) or `lifemancloud` for `full` scope.
 
 **Required in `meta.ts`:**
 

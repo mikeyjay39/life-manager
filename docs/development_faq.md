@@ -93,7 +93,7 @@ set -a && . .env.tilt.ports && set +a   # after allocate / build_and_start_app.s
 curl -v --max-time 8 "http://localhost:${APP_PORT}/api/health"
 
 # v1 API (dev: direct to backend; prod: use gateway origin + same path)
-curl -v --max-time 8 "http://localhost:${APP_PORT}/life-manager/api/v1/documents"
+curl -v --max-time 8 "http://localhost:${APP_PORT}/lifemancloud/api/v1/documents"
 ```
 
 ### Frontend base URL
@@ -106,15 +106,15 @@ The web bundle resolves the active tenant at runtime. Production uses the page h
 
 **Localhost options (use any or combine):**
 
-1. **Default tenant (simplest):** no extra setup — plain `http://localhost:8080` resolves to `life-manager`.
-2. **Env override:** `EXPO_PUBLIC_DEFAULT_TENANT=life-manager` (web localhost / `127.0.0.1`) or `EXPO_PUBLIC_TENANT=life-manager` (native).
-3. **Query param (web):** `http://localhost:8080?tenant=life-manager` or `?tenant=test-tenant`
+1. **Default tenant (simplest):** no extra setup — plain `http://localhost:8080` resolves to `lifemancloud`.
+2. **Env override:** `EXPO_PUBLIC_DEFAULT_TENANT=lifemancloud` (web localhost / `127.0.0.1`) or `EXPO_PUBLIC_TENANT=lifemancloud` (native).
+3. **Query param (web):** `http://localhost:8080?tenant=lifemancloud` or `?tenant=test-tenant`
 4. **Fake subdomain:** add to `/etc/hosts` then browse the subdomain:
    ```text
-   127.0.0.1 life-manager.localhost
+   127.0.0.1 lifemancloud.localhost
    127.0.0.1 test-tenant.localhost
    ```
-   `life-manager.localhost` and `test-tenant.localhost` are registered in `frontend/lib/tenant/registry.ts`.
+   `lifemancloud.localhost` and `test-tenant.localhost` are registered in `frontend/lib/tenant/registry.ts`.
 
 Prod TLS uses **separate Let's Encrypt certs per tenant hostname** (see `nginx/tenants.prod.json`). After adding a tenant:
 
@@ -128,7 +128,7 @@ Example with host Expo + direct backend:
 
 ```bash
 cd frontend
-EXPO_PUBLIC_DEFAULT_TENANT=life-manager EXPO_PUBLIC_API_BASE_URL=http://localhost:3000 npm run web
+EXPO_PUBLIC_DEFAULT_TENANT=lifemancloud EXPO_PUBLIC_API_BASE_URL=http://localhost:3000 npm run web
 # test-tenant pilot:
 EXPO_PUBLIC_DEFAULT_TENANT=test-tenant EXPO_PUBLIC_API_BASE_URL=http://localhost:3000 npm run web
 # or: http://localhost:8080?tenant=test-tenant
@@ -156,7 +156,7 @@ The script points Metro and the API at your LAN IP address. The browser on `loca
 
 ## Build an Android APK (production)
 
-Build a standalone APK. It uses the prod backend `https://lifemancloud.com` and tenant `life-manager`. It needs no Expo Go and no dev server.
+Build a standalone APK. It uses the prod backend `https://lifemancloud.com` and tenant `lifemancloud`. It needs no Expo Go and no dev server.
 
 Config:
 
@@ -200,7 +200,7 @@ Neither option is tested.
 ### Checks
 
 - Log in against prod.
-- Confirm that the tenant is `life-manager`.
+- Confirm that the tenant is `lifemancloud`.
 - Scan a document with the camera. The permission text comes from the `expo-image-picker` plugin.
 - Confirm that requests succeed. Native requests send no browser `Origin`, so CORS does not apply.
 
@@ -406,9 +406,9 @@ The daily units, the file size limit, and the PDF page limit are in the database
 life-manager can upload document files **directly to Proton Drive** from the **Expo web** build (desktop or mobile browser). The native Expo app still uses the backend multipart upload path without Proton.
 
 - **Connect:** Document Manager (**Documents** menu or Home hub tile) → **Proton Drive (experimental)** panel. You log in to Proton in the browser; credentials stay client-side only (never sent to the life-manager backend).
-- **Upload flow:** Connect Proton → create a document with title/content → attach a file → submit. The file is encrypted and uploaded via `@protontech/drive-sdk`; metadata (Proton node IDs) is saved via `POST /life-manager/api/v1/documents/json`.
+- **Upload flow:** Connect Proton → create a document with title/content → attach a file → submit. The file is encrypted and uploaded via `@protontech/drive-sdk`; metadata (Proton node IDs) is saved via `POST /lifemancloud/api/v1/documents/json`.
 - **Preview / download:** Open a Proton-backed document in the list modal (web). Preview tries an SDK thumbnail first; if none exists, it downloads and decrypts the file in the browser (images/PDF inline; other types show a file card). **Download** saves the decrypted file via the same Drive SDK path. There is **no** life-manager backend download endpoint — bytes stay client ↔ Proton.
-- **Delete:** Document modal → **Delete** → confirm. If the document has a Proton `storage` ref, trash the Drive file first (requires Proton connected on web), then `DELETE /life-manager/api/v1/documents/{id}`. Documents without storage are DB-only deletes. See [delete workflow](#delete-workflow).
+- **Delete:** Document modal → **Delete** → confirm. If the document has a Proton `storage` ref, trash the Drive file first (requires Proton connected on web), then `DELETE /lifemancloud/api/v1/documents/{id}`. Documents without storage are DB-only deletes. See [delete workflow](#delete-workflow).
 - **OCR:** Skipped for Proton-backed uploads in v1 — enter title and content manually.
 - **Dependencies:** `@protontech/drive-sdk`, `@protontech/crypto` (see `frontend/lib/proton-drive/`).
 - **Status:** Proton’s SDK is preview-only; a breaking crypto migration is expected late 2026 / early 2027. Personal/non-commercial use only per Proton’s SDK terms.

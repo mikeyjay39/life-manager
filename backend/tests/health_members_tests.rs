@@ -15,7 +15,7 @@ use crate::common::setup::{
     build_auth_header, build_bearer_token_with_tenant, run_test_with_test_profile,
 };
 
-const HEALTH_MEMBERS_URL: &str = "/life-manager/api/v1/health-members";
+const HEALTH_MEMBERS_URL: &str = "/lifemancloud/api/v1/health-members";
 
 #[tokio::test]
 #[serial]
@@ -203,7 +203,7 @@ async fn given_other_users_member_when_update_or_deactivate_then_404() {
     run_test_with_test_profile(|server: TestServer| async move {
         let auth_header = build_auth_header(&server).await;
         let created = create_member(&server, &auth_header, "Alex").await;
-        let other_header = build_bearer_token_with_tenant(uuid::Uuid::new_v4(), "life-manager");
+        let other_header = build_bearer_token_with_tenant(uuid::Uuid::new_v4(), "lifemancloud");
 
         let update_url = server
             .server_url(&format!("{}/{}", HEALTH_MEMBERS_URL, created.id))

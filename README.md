@@ -43,7 +43,7 @@ This starts `backend/start_backend.sh` and `frontend/start_frontend.sh` in paral
 | Port / setting | What uses it |
 |----------------|----------------|
 | **`APP_PORT`** (default **3000**) | Backend HTTP: host process in **dev**, published by **`life_manager_dev`** in **docker-dev**, published by container **`life-manager`** in **prod**. |
-| **`NGINX_PORT`** (default **80**) | Host port for **`gateway`** in **prod** (`/` → frontend, `/life-manager/api` → v1 API, `/api` → health/version). Often the main browser URL. |
+| **`NGINX_PORT`** (default **80**) | Host port for **`gateway`** in **prod** (`/` → frontend, `/lifemancloud/api` → v1 API, `/api` → health/version). Often the main browser URL. |
 | **`FRONTEND_PORT`** (default **8080**) | Host port for the **`frontend`** container in **prod** (direct access; prefer **`gateway`** for one origin). Same variable maps **`frontend_dev`** (Expo in Docker) in **docker-dev**. Host Expo in **dev**. |
 
 ### Grafana Cloud logs (prod and docker-dev)
@@ -123,7 +123,7 @@ Uses `APP_PORT` from your environment (see `.dev.env` at the repo root for profi
 
 ### Document extraction (Cloudflare Workers AI)
 
-`POST /life-manager/api/v1/documents/extract` reads Document form fields through Cloudflare Workers AI (see [docs/agents/api.md](docs/agents/api.md)). Workers AI does not train on the content and does not keep it (#316). The backend reads these variables at startup:
+`POST /lifemancloud/api/v1/documents/extract` reads Document form fields through Cloudflare Workers AI (see [docs/agents/api.md](docs/agents/api.md)). Workers AI does not train on the content and does not keep it (#316). The backend reads these variables at startup:
 
 | Variable | Default | Use |
 |----------|---------|-----|
@@ -141,13 +141,13 @@ The prod token is in the git-crypt `.prod.env` file. The owner manages it. Do no
 curl --location 'http://127.0.0.1:3000/api/health'
 
 # Get a document by UUID
-curl --location 'http://127.0.0.1:3000/life-manager/api/v1/documents/550e8400-e29b-41d4-a716-446655440000'
+curl --location 'http://127.0.0.1:3000/lifemancloud/api/v1/documents/550e8400-e29b-41d4-a716-446655440000'
 
 # Create a document
 curl -X POST -H "Content-Type: multipart/form-data" \
   -F "json={\"title\":\"MYTEST\",\"content\":\"this is an example\"}" \
   -F "file=@README.md" \
-  'http://127.0.0.1:3000/life-manager/api/v1/documents'
+  'http://127.0.0.1:3000/lifemancloud/api/v1/documents'
 ```
 
 

@@ -19,8 +19,8 @@ use crate::common::setup::{
     build_auth_header, build_bearer_token_with_tenant, run_test_with_test_profile,
 };
 
-const HEALTH_MEMBERS_URL: &str = "/life-manager/api/v1/health-members";
-const DOCTOR_VISITS_URL: &str = "/life-manager/api/v1/doctor-visits";
+const HEALTH_MEMBERS_URL: &str = "/lifemancloud/api/v1/health-members";
+const DOCTOR_VISITS_URL: &str = "/lifemancloud/api/v1/doctor-visits";
 
 fn day(y: i32, m: u32, d: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(y, m, d).unwrap()
@@ -154,7 +154,7 @@ async fn given_other_users_member_when_create_visit_then_404_and_nothing_stored(
     run_test_with_test_profile(|server: TestServer| async move {
         let auth_header = build_auth_header(&server).await;
         let member = create_member(&server, &auth_header, "Alex").await;
-        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "life-manager");
+        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "lifemancloud");
 
         let res = post_visit(
             &server,
@@ -353,7 +353,7 @@ async fn given_other_users_member_when_list_then_404() {
     run_test_with_test_profile(|server: TestServer| async move {
         let auth_header = build_auth_header(&server).await;
         let member = create_member(&server, &auth_header, "Alex").await;
-        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "life-manager");
+        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "lifemancloud");
         let path = format!("{DOCTOR_VISITS_URL}?health_member_id={}", member.id);
         let url = server.server_url(&path).expect("url").to_string();
 
@@ -383,7 +383,7 @@ async fn given_owned_visit_when_get_by_id_then_200_and_other_user_404() {
         assert_eq!(got.id, created.id);
         assert_eq!(got.provider_name.as_deref(), Some("Dr. Lee"));
 
-        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "life-manager");
+        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "lifemancloud");
         let other = get_visit(&server, &other_header, created.id).await;
         assert_eq!(other.status(), StatusCode::NOT_FOUND);
 
@@ -536,7 +536,7 @@ async fn given_other_users_visit_when_update_or_delete_then_404() {
         let auth_header = build_auth_header(&server).await;
         let member = create_member(&server, &auth_header, "Alex").await;
         let created = create_visit(&server, &auth_header, member.id, day(2026, 1, 15)).await;
-        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "life-manager");
+        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "lifemancloud");
 
         let put = put_visit(
             &server,

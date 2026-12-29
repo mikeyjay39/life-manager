@@ -191,7 +191,7 @@ For manager lists and read-only detail views, prefer `lib/format/display.ts` —
 - Native APK builds use the `production-apk` profile in `eas.json`. Keep the full prod origin there, not an empty URL. `eas-config.test.ts` guards it. See [Build an Android APK](../docs/development_faq.md#build-an-android-apk-production).
 - `API_BASE_URL` — server origin (e.g. `http://localhost:3000` in dev, empty for same-origin prod)
 - Build API paths with `apiV1('/documents')` from `@/lib/api/client` — prefix comes from the active tenant via `configureApiClient`
-- Do not hard-code `/life-manager` or `/api/v1` in components
+- Do not hard-code `/lifemancloud` or `/api/v1` in components
 - `authenticatedFetch` from `@/lib/api/client` — not raw `fetch` with hard-coded hosts
 - API DTO types: import from `@/lib/api/types` (generated from Rust via ts-rs)
 - `useAuth()` from `@/contexts/AuthContext`; 401/403 → `handleUnauthorized`

@@ -135,8 +135,8 @@ mod tests {
         init_test_env();
         // Given
         let user_id = Uuid::new_v4();
-        let state = given_auth_state("life-manager").await;
-        let bearer = given_bearer_token(user_id, "life-manager");
+        let state = given_auth_state("lifemancloud").await;
+        let bearer = given_bearer_token(user_id, "lifemancloud");
         let mut parts = given_request_parts(&bearer);
 
         // When
@@ -151,7 +151,7 @@ mod tests {
         init_test_env();
         // Given
         let user_id = Uuid::new_v4();
-        let state = given_auth_state("life-manager").await;
+        let state = given_auth_state("lifemancloud").await;
         let bearer = given_bearer_token(user_id, "other-tenant");
         let mut parts = given_request_parts(&bearer);
 
@@ -166,8 +166,8 @@ mod tests {
     async fn given_terms_acceptance_token_when_extracting_auth_user_then_returns_unauthorized() {
         init_test_env();
         // Given
-        let state = given_auth_state("life-manager").await;
-        let terms_token = TermsAcceptanceToken::issue(&TestPrincipal::new("life-manager"))
+        let state = given_auth_state("lifemancloud").await;
+        let terms_token = TermsAcceptanceToken::issue(&TestPrincipal::new("lifemancloud"))
             .expect("issue terms token")
             .into_string();
         let mut parts = given_request_parts(&format!("Bearer {terms_token}"));

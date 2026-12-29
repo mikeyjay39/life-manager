@@ -1,6 +1,6 @@
 import { API_BASE_URL } from '@/constants/config';
 
-const DEFAULT_API_V1_PREFIX = '/life-manager/api/v1';
+const DEFAULT_API_V1_PREFIX = '/lifemancloud/api/v1';
 
 let apiV1Prefix = DEFAULT_API_V1_PREFIX;
 
@@ -33,7 +33,7 @@ function normalizeV1Path(path: string): string {
   return `${apiV1Prefix}${suffix}`;
 }
 
-/** Build a root-relative v1 API path (e.g. `/life-manager/api/v1/documents`). */
+/** Build a root-relative v1 API path (e.g. `/lifemancloud/api/v1/documents`). */
 export function apiV1(path: string): string {
   return normalizeV1Path(path);
 }

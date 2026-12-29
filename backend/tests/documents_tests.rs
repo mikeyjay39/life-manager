@@ -20,7 +20,7 @@ use crate::common::setup::{
 use reqwest::ClientBuilder;
 use reqwest::StatusCode;
 
-const DOCUMENTS_URL: &str = "/life-manager/api/v1/documents";
+const DOCUMENTS_URL: &str = "/lifemancloud/api/v1/documents";
 
 #[tokio::test]
 #[serial]
@@ -478,7 +478,7 @@ async fn get_all_documents() {
 
         // Test title query parameter
         let get_all_url_result = server
-            .server_url("/life-manager/api/v1/documents?title=First")
+            .server_url("/lifemancloud/api/v1/documents?title=First")
             .expect("Failed to get server URL");
         let get_all_url = get_all_url_result.as_str();
         tracing::info!("GET All Documents URL: {}", get_all_url);
@@ -511,7 +511,7 @@ async fn get_all_documents() {
 
         // title_contains: case-insensitive substring (not the cursor)
         let search_url = server
-            .server_url("/life-manager/api/v1/documents?title_contains=second")
+            .server_url("/lifemancloud/api/v1/documents?title_contains=second")
             .expect("Failed to get server URL");
         let search_response = reqwest::Client::new()
             .get(search_url.as_str())
@@ -542,7 +542,7 @@ async fn get_all_documents() {
     .await;
 }
 
-const DOCUMENTS_JSON_URL: &str = "/life-manager/api/v1/documents/json";
+const DOCUMENTS_JSON_URL: &str = "/lifemancloud/api/v1/documents/json";
 
 #[tokio::test]
 #[serial]
@@ -847,7 +847,7 @@ async fn given_other_users_document_when_getting_then_returns_not_found() {
         let created = res.json::<DocumentDto>().await.unwrap();
 
         let other_user_header =
-            build_bearer_token_with_tenant(uuid::Uuid::new_v4(), "life-manager");
+            build_bearer_token_with_tenant(uuid::Uuid::new_v4(), "lifemancloud");
         let get_url = server
             .server_url(&format!("{}/{}", DOCUMENTS_URL, created.id))
             .expect("Failed to get server URL")
@@ -969,7 +969,7 @@ async fn given_other_users_document_when_deleting_then_returns_not_found() {
         let created = res.json::<DocumentDto>().await.unwrap();
 
         let other_user_header =
-            build_bearer_token_with_tenant(uuid::Uuid::new_v4(), "life-manager");
+            build_bearer_token_with_tenant(uuid::Uuid::new_v4(), "lifemancloud");
         let delete_url = server
             .server_url(&format!("{}/{}", DOCUMENTS_URL, created.id))
             .expect("Failed to get server URL")

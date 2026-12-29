@@ -88,7 +88,7 @@ async fn given_user_without_terms_when_accepting_current_version_then_jwt_and_ne
         assert_eq!(accept.status(), StatusCode::OK);
         let token = token_of(accept).await;
         assert_eq!(decode_token_user_id(&token), user_id);
-        assert_eq!(decode_token_tenant(&token), "life-manager");
+        assert_eq!(decode_token_tenant(&token), "lifemancloud");
 
         let login = do_login(&server, LIFEMANCLOUD_AUTH_URL, USER_EMAIL, USER_PASSWORD).await;
         assert_eq!(login.status(), StatusCode::OK);
@@ -195,7 +195,7 @@ async fn given_user_deactivated_after_login_when_accepting_then_401() {
                 &pool,
                 USER_EMAIL,
                 USER_PASSWORD,
-                "life-manager",
+                "lifemancloud",
                 true,
             )
             .await
@@ -239,7 +239,7 @@ async fn given_password_reset_after_login_when_accepting_then_401_and_terms_unch
                 &pool,
                 USER_EMAIL,
                 USER_PASSWORD,
-                "life-manager",
+                "lifemancloud",
                 true,
             )
             .await
@@ -255,7 +255,7 @@ async fn given_password_reset_after_login_when_accepting_then_401_and_terms_unch
                 .expect("read user id")
                 .expect("user exists");
             let reset_token =
-                auth::test_support::issue_password_reset_token(&pool, user_id, "life-manager")
+                auth::test_support::issue_password_reset_token(&pool, user_id, "lifemancloud")
                     .await
                     .expect("issue reset token");
             let confirm = post_json(
@@ -347,7 +347,7 @@ where
                 &pool,
                 USER_EMAIL,
                 USER_PASSWORD,
-                "life-manager",
+                "lifemancloud",
                 true,
             )
             .await

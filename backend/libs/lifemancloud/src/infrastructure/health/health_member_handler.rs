@@ -153,7 +153,7 @@ mod tests {
     fn test_auth_user() -> AuthUser {
         AuthUser {
             user_id: Uuid::new_v4(),
-            tenant: Tenant::new("life-manager"),
+            tenant: Tenant::new("lifemancloud"),
         }
     }
 

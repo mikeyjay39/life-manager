@@ -82,8 +82,8 @@ pub async fn run_migrations(pool: &Pool) -> anyhow::Result<()> {
     let conn = pool.get().await.context("Failed to get DB connection")?;
     conn.interact(|conn_inner| conn_inner.run_pending_migrations(MIGRATIONS).map(|_| ()))
         .await
-        .map_err(|err| anyhow::anyhow!("Failed to run life-manager migrations interact: {err:?}"))?
-        .map_err(|err| anyhow::anyhow!("Failed to run pending life-manager migrations: {err}"))?;
+        .map_err(|err| anyhow::anyhow!("Failed to run lifemancloud migrations interact: {err:?}"))?
+        .map_err(|err| anyhow::anyhow!("Failed to run pending lifemancloud migrations: {err}"))?;
     Ok(())
 }
 

@@ -502,7 +502,7 @@ mod tests {
             email_token_service,
             email_sender: sender.clone(),
             app_public_base_url: base_url.map(|s| s.to_string()),
-            tenant: Tenant::new("life-manager"),
+            tenant: Tenant::new("lifemancloud"),
         };
         (service, sender, repo, token_repo)
     }
@@ -514,7 +514,7 @@ mod tests {
         let (service, sender, _, _) = given_service(
             Some(StubPrincipal {
                 id: user_id,
-                tenant: Tenant::new("life-manager"),
+                tenant: Tenant::new("lifemancloud"),
                 hash: "old".to_string(),
             }),
             Some("https://lifemancloud.com"),
@@ -561,7 +561,7 @@ mod tests {
         let (service, _, repo, _) = given_service(
             Some(StubPrincipal {
                 id: user_id,
-                tenant: Tenant::new("life-manager"),
+                tenant: Tenant::new("lifemancloud"),
                 hash: "old".to_string(),
             }),
             Some("https://example.com"),
@@ -570,7 +570,7 @@ mod tests {
             .email_token_service
             .issue(
                 user_id,
-                &Tenant::new("life-manager"),
+                &Tenant::new("lifemancloud"),
                 EmailTokenPurpose::PasswordReset,
             )
             .await
@@ -609,7 +609,7 @@ mod tests {
         let (service, _, repo, token_repo) = given_service(
             Some(StubPrincipal {
                 id: user_id,
-                tenant: Tenant::new("life-manager"),
+                tenant: Tenant::new("lifemancloud"),
                 hash: "old".to_string(),
             }),
             Some("https://example.com"),
@@ -618,7 +618,7 @@ mod tests {
         token_repo.rows.lock().unwrap().push(EmailTokenRecord {
             id: Uuid::new_v4(),
             user_id,
-            tenant: Tenant::new("life-manager"),
+            tenant: Tenant::new("lifemancloud"),
             purpose: EmailTokenPurpose::PasswordReset,
             token_hash: "hash:expired-token".to_string(),
             expires_at: now - Duration::seconds(1),
