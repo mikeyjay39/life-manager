@@ -1,6 +1,6 @@
 sum(
   count_over_time(
-    {environment="production", service="lifemancloud-backup"}
+    {environment="prod", service="lifemancloud-backup"}
       |= "event=backup_upload" | logfmt
       | event="backup_upload" | status="success" | folder="daily" | database="lifemancloud" [26h]
   )

@@ -1,6 +1,6 @@
 sum by (event, database, folder, reason, variable) (
   count_over_time(
-    {environment="production", service="lifemancloud-backup"}
+    {environment="prod", service="lifemancloud-backup"}
       |= "status=failure" | logfmt | status="failure" [2h]
   )
 )
