@@ -14,7 +14,7 @@ use reqwest::{ClientBuilder, Error, Response, StatusCode};
 use serial_test::serial;
 use tracing_test::traced_test;
 
-const LIFEMANCLOUD_AUTH_URL: &str = "/life-manager/api/v1/auth";
+const LIFEMANCLOUD_AUTH_URL: &str = "/lifemancloud/api/v1/auth";
 
 #[tokio::test]
 #[serial]

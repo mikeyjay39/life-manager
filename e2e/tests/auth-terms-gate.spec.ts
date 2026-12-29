@@ -27,7 +27,7 @@ test.describe('auth Terms gate', () => {
     const { username, password } = adminCredentials();
 
     // When
-    const response = await request.post(`${apiBaseUrl()}/life-manager/api/v1/auth/login`, {
+    const response = await request.post(`${apiBaseUrl()}/lifemancloud/api/v1/auth/login`, {
       data: { username, password },
     });
 

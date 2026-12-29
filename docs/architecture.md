@@ -107,21 +107,21 @@ flowchart LR
   end
 
   subgraph gateway["nginx gateway (prod)"]
-    loc1["/life-manager/api/*"]
+    loc1["/lifemancloud/api/*"]
     loc1b["/test-tenant/api/*"]
     loc2["/api/health, /api/version"]
     loc3["/ → static frontend"]
   end
 
   subgraph server["mikeyjay-server (Axum)"]
-    r1["/life-manager\nLifemancloudTenant::mount()"]
+    r1["/lifemancloud\nLifemancloudTenant::mount()"]
     r1b["/test-tenant\nTestTenant::mount()"]
     r2["/api/v1\nauth + documents + health + car\n.with_state(LifemancloudState)"]
     r2b["/api/v1\nauth only\n.with_state(TestTenantState)"]
     r3["/api/health, /api/version\n(stateless top-level)"]
   end
 
-  fe -->|"same-origin /life-manager/api/v1/..."| loc1
+  fe -->|"same-origin /lifemancloud/api/v1/..."| loc1
   fe -->|"same-origin /test-tenant/api/v1/..."| loc1b
   loc1 --> r1 --> r2
   loc1b --> r1b --> r2b
@@ -132,24 +132,24 @@ flowchart LR
 
 | Public path | Handler |
 |-------------|---------|
-| `/life-manager/api/v1/auth/login` | `auth` crate — login |
-| `/life-manager/api/v1/auth/terms/accept` | `auth` crate — accept the current Terms and get a JWT |
-| `/life-manager/api/v1/documents` | `life-manager` — list / create documents |
-| `/life-manager/api/v1/documents/{id}` | `life-manager` — get document by UUID |
-| `/life-manager/api/v1/documents/extract` | `life-manager` — read Document fields from a file through Cloudflare Workers AI |
-| `/life-manager/api/v1/documents/extract/limits` | `life-manager` — extraction limits and units left today |
-| `/life-manager/api/v1/health-members` | `life-manager` — list / create HealthMembers |
-| `/life-manager/api/v1/health-members/{id}` | `life-manager` — get / update HealthMember |
-| `/life-manager/api/v1/health-members/{id}/deactivate` | `life-manager` — soft-deactivate |
-| `/life-manager/api/v1/health-readings` | `life-manager` — list / create HealthReadings (metric) |
-| `/life-manager/api/v1/health-readings/{id}` | `life-manager` — update / delete HealthReading |
-| `/life-manager/api/v1/doctor-visits` | `life-manager` — list / create DoctorVisits |
-| `/life-manager/api/v1/doctor-visits/{id}` | `life-manager` — get / update / delete DoctorVisit |
-| `/life-manager/api/v1/cars` | `life-manager` — list / create Cars |
-| `/life-manager/api/v1/cars/{id}` | `life-manager` — get / update / delete Car |
-| `/life-manager/api/v1/cars/{id}/deactivate` | `life-manager` — soft-deactivate Car |
-| `/life-manager/api/v1/car-maintenance-events` | `life-manager` — list / create CarMaintenanceEvents |
-| `/life-manager/api/v1/car-maintenance-events/{id}` | `life-manager` — get / update / delete CarMaintenanceEvent |
+| `/lifemancloud/api/v1/auth/login` | `auth` crate — login |
+| `/lifemancloud/api/v1/auth/terms/accept` | `auth` crate — accept the current Terms and get a JWT |
+| `/lifemancloud/api/v1/documents` | `lifemancloud` — list / create documents |
+| `/lifemancloud/api/v1/documents/{id}` | `lifemancloud` — get document by UUID |
+| `/lifemancloud/api/v1/documents/extract` | `lifemancloud` — read Document fields from a file through Cloudflare Workers AI |
+| `/lifemancloud/api/v1/documents/extract/limits` | `lifemancloud` — extraction limits and units left today |
+| `/lifemancloud/api/v1/health-members` | `lifemancloud` — list / create HealthMembers |
+| `/lifemancloud/api/v1/health-members/{id}` | `lifemancloud` — get / update HealthMember |
+| `/lifemancloud/api/v1/health-members/{id}/deactivate` | `lifemancloud` — soft-deactivate |
+| `/lifemancloud/api/v1/health-readings` | `lifemancloud` — list / create HealthReadings (metric) |
+| `/lifemancloud/api/v1/health-readings/{id}` | `lifemancloud` — update / delete HealthReading |
+| `/lifemancloud/api/v1/doctor-visits` | `lifemancloud` — list / create DoctorVisits |
+| `/lifemancloud/api/v1/doctor-visits/{id}` | `lifemancloud` — get / update / delete DoctorVisit |
+| `/lifemancloud/api/v1/cars` | `lifemancloud` — list / create Cars |
+| `/lifemancloud/api/v1/cars/{id}` | `lifemancloud` — get / update / delete Car |
+| `/lifemancloud/api/v1/cars/{id}/deactivate` | `lifemancloud` — soft-deactivate Car |
+| `/lifemancloud/api/v1/car-maintenance-events` | `lifemancloud` — list / create CarMaintenanceEvents |
+| `/lifemancloud/api/v1/car-maintenance-events/{id}` | `lifemancloud` — get / update / delete CarMaintenanceEvent |
 | `/test-tenant/api/v1/auth/login` | `auth` crate — login (test-tenant pilot) |
 | `/test-tenant/api/v1/auth/protected` | `auth` crate — auth smoke test (test-tenant pilot) |
 | `/api/health` | Top-level — liveness |
@@ -208,7 +208,7 @@ flowchart TB
 
   browser --> gateway
   gateway -->|"/"| frontend
-  gateway -->|"/life-manager/api, /test-tenant/api, /api"| api
+  gateway -->|"/lifemancloud/api, /test-tenant/api, /api"| api
   api --> db
   api -->|"HTTPS, document extract only"| workersAi
   gateway -->|"stdout"| alloy
@@ -312,7 +312,7 @@ flowchart TB
     prod_gw["Entry: gateway :NGINX_PORT (80)"]
     prod_fe["frontend container (static)"]
     prod_be["life-manager container\n:APP_PORT"]
-    prod_url["API URL: same origin as gateway\n(relative /life-manager/api/v1/...)"]
+    prod_url["API URL: same origin as gateway\n(relative /lifemancloud/api/v1/...)"]
     prod_gw --> prod_fe
     prod_gw --> prod_be
     prod_fe --> prod_url

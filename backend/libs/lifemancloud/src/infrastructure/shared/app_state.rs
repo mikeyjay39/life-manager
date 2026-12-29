@@ -87,7 +87,7 @@ impl LifemancloudStateBuilder {
             None => {
                 AuthStateBuilder::new()
                     .with_terms_policy(TermsPolicy::new(LIFEMANCLOUD_TERMS_VERSION))
-                    .build(Tenant::new("life-manager"), pool.clone())
+                    .build(Tenant::new("lifemancloud"), pool.clone())
                     .await?
             }
         };
@@ -182,7 +182,7 @@ fn default_document_extractor() -> Option<Arc<dyn DocumentExtractor>> {
 }
 
 async fn init_db(pool: Pool) -> anyhow::Result<Pool> {
-    tracing::info!("Running life-manager migrations...");
+    tracing::info!("Running lifemancloud migrations...");
     run_migrations(&pool).await?;
     Ok(pool)
 }

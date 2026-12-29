@@ -8,17 +8,17 @@ describe('resolveTenantId', () => {
         hostname: 'lifemancloud.com',
         search: '',
       })
-    ).toEqual({ tenantId: 'life-manager', source: 'hostname' });
+    ).toEqual({ tenantId: 'lifemancloud', source: 'hostname' });
   });
 
   it('resolves fake subdomain hostnames for local dev', () => {
     expect(
       resolveTenantId({
         platform: 'web',
-        hostname: 'life-manager.localhost',
+        hostname: 'lifemancloud.localhost',
         search: '',
       })
-    ).toEqual({ tenantId: 'life-manager', source: 'hostname' });
+    ).toEqual({ tenantId: 'lifemancloud', source: 'hostname' });
   });
 
   it('resolves test-tenant fake subdomain hostnames for local dev', () => {
@@ -56,10 +56,10 @@ describe('resolveTenantId', () => {
       resolveTenantId({
         platform: 'web',
         hostname: 'localhost',
-        search: '?tenant=life-manager',
-        envDefaultTenant: 'life-manager',
+        search: '?tenant=lifemancloud',
+        envDefaultTenant: 'lifemancloud',
       })
-    ).toEqual({ tenantId: 'life-manager', source: 'query-param' });
+    ).toEqual({ tenantId: 'lifemancloud', source: 'query-param' });
   });
 
   it('returns null for unknown ?tenant= on localhost', () => {
@@ -78,19 +78,19 @@ describe('resolveTenantId', () => {
         platform: 'web',
         hostname: '127.0.0.1',
         search: '',
-        envDefaultTenant: 'life-manager',
+        envDefaultTenant: 'lifemancloud',
       })
-    ).toEqual({ tenantId: 'life-manager', source: 'env-default' });
+    ).toEqual({ tenantId: 'lifemancloud', source: 'env-default' });
   });
 
-  it('falls back to life-manager on localhost', () => {
+  it('falls back to lifemancloud on localhost', () => {
     expect(
       resolveTenantId({
         platform: 'web',
         hostname: 'localhost',
         search: '',
       })
-    ).toEqual({ tenantId: 'life-manager', source: 'hard-default' });
+    ).toEqual({ tenantId: 'lifemancloud', source: 'hard-default' });
   });
 
   it('returns null for unknown production hostnames', () => {
@@ -109,9 +109,9 @@ describe('resolveTenantId', () => {
         platform: 'ios',
         hostname: '',
         search: '',
-        envTenant: 'life-manager',
+        envTenant: 'lifemancloud',
       })
-    ).toEqual({ tenantId: 'life-manager', source: 'env-tenant' });
+    ).toEqual({ tenantId: 'lifemancloud', source: 'env-tenant' });
   });
 
   it('resolves native test-tenant builds from EXPO_PUBLIC_TENANT', () => {
@@ -132,6 +132,6 @@ describe('resolveTenantId', () => {
         hostname: '',
         search: '',
       })
-    ).toEqual({ tenantId: 'life-manager', source: 'hard-default' });
+    ).toEqual({ tenantId: 'lifemancloud', source: 'hard-default' });
   });
 });

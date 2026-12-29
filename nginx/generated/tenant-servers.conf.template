@@ -48,7 +48,7 @@ server {
 
     include /etc/nginx/snippets/drop-junk-locations.conf;
 
-    location /life-manager/api {
+    location /lifemancloud/api {
         limit_req zone=api burst=20 nodelay;
         # Document extract uploads (POST .../documents/extract). This is a transport
         # ceiling only; the real file limit is max_file_bytes in the database.

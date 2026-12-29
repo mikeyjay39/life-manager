@@ -285,7 +285,7 @@ mod tests {
         token_repo.rows.lock().unwrap().push(EmailTokenRecord {
             id: Uuid::new_v4(),
             user_id,
-            tenant: Tenant::new("life-manager"),
+            tenant: Tenant::new("lifemancloud"),
             purpose: EmailTokenPurpose::SignupVerify,
             token_hash: format!("hash:{raw}"),
             expires_at: now + Duration::hours(24),

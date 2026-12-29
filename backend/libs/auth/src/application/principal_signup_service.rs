@@ -415,7 +415,7 @@ mod tests {
             }),
             email_sender: email_sender.clone(),
             app_public_base_url: Some("https://lifemancloud.com".to_string()),
-            tenant: Tenant::new("life-manager"),
+            tenant: Tenant::new("lifemancloud"),
             terms_policy: Some(TermsPolicy::new(CURRENT_TERMS_VERSION)),
         };
         (service, principal_repository, email_sender)

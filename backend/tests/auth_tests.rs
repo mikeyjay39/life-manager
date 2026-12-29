@@ -13,7 +13,7 @@ use serial_test::serial;
 use tracing_test::traced_test;
 use uuid::Uuid;
 
-const AUTH_URL: &str = "/life-manager/api/v1/auth";
+const AUTH_URL: &str = "/lifemancloud/api/v1/auth";
 
 #[tokio::test]
 #[serial]
@@ -69,7 +69,7 @@ async fn given_valid_login_when_decoding_token_then_tenant_is_lifemancloud() {
         let tenant = decode_token_tenant(&auth_header);
 
         // Then
-        assert_eq!(tenant, "life-manager");
+        assert_eq!(tenant, "lifemancloud");
     })
     .await;
 }
@@ -158,7 +158,7 @@ async fn inactive_user_fail_login() {
         |pool| async move {
             auth::infrastructure::auth_user_seeder::ensure_default_admin_user(
                 &pool,
-                &auth::Tenant::new("life-manager"),
+                &auth::Tenant::new("lifemancloud"),
             )
             .await
             .expect("seed admin");

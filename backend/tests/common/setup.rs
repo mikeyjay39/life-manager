@@ -17,7 +17,7 @@ use test_tenant::{TestTenantDeps, TestTenantStateBuilder};
 
 use crate::common::docker::docker_compose_down;
 
-pub const LIFEMANCLOUD_AUTH_URL: &str = "/life-manager/api/v1/auth";
+pub const LIFEMANCLOUD_AUTH_URL: &str = "/lifemancloud/api/v1/auth";
 pub const TEST_TENANT_AUTH_URL: &str = "/test-tenant/api/v1/auth";
 
 #[derive(Serialize, Deserialize)]

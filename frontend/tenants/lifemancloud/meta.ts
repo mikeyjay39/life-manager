@@ -14,11 +14,11 @@ export const LIFEMANCLOUD_BRAND_TINT_DARK = '#64B5F6';
 export const LIFEMANCLOUD_BRAND_HEADER_DARK = '#163A56';
 
 export const lifemancloudTenantMeta: TenantMeta = {
-  id: 'life-manager',
-  mountPath: '/life-manager',
-  apiV1Prefix: '/life-manager/api/v1',
+  id: 'lifemancloud',
+  mountPath: '/lifemancloud',
+  apiV1Prefix: '/lifemancloud/api/v1',
   displayName: 'Lifemancloud',
-  hostnames: ['lifemancloud.com', 'life-manager.localhost'],
+  hostnames: ['lifemancloud.com', 'lifemancloud.localhost'],
   theme: {
     headerBackground: { light: LIFEMANCLOUD_BRAND_SKY, dark: LIFEMANCLOUD_BRAND_HEADER_DARK },
     light: {

@@ -184,12 +184,12 @@ mod tests {
         let claims = Claims {
             sub: Uuid::new_v4(),
             exp: 0,
-            tenant: Tenant::new("life-manager"),
+            tenant: Tenant::new("lifemancloud"),
         };
 
         let value = serde_json::to_value(&claims).unwrap();
 
-        assert_eq!(value["tenant"], "life-manager");
+        assert_eq!(value["tenant"], "lifemancloud");
     }
 
     #[test]
@@ -200,7 +200,7 @@ mod tests {
         let expected_exp = (OffsetDateTime::now_utc() + Duration::hours(1)).unix_timestamp();
 
         // When
-        let token = Jwt::issue(user_id, Tenant::new("life-manager"))
+        let token = Jwt::issue(user_id, Tenant::new("lifemancloud"))
             .expect("issue jwt")
             .into_string();
 
@@ -209,7 +209,7 @@ mod tests {
             .verify_session()
             .expect("Token should verify");
         assert_eq!(claims.sub, user_id);
-        assert_eq!(claims.tenant, Tenant::new("life-manager"));
+        assert_eq!(claims.tenant, Tenant::new("lifemancloud"));
         assert!((claims.exp as i64 - expected_exp).abs() <= 5);
     }
 
@@ -217,7 +217,7 @@ mod tests {
     fn given_terms_token_when_verifying_then_returns_claims_with_ten_minute_expiry() {
         init_test_env();
         // Given
-        let principal = TestPrincipal::new("life-manager");
+        let principal = TestPrincipal::new("lifemancloud");
         let expected_exp = (OffsetDateTime::now_utc() + Duration::minutes(10)).unix_timestamp();
         let token = terms_token_for(&principal);
 
@@ -228,7 +228,7 @@ mod tests {
 
         // Then
         assert_eq!(claims.sub, principal.user_id);
-        assert_eq!(claims.tenant, Tenant::new("life-manager"));
+        assert_eq!(claims.tenant, Tenant::new("lifemancloud"));
         assert!((claims.exp as i64 - expected_exp).abs() <= 5);
         assert!(claims.matches(&principal));
     }
@@ -237,7 +237,7 @@ mod tests {
     fn given_terms_token_when_verifying_as_session_jwt_then_invalid() {
         init_test_env();
         // Given
-        let token = terms_token_for(&TestPrincipal::new("life-manager"));
+        let token = terms_token_for(&TestPrincipal::new("lifemancloud"));
 
         // When
         let result = UnverifiedToken::new(token.clone()).verify_session();
@@ -250,7 +250,7 @@ mod tests {
     fn given_session_jwt_when_verifying_as_terms_token_then_invalid() {
         init_test_env();
         // Given
-        let token = Jwt::issue(Uuid::new_v4(), Tenant::new("life-manager"))
+        let token = Jwt::issue(Uuid::new_v4(), Tenant::new("lifemancloud"))
             .expect("issue jwt")
             .into_string();
 
@@ -265,11 +265,11 @@ mod tests {
     fn given_expired_terms_token_when_verifying_then_invalid() {
         init_test_env();
         // Given
-        let principal = TestPrincipal::new("life-manager");
+        let principal = TestPrincipal::new("lifemancloud");
         let claims = TermsAcceptanceClaims {
             sub: principal.user_id,
             exp: expiry_after(Duration::minutes(-5)),
-            tenant: Tenant::new("life-manager"),
+            tenant: Tenant::new("lifemancloud"),
             aud: TERMS_ACCEPTANCE_AUDIENCE.to_string(),
             fpr: principal.credential_fingerprint(),
         };
@@ -286,7 +286,7 @@ mod tests {
     fn given_password_changed_after_issue_when_matching_then_false() {
         init_test_env();
         // Given
-        let principal = TestPrincipal::new("life-manager");
+        let principal = TestPrincipal::new("lifemancloud");
         let claims = UnverifiedToken::new(terms_token_for(&principal).clone())
             .verify_terms_acceptance()
             .expect("verify");
@@ -306,7 +306,7 @@ mod tests {
     fn given_terms_accepted_after_issue_when_matching_then_false() {
         init_test_env();
         // Given
-        let principal = TestPrincipal::new("life-manager");
+        let principal = TestPrincipal::new("lifemancloud");
         let claims = UnverifiedToken::new(terms_token_for(&principal).clone())
             .verify_terms_acceptance()
             .expect("verify");
@@ -326,7 +326,7 @@ mod tests {
     fn given_other_user_when_matching_then_false() {
         init_test_env();
         // Given
-        let principal = TestPrincipal::new("life-manager");
+        let principal = TestPrincipal::new("lifemancloud");
         let claims = UnverifiedToken::new(terms_token_for(&principal).clone())
             .verify_terms_acceptance()
             .expect("verify");

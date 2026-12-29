@@ -205,7 +205,7 @@ mod tests {
             &pool,
             "token-user@example.com",
             "password",
-            "life-manager",
+            "lifemancloud",
             true,
         )
         .await
@@ -229,7 +229,7 @@ mod tests {
         let raw = service
             .issue(
                 user_id,
-                &Tenant::new("life-manager"),
+                &Tenant::new("lifemancloud"),
                 EmailTokenPurpose::SignupVerify,
             )
             .await
@@ -258,7 +258,7 @@ mod tests {
         let raw = service
             .issue(
                 user_id,
-                &Tenant::new("life-manager"),
+                &Tenant::new("lifemancloud"),
                 EmailTokenPurpose::SignupVerify,
             )
             .await
@@ -280,7 +280,7 @@ mod tests {
         let raw = service
             .issue(
                 user_id,
-                &Tenant::new("life-manager"),
+                &Tenant::new("lifemancloud"),
                 EmailTokenPurpose::PasswordReset,
             )
             .await

@@ -14,7 +14,7 @@ use reqwest::{ClientBuilder, Error, Response, StatusCode};
 use serial_test::serial;
 use tracing_test::traced_test;
 
-const AUTH_URL: &str = "/life-manager/api/v1/auth";
+const AUTH_URL: &str = "/lifemancloud/api/v1/auth";
 
 #[derive(serde::Serialize)]
 struct SignupRequest {
@@ -110,7 +110,7 @@ async fn given_signup_when_verifying_email_then_login_succeeds() {
                 .await
                 .expect("lookup user")
                 .expect("user should exist after signup");
-            let token = test_support::issue_signup_verify_token(&pool, user_id, "life-manager")
+            let token = test_support::issue_signup_verify_token(&pool, user_id, "lifemancloud")
                 .await
                 .expect("issue token");
 

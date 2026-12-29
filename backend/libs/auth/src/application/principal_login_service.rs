@@ -198,7 +198,7 @@ mod tests {
             password_hasher: Arc::new(StubHasher {
                 accept: accept_password,
             }),
-            tenant: Tenant::new("life-manager"),
+            tenant: Tenant::new("lifemancloud"),
             terms_policy,
         }
     }
@@ -210,7 +210,7 @@ mod tests {
     fn user_with_terms(terms_version: Option<&str>) -> TestPrincipal {
         TestPrincipal {
             terms_version: terms_version.map(str::to_string),
-            ..TestPrincipal::new("life-manager")
+            ..TestPrincipal::new("lifemancloud")
         }
     }
 
@@ -235,7 +235,7 @@ mod tests {
             panic!("expected SignedIn, got {outcome:?}");
         };
         assert_eq!(signed_in.user_id, user.user_id);
-        assert_eq!(signed_in.tenant, Tenant::new("life-manager"));
+        assert_eq!(signed_in.tenant, Tenant::new("lifemancloud"));
     }
 
     #[tokio::test]

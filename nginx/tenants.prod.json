@@ -1,9 +1,9 @@
 [
   {
-    "id": "life-manager",
+    "id": "lifemancloud",
     "hostname": "lifemancloud.com",
     "redirectHostnames": ["life-manager.jeszenka.com"],
-    "mountPath": "/life-manager",
+    "mountPath": "/lifemancloud",
     "default": true,
     "scope": "full"
   },

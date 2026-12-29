@@ -17,7 +17,7 @@ pub struct LifemancloudTenant;
 
 #[async_trait]
 impl TenantMount for LifemancloudTenant {
-    const MOUNT_PATH: &'static str = "/life-manager";
+    const MOUNT_PATH: &'static str = "/lifemancloud";
 
     type Deps = LifemancloudDeps;
     type State = LifemancloudState;

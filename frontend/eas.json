@@ -4,7 +4,7 @@
       "android": { "buildType": "apk" },
       "env": {
         "EXPO_PUBLIC_API_BASE_URL": "https://lifemancloud.com",
-        "EXPO_PUBLIC_TENANT": "life-manager"
+        "EXPO_PUBLIC_TENANT": "lifemancloud"
       }
     }
   }

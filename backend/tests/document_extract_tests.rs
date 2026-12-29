@@ -25,9 +25,9 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 use crate::common::captured_logs::CapturedLogs;
 use crate::common::setup::{build_auth_header, run_test_with_test_profile_and_db_setup};
 
-const EXTRACT_URL: &str = "/life-manager/api/v1/documents/extract";
-const LIMITS_URL: &str = "/life-manager/api/v1/documents/extract/limits";
-const DOCUMENTS_URL: &str = "/life-manager/api/v1/documents";
+const EXTRACT_URL: &str = "/lifemancloud/api/v1/documents/extract";
+const LIMITS_URL: &str = "/lifemancloud/api/v1/documents/extract/limits";
+const DOCUMENTS_URL: &str = "/lifemancloud/api/v1/documents";
 const CLOUDFLARE_PATH: &str = "/accounts/test-account/ai/run/@cf/test/model";
 const TEST_API_TOKEN: &str = "test-token";
 const HELLO_WORLD_PDF: &[u8] = include_bytes!("resources/hello_world.pdf");

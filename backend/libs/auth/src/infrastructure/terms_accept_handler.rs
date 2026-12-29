@@ -133,7 +133,7 @@ mod tests {
     async fn given_terms_auth_state(pool: Arc<Pool>) -> AuthState {
         AuthStateBuilder::new()
             .with_terms_policy(TermsPolicy::new(CURRENT_TERMS_VERSION))
-            .build(Tenant::new("life-manager"), pool)
+            .build(Tenant::new("lifemancloud"), pool)
             .await
             .expect("build auth state")
     }
@@ -184,7 +184,7 @@ mod tests {
      {
         init_test_env();
         // Given
-        let (pool, user_id) = given_pool_with_user("life-manager", true).await;
+        let (pool, user_id) = given_pool_with_user("lifemancloud", true).await;
         let auth_state = given_terms_auth_state(pool.clone()).await;
         let headers = bearer(&login_terms_token(&pool, user_id).await);
 
@@ -202,7 +202,7 @@ mod tests {
             .verify_session()
             .expect("Token should verify");
         assert_eq!(claims.sub, user_id);
-        assert_eq!(claims.tenant, Tenant::new("life-manager"));
+        assert_eq!(claims.tenant, Tenant::new("lifemancloud"));
         let (version, accepted_at) = get_terms_acceptance(&pool, EMAIL)
             .await
             .expect("read terms");
@@ -214,7 +214,7 @@ mod tests {
     async fn given_no_authorization_header_when_accepting_then_unauthorized_and_terms_unchanged() {
         init_test_env();
         // Given
-        let (pool, _) = given_pool_with_user("life-manager", true).await;
+        let (pool, _) = given_pool_with_user("lifemancloud", true).await;
         let auth_state = given_terms_auth_state(pool.clone()).await;
 
         // When
@@ -234,9 +234,9 @@ mod tests {
     async fn given_session_jwt_when_accepting_then_unauthorized_and_terms_unchanged() {
         init_test_env();
         // Given
-        let (pool, user_id) = given_pool_with_user("life-manager", true).await;
+        let (pool, user_id) = given_pool_with_user("lifemancloud", true).await;
         let auth_state = given_terms_auth_state(pool.clone()).await;
-        let session_token = Jwt::issue(user_id, Tenant::new("life-manager"))
+        let session_token = Jwt::issue(user_id, Tenant::new("lifemancloud"))
             .expect("issue jwt")
             .into_string();
 
@@ -258,7 +258,7 @@ mod tests {
      {
         init_test_env();
         // Given
-        let (pool, user_id) = given_pool_with_user("life-manager", true).await;
+        let (pool, user_id) = given_pool_with_user("lifemancloud", true).await;
         let auth_state = given_terms_auth_state(pool.clone()).await;
         let headers = bearer(&terms_token_of(&TestPrincipal {
             user_id,
@@ -282,11 +282,11 @@ mod tests {
     async fn given_inactive_user_when_accepting_then_unauthorized_and_terms_unchanged() {
         init_test_env();
         // Given
-        let (pool, user_id) = given_pool_with_user("life-manager", false).await;
+        let (pool, user_id) = given_pool_with_user("lifemancloud", false).await;
         let auth_state = given_terms_auth_state(pool.clone()).await;
         let headers = bearer(&terms_token_of(&TestPrincipal {
             user_id,
-            ..TestPrincipal::new("life-manager")
+            ..TestPrincipal::new("lifemancloud")
         }));
 
         // When
@@ -306,9 +306,9 @@ mod tests {
     async fn given_unknown_user_id_when_accepting_then_unauthorized() {
         init_test_env();
         // Given
-        let (pool, _) = given_pool_with_user("life-manager", true).await;
+        let (pool, _) = given_pool_with_user("lifemancloud", true).await;
         let auth_state = given_terms_auth_state(pool).await;
-        let headers = bearer(&terms_token_of(&TestPrincipal::new("life-manager")));
+        let headers = bearer(&terms_token_of(&TestPrincipal::new("lifemancloud")));
 
         // When
         let result = accept_terms(
@@ -327,7 +327,7 @@ mod tests {
      {
         init_test_env();
         // Given
-        let (pool, user_id) = given_pool_with_user("life-manager", true).await;
+        let (pool, user_id) = given_pool_with_user("lifemancloud", true).await;
         let auth_state = given_terms_auth_state(pool.clone()).await;
         let headers = bearer(&login_terms_token(&pool, user_id).await);
         PrincipalOrmCollection::new(pool.clone())
@@ -352,7 +352,7 @@ mod tests {
     async fn given_old_version_when_accepting_then_validation_error_and_terms_unchanged() {
         init_test_env();
         // Given
-        let (pool, user_id) = given_pool_with_user("life-manager", true).await;
+        let (pool, user_id) = given_pool_with_user("lifemancloud", true).await;
         let auth_state = given_terms_auth_state(pool.clone()).await;
         let headers = bearer(&login_terms_token(&pool, user_id).await);
 
@@ -371,7 +371,7 @@ mod tests {
     async fn given_same_terms_token_twice_when_accepting_then_second_is_unauthorized() {
         init_test_env();
         // Given
-        let (pool, user_id) = given_pool_with_user("life-manager", true).await;
+        let (pool, user_id) = given_pool_with_user("lifemancloud", true).await;
         let auth_state = given_terms_auth_state(pool.clone()).await;
         let terms_token = login_terms_token(&pool, user_id).await;
         accept_terms(
@@ -402,9 +402,9 @@ mod tests {
     async fn given_tenant_without_terms_when_accepting_then_not_found() {
         init_test_env();
         // Given
-        let (pool, user_id) = given_pool_with_user("life-manager", true).await;
+        let (pool, user_id) = given_pool_with_user("lifemancloud", true).await;
         let auth_state = AuthStateBuilder::new()
-            .build(Tenant::new("life-manager"), pool.clone())
+            .build(Tenant::new("lifemancloud"), pool.clone())
             .await
             .expect("build auth state");
         let headers = bearer(&login_terms_token(&pool, user_id).await);

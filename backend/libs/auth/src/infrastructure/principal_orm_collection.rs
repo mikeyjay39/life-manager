@@ -346,7 +346,7 @@ mod tests {
         // Given
         let pool = fresh_test_pool();
         run_migrations(pool.as_ref()).await.expect("run migrations");
-        ensure_default_admin_user(&pool, &Tenant::new("life-manager"))
+        ensure_default_admin_user(&pool, &Tenant::new("lifemancloud"))
             .await
             .expect("seed admin");
         let repository = PrincipalOrmCollection::new(pool);
@@ -358,7 +358,7 @@ mod tests {
             .expect("Seeded admin should exist");
 
         // Then
-        assert_eq!(principal.tenant(), Tenant::new("life-manager"));
+        assert_eq!(principal.tenant(), Tenant::new("lifemancloud"));
         assert!(!principal.password_hash().is_empty());
     }
 
@@ -368,7 +368,7 @@ mod tests {
         // Given
         let pool = fresh_test_pool();
         run_migrations(pool.as_ref()).await.expect("run migrations");
-        ensure_default_admin_user(&pool, &Tenant::new("life-manager"))
+        ensure_default_admin_user(&pool, &Tenant::new("lifemancloud"))
             .await
             .expect("seed admin");
         let repository = PrincipalOrmCollection::new(pool);
@@ -386,7 +386,7 @@ mod tests {
         // Given
         let pool = fresh_test_pool();
         run_migrations(pool.as_ref()).await.expect("run migrations");
-        insert_auth_user(&pool, "inactive", "password", "life-manager", false)
+        insert_auth_user(&pool, "inactive", "password", "lifemancloud", false)
             .await
             .expect("insert user");
         let repository = PrincipalOrmCollection::new(pool);
@@ -404,7 +404,7 @@ mod tests {
         // Given
         let pool = fresh_test_pool();
         run_migrations(pool.as_ref()).await.expect("run migrations");
-        ensure_default_admin_user(&pool, &Tenant::new("life-manager"))
+        ensure_default_admin_user(&pool, &Tenant::new("lifemancloud"))
             .await
             .expect("seed admin");
         set_user_active(&pool, "admin", false)
@@ -425,7 +425,7 @@ mod tests {
         // Given
         let pool = fresh_test_pool();
         run_migrations(pool.as_ref()).await.expect("run migrations");
-        let user_id = insert_auth_user(&pool, "user@example.com", "password", "life-manager", true)
+        let user_id = insert_auth_user(&pool, "user@example.com", "password", "lifemancloud", true)
             .await
             .expect("insert user");
         let repository = PrincipalOrmCollection::new(pool);
@@ -439,7 +439,7 @@ mod tests {
 
         // Then
         assert_eq!(principal.user_id(), user_id);
-        assert_eq!(principal.tenant(), Tenant::new("life-manager"));
+        assert_eq!(principal.tenant(), Tenant::new("lifemancloud"));
     }
 
     #[tokio::test]
@@ -448,7 +448,7 @@ mod tests {
         // Given
         let pool = fresh_test_pool();
         run_migrations(pool.as_ref()).await.expect("run migrations");
-        let user_id = insert_auth_user(&pool, "inactive", "password", "life-manager", false)
+        let user_id = insert_auth_user(&pool, "inactive", "password", "lifemancloud", false)
             .await
             .expect("insert user");
         let repository = PrincipalOrmCollection::new(pool);
@@ -488,7 +488,7 @@ mod tests {
             .create_user(
                 "signup@example.com",
                 "hashed-password",
-                &Tenant::new("life-manager"),
+                &Tenant::new("lifemancloud"),
                 false,
                 None,
             )
@@ -506,7 +506,7 @@ mod tests {
             .get_principal("signup@example.com")
             .await
             .expect("activated user should exist");
-        assert_eq!(principal.tenant(), Tenant::new("life-manager"));
+        assert_eq!(principal.tenant(), Tenant::new("lifemancloud"));
     }
 
     #[tokio::test]
@@ -529,7 +529,7 @@ mod tests {
             .create_user(
                 "terms@example.com",
                 "hashed-password",
-                &Tenant::new("life-manager"),
+                &Tenant::new("lifemancloud"),
                 false,
                 Some(&terms),
             )
@@ -550,7 +550,7 @@ mod tests {
         // Given
         let pool = fresh_test_pool();
         run_migrations(pool.as_ref()).await.expect("run migrations");
-        let user_id = insert_auth_user(&pool, "accept@example.com", "pw", "life-manager", true)
+        let user_id = insert_auth_user(&pool, "accept@example.com", "pw", "lifemancloud", true)
             .await
             .expect("insert user");
         let repository = PrincipalOrmCollection::new(pool.clone());
@@ -608,7 +608,7 @@ mod tests {
         // Given
         let pool = fresh_test_pool();
         run_migrations(pool.as_ref()).await.expect("run migrations");
-        insert_auth_user(&pool, "dup@example.com", "password", "life-manager", false)
+        insert_auth_user(&pool, "dup@example.com", "password", "lifemancloud", false)
             .await
             .expect("insert user");
         let repository = PrincipalOrmCollection::new(pool);
@@ -618,7 +618,7 @@ mod tests {
             .create_user(
                 "dup@example.com",
                 "other-hash",
-                &Tenant::new("life-manager"),
+                &Tenant::new("lifemancloud"),
                 false,
                 None,
             )
@@ -638,7 +638,7 @@ mod tests {
         let pool = fresh_test_pool();
         run_migrations(pool.as_ref()).await.expect("run migrations");
         let user_id =
-            insert_auth_user(&pool, "pw@example.com", "oldpassword", "life-manager", true)
+            insert_auth_user(&pool, "pw@example.com", "oldpassword", "lifemancloud", true)
                 .await
                 .expect("insert user");
         let repository = PrincipalOrmCollection::new(pool.clone());

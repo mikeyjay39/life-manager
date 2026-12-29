@@ -25,7 +25,7 @@ describe('eas.json production-apk profile', () => {
     expect(url.endsWith('/')).toBe(false);
   });
 
-  it('uses the life-manager tenant id', () => {
+  it('uses the lifemancloud tenant id', () => {
     // Given the production-apk env
     // When the tenant is read
     // Then it equals the tenant meta id
