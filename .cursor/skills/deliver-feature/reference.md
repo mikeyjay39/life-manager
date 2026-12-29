@@ -31,7 +31,7 @@ Main checkout must have unlocked git-crypt keys and readable `.dev.env` /
 `.prod.env`.
 
 ```bash
-MAIN=/path/to/life-manager
+MAIN=/path/to/lifemancloud
 FEATURE=car-manager   # example
 BRANCH=mikeyjay39/gh-122-car-domain
 WT="${MAIN}.mikeyjay39-gh-122-car-domain"

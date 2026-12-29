@@ -51,7 +51,7 @@ Human: high-level feature (text and/or existing issue URL)
 |-------|---------|-------|
 | Feature summary | — | Short product goal from the human |
 | Existing issue | none | Optional URL or number to use as the epic parent |
-| Repo | current `gh` remote | Usually `mikeyjay39/life-manager` |
+| Repo | current `gh` remote | Usually `mikeyjay39/lifemancloud` |
 
 ## Checklist
 

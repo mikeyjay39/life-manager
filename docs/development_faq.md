@@ -38,7 +38,7 @@ git-crypt add-gpg-user USER_ID
 
 After cloning the repo, unlock and set up worktree support with:
 ```bash
-scripts/setup-git-crypt.sh ~/life-manager-symetric.key
+scripts/setup-git-crypt.sh ~/lifemancloud-symmetric.key
 ```
 NOTE: key is stored in my password manager
 
@@ -274,13 +274,13 @@ See `frontend/AGENTS.md` for layout conventions (`tenants/<id>/` vs shared code)
 
 ## Terms of Service
 
-The life-manager tenant has Terms of Service. The test-tenant has no Terms. Each user accepts the current Terms version at signup and at login. API detail: [agents/api.md](./agents/api.md#auth).
+The lifemancloud tenant has Terms of Service. The test-tenant has no Terms. Each user accepts the current Terms version at signup and at login. API detail: [agents/api.md](./agents/api.md#auth).
 
 Change the Terms if a change adds a feature, a new third-party service (for example AI, OCR, storage, email), new collection or use of personal data, or a significant change to liability. Small fixes, refactors, and test-only changes do not need a Terms change.
 
 ### How to change the Terms and bump the version
 
-1. Edit the life-manager Terms text in `frontend/tenants/lifemancloud/terms.ts`.
+1. Edit the lifemancloud Terms text in `frontend/tenants/lifemancloud/terms.ts`.
 2. Set a new `version` string in that module.
 3. Set the same string in the backend constant `LIFEMANCLOUD_TERMS_VERSION` (`backend/libs/lifemancloud/src/lifemancloud_terms.rs`).
 4. Set the same string in `e2e/helpers/terms.ts`.
@@ -340,7 +340,7 @@ sequenceDiagram
   participant Form as DocumentCreateForm
   participant Camera as Device camera
   participant Device as Device storage
-  participant Backend as life-manager API
+  participant Backend as Lifemancloud API
   participant DB as SQLite
   participant CF as Cloudflare Workers AI
 
@@ -403,11 +403,11 @@ The daily units, the file size limit, and the PDF page limit are in the database
 
 ## Proton Drive (experimental, web only)
 
-life-manager can upload document files **directly to Proton Drive** from the **Expo web** build (desktop or mobile browser). The native Expo app still uses the backend multipart upload path without Proton.
+Lifemancloud can upload document files **directly to Proton Drive** from the **Expo web** build (desktop or mobile browser). The native Expo app still uses the backend multipart upload path without Proton.
 
-- **Connect:** Document Manager (**Documents** menu or Home hub tile) → **Proton Drive (experimental)** panel. You log in to Proton in the browser; credentials stay client-side only (never sent to the life-manager backend).
+- **Connect:** Document Manager (**Documents** menu or Home hub tile) → **Proton Drive (experimental)** panel. You log in to Proton in the browser; credentials stay client-side only (never sent to the Lifemancloud backend).
 - **Upload flow:** Connect Proton → create a document with title/content → attach a file → submit. The file is encrypted and uploaded via `@protontech/drive-sdk`; metadata (Proton node IDs) is saved via `POST /lifemancloud/api/v1/documents/json`.
-- **Preview / download:** Open a Proton-backed document in the list modal (web). Preview tries an SDK thumbnail first; if none exists, it downloads and decrypts the file in the browser (images/PDF inline; other types show a file card). **Download** saves the decrypted file via the same Drive SDK path. There is **no** life-manager backend download endpoint — bytes stay client ↔ Proton.
+- **Preview / download:** Open a Proton-backed document in the list modal (web). Preview tries an SDK thumbnail first; if none exists, it downloads and decrypts the file in the browser (images/PDF inline; other types show a file card). **Download** saves the decrypted file via the same Drive SDK path. There is **no** Lifemancloud backend download endpoint — bytes stay client ↔ Proton.
 - **Delete:** Document modal → **Delete** → confirm. If the document has a Proton `storage` ref, trash the Drive file first (requires Proton connected on web), then `DELETE /lifemancloud/api/v1/documents/{id}`. Documents without storage are DB-only deletes. See [delete workflow](#delete-workflow).
 - **OCR:** Skipped for Proton-backed uploads in v1 — enter title and content manually.
 - **Dependencies:** `@protontech/drive-sdk`, `@protontech/crypto` (see `frontend/lib/proton-drive/`).
@@ -416,7 +416,7 @@ life-manager can upload document files **directly to Proton Drive** from the **E
 
 ### Upload workflow
 
-The file **never reaches the life-manager backend**; only Proton node IDs and document metadata are saved in SQLite. Encrypted file bytes go straight to Proton Drive from the browser.
+The file **never reaches the Lifemancloud backend**; only Proton node IDs and document metadata are saved in SQLite. Encrypted file bytes go straight to Proton Drive from the browser.
 
 Uploads go to the `lifemancloud` folder in **My files**. If only the old `life-manager` folder exists, the next upload renames it. Stored file links do not change. If the rename fails, the upload fails and the app creates no folder. If both folders exist, the app uses `lifemancloud` and does not change the old folder.
 
@@ -431,7 +431,7 @@ sequenceDiagram
   participant ProtonLib as proton-drive
   participant SDK as ProtonDriveSDK
   participant DriveAPI as drive-api.proton.me
-  participant Backend as life-manager API
+  participant Backend as Lifemancloud API
   participant DB as SQLite
 
   User->>Form: Submit title, content, file
@@ -464,7 +464,7 @@ flowchart TB
     AccountAPI["account.proton.me"]
     DriveAPI["drive-api.proton.me\nstores encrypted file"]
   end
-  subgraph lm ["life-manager backend"]
+  subgraph lm ["Lifemancloud backend"]
     API["create_document_json"]
     DB["SQLite documents\nstorage ref columns only"]
   end
@@ -477,9 +477,9 @@ flowchart TB
 
 ### Preview and download workflow
 
-Opening a Proton-backed document in the list modal (web, Proton session required) loads a preview and offers Download. File bytes never hit the life-manager API.
+Opening a Proton-backed document in the list modal (web, Proton session required) loads a preview and offers Download. File bytes never hit the Lifemancloud API.
 
-If Proton’s SDK reports a post-download **signature/manifest verification** issue (`IntegrityError` with `isDownloadCompleteWithSignatureIssues()`), life-manager still uses the decrypted bytes for preview/download and logs a console warning. Block decryption already succeeded in that case; the SDK documents this as a client-handled path.
+If Proton’s SDK reports a post-download **signature/manifest verification** issue (`IntegrityError` with `isDownloadCompleteWithSignatureIssues()`), Lifemancloud still uses the decrypted bytes for preview/download and logs a console warning. Block decryption already succeeded in that case; the SDK documents this as a client-handled path.
 
 #### Sequence (web, Proton connected)
 
@@ -525,7 +525,7 @@ sequenceDiagram
   participant Confirm as ConfirmDialog
   participant ProtonLib as proton-drive
   participant SDK as ProtonDriveSDK
-  participant API as life-manager API
+  participant API as Lifemancloud API
   participant DB as SQLite
 
   User->>Modal: Delete
@@ -548,4 +548,18 @@ sequenceDiagram
 
 HTTPS is not terminated inside the Rust server. Put Nginx, Caddy, or another reverse proxy in front if you need TLS; point the frontend’s API URL at the HTTPS origin clients use.
 
+## Old name exceptions
 
+The old names of the product are `life-manager`, `life_manager`, `LifeManager`, `Life Manager`, and `lifemanager`. They stay only in these places. Each one is a stored value, an external value, or history. Do not add a place for a different reason.
+
+| Where | Why | When to remove |
+|---|---|---|
+| Auth migration `2026-12-29-000000_rename_tenant_to_lifemancloud`, its test in `backend/libs/auth/src/infrastructure/db.rs`, and `backend/tests/legacy_tenant_tests.rs` | History and its tests | Never |
+| `nginx/tenants.prod.json` and `nginx/generated/tenant-servers.conf.template` | The old hostname redirects to the new one | When the owner stops the old domain |
+| The Expo slug note in this file | The EAS project still has the old slug | After the EAS project and `expo.slug` match |
+| `frontend/lib/proton-drive/constants.ts` | Old Proton Drive folder, old session storage key, and the Proton app version name | Folder and storage key: after all users upload one time. App version: after a live test |
+| `.dev.env`, `.prod.env` | The files are encrypted. Only the owner edits them | When the owner removes the unused lines |
+| `docs/runbooks/rename-prod-to-lifemancloud.md` | The steps name the old server values | After the move is complete |
+| This file | This section and the [Proton Drive](#proton-drive-experimental-web-only) folder note name the old values | When the other exceptions are gone |
+
+Local worktree folders, agent memory, and old run records also keep the old path. They are not in the repo.

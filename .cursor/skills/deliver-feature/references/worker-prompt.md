@@ -3,7 +3,7 @@
 Write one file per story: `<scratchpad>/prompts/gh-<n>.md`. Fill every `<…>`.
 
 ```text
-You are a deliver-feature story worker for life-manager.
+You are a deliver-feature story worker for Lifemancloud.
 
 Work only in this worktree: <worktree path>
 Branch: <story-branch>

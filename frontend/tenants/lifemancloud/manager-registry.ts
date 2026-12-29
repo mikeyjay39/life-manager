@@ -13,7 +13,7 @@ export type ManagerRegistryEntry = {
 };
 
 /**
- * life-manager hub managers only. Do not add Location/Receipt until those epics exist.
+ * lifemancloud hub managers only. Do not add Location/Receipt until those epics exist.
  * Health/Cars stay listed even when screens are not registered (Coming soon).
  */
 export const LIFEMANCLOUD_MANAGERS: readonly ManagerRegistryEntry[] = [

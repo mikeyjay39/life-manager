@@ -1,4 +1,4 @@
-# life-manager
+# Lifemancloud
 
 ## Dev Container
 The dev container contains all dependencies needed and mounts your neovim config. You can build and run the app
@@ -208,7 +208,7 @@ the receipt image
 
 ```mermaid
 ---
-title: Aggregates (life-manager)
+title: Aggregates (Lifemancloud)
 ---
 
 flowchart TD

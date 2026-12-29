@@ -62,8 +62,8 @@ function hueDegrees(hex: string): number {
   return ((hue * 60) % 360 + 360) % 360;
 }
 
-describe('life-manager brand theme', () => {
-  it('given life-manager meta when theme merges then tint is logo sky family not default teal', () => {
+describe('lifemancloud brand theme', () => {
+  it('given lifemancloud meta when theme merges then tint is logo sky family not default teal', () => {
     // Given
     const theme = lifemancloudTenantMeta.theme;
 
@@ -97,7 +97,7 @@ describe('life-manager brand theme', () => {
     expect(merged.colors.dark.tint).toBe(defaultResolvedTheme.colors.dark.tint);
   });
 
-  it('given life-manager light mode when primary onTint resolves then label contrast stays readable', () => {
+  it('given lifemancloud light mode when primary onTint resolves then label contrast stays readable', () => {
     // Given
     const merged = mergeTenantTheme(lifemancloudTenantMeta.theme);
 
@@ -110,7 +110,7 @@ describe('life-manager brand theme', () => {
     expect(contrastRatio(onTint, tint)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('given life-manager light tint when used as foreground on white then contrast stays readable', () => {
+  it('given lifemancloud light tint when used as foreground on white then contrast stays readable', () => {
     // Given / When
     const merged = mergeTenantTheme(lifemancloudTenantMeta.theme);
 
@@ -119,13 +119,12 @@ describe('life-manager brand theme', () => {
   });
 });
 
-describe('life-manager hostnames', () => {
-  it('given life-manager meta then lifemancloud.com is the only prod hostname', () => {
+describe('lifemancloud hostnames', () => {
+  it('given lifemancloud meta then lifemancloud.com is the only prod hostname', () => {
     // Given / When
     const { hostnames } = lifemancloudTenantMeta;
 
     // Then
-    expect(hostnames).toContain('lifemancloud.com');
-    expect(hostnames).not.toContain('life-manager.jeszenka.com');
+    expect(hostnames).toEqual(['lifemancloud.com', 'lifemancloud.localhost']);
   });
 });
