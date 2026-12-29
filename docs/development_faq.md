@@ -418,6 +418,10 @@ life-manager can upload document files **directly to Proton Drive** from the **E
 
 The file **never reaches the life-manager backend**; only Proton node IDs and document metadata are saved in SQLite. Encrypted file bytes go straight to Proton Drive from the browser.
 
+Uploads go to the `lifemancloud` folder in **My files**. If only the old `life-manager` folder exists, the next upload renames it. Stored file links do not change. If the rename fails, the upload fails and the app creates no folder. If both folders exist, the app uses `lifemancloud` and does not change the old folder.
+
+The session storage key also changed. The app removes the old Proton tokens, so you must connect Proton again.
+
 #### Sequence (web, Proton connected)
 
 ```mermaid
@@ -434,7 +438,7 @@ sequenceDiagram
   Form->>Form: assetToFile(pickedFile)
   Note over Form,DriveAPI: File bytes stay in browser. Encrypted upload goes to Proton only
   Form->>ProtonLib: uploadToLifemancloudFolder(file)
-  ProtonLib->>SDK: getMyFilesRootFolder / ensure life-manager folder
+  ProtonLib->>SDK: getMyFilesRootFolder / ensure lifemancloud folder
   SDK->>DriveAPI: volume and folder metadata
   ProtonLib->>SDK: getFileUploader + uploadFromFile
   SDK->>DriveAPI: encrypted file blocks

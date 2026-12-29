@@ -715,6 +715,22 @@ describe('DocumentCreateForm draft mode', () => {
     expect(createCalls()[1][1]?.body).toEqual(createCalls()[0][1]?.body);
   });
 
+  it('given the Proton upload fails when submitted then shows that error and sends no request', async () => {
+    // Given web with Proton and an upload that fails
+    useWebWithProtonSession();
+    mockUploadToLifemancloudFolder.mockRejectedValueOnce(new Error('Name already exists'));
+    renderDocumentCreateForm();
+    fillRequiredFields();
+    await pickDraftFile();
+    // When the user submits
+    submitForm();
+    // Then the form shows the upload error and creates no document
+    await waitFor(() => {
+      expect(screen.getByText('Name already exists')).toBeTruthy();
+    });
+    expect(createCalls()).toHaveLength(0);
+  });
+
   it('given onDraft is pending when shown then the form reports that it submits', async () => {
     // Given a parent write that does not finish yet
     let finishDraft: () => void = () => {};

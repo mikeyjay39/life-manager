@@ -1,19 +1,16 @@
 import {
   MemoryCache,
-  NodeType,
   OpenPGPCryptoWithCryptoProxy,
   ProtonDriveClient,
-  type MaybeNode,
-  type NodeEntity,
   type UploadMetadata,
 } from '@protontech/drive-sdk';
 import { getSrp } from '@protontech/crypto/srp';
 
 import { LifemancloudProtonAccount } from './account-provider.web';
+import { ensureLifemancloudFolder } from './app-folder.web';
 import { toApiSession } from './auth.web';
 import { ensureProtonCryptoReady, CryptoProxy } from './crypto-setup.web';
 import { createDriveHttpClient } from './drive-http-client.web';
-import { LIFEMANCLOUD_FOLDER_NAME } from './constants';
 import { splitNodeUid } from './node-uid';
 import {
   getActiveProtonSession as readActiveSession,
@@ -24,13 +21,6 @@ import { PROTON_DRIVE_PROVIDER as PROVIDER } from './types';
 import { isProtonNodeAlreadyGoneError } from './trash-result';
 
 let driveClient: ProtonDriveClient | null = null;
-
-function unwrapNode(maybeNode: MaybeNode): NodeEntity {
-  if (!maybeNode.ok) {
-    throw new Error('Proton Drive returned a degraded node.');
-  }
-  return maybeNode.value;
-}
 
 async function createDriveClient(session: ProtonActiveSession): Promise<ProtonDriveClient> {
   await ensureProtonCryptoReady();
@@ -70,7 +60,7 @@ async function createDriveClient(session: ProtonActiveSession): Promise<ProtonDr
     openPGPCryptoModule,
     srpModule,
     config: {
-      clientUid: `life-manager-${session.uid}`,
+      clientUid: `lifemancloud-${session.uid}`,
     },
   });
 }
@@ -84,33 +74,6 @@ async function getClient(): Promise<ProtonDriveClient> {
     driveClient = await createDriveClient(activeSession);
   }
   return driveClient;
-}
-
-async function findChildFolder(
-  client: ProtonDriveClient,
-  parentUid: string,
-  name: string
-): Promise<NodeEntity | null> {
-  for await (const child of client.iterateFolderChildren(parentUid, { type: NodeType.Folder })) {
-    if (!child.ok) {
-      continue;
-    }
-    if (child.value.name === name && child.value.type === NodeType.Folder) {
-      return child.value;
-    }
-  }
-  return null;
-}
-
-async function ensureLifemancloudFolder(client: ProtonDriveClient): Promise<string> {
-  const root = await client.getMyFilesRootFolder();
-  const rootNode = unwrapNode(root);
-  const existing = await findChildFolder(client, rootNode.uid, LIFEMANCLOUD_FOLDER_NAME);
-  if (existing) {
-    return existing.uid;
-  }
-  const created = await client.createFolder(rootNode.uid, LIFEMANCLOUD_FOLDER_NAME);
-  return unwrapNode(created).uid;
 }
 
 export function setActiveProtonSession(session: ProtonActiveSession | null): void {
