@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Lifemancloud",
-    "slug": "life-manager",
+    "slug": "lifemancloud",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",

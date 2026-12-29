@@ -62,11 +62,11 @@ describe('app.json names', () => {
     expect(lifeManagerTenantMeta.displayName).toBe('Lifemancloud');
   });
 
-  it('keeps the slug of the EAS project', () => {
+  it('uses the lifemancloud slug', () => {
     // Given app.json
     // When the slug is read
-    // Then it does not change
-    expect(appJson.expo.slug).toBe('life-manager');
+    // Then it uses the product name
+    expect(appJson.expo.slug).toBe('lifemancloud');
   });
 });
 

@@ -182,6 +182,13 @@ EAS stores the keystore. Updates must use the same key, so keep a backup: `npx e
 
 The EAS project id is in `expo.extra.eas.projectId` in `frontend/app.json`. If you use a different Expo account, replace it.
 
+`expo.slug` is `lifemancloud`. The EAS project of that project id still has the slug `life-manager`, so `eas build` can fail until the two match. The owner must do one of these:
+
+- Rename the slug of the EAS project on expo.dev, if expo.dev permits it.
+- Make a new EAS project with `eas init`, and replace `projectId`. A new project gets new Android credentials, unless you copy the keystore from the old project.
+
+Neither option is tested.
+
 ### Install on a phone
 
 1. Download the APK on the phone, or copy it to the phone.
