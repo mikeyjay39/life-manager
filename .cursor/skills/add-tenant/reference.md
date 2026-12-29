@@ -12,7 +12,7 @@
 
 ## Per-tenant TLS (separate certs)
 
-Each `hostname` in `tenants.prod.json` gets its own Let's Encrypt cert at:
+Each `hostname` and each `redirectHostnames` item in `tenants.prod.json` gets its own Let's Encrypt cert at:
 
 ```text
 /etc/letsencrypt/live/<hostname>/fullchain.pem

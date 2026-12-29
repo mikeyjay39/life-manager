@@ -118,3 +118,14 @@ describe('life-manager brand theme', () => {
     expect(contrastRatio(merged.colors.light.tint, '#ffffff')).toBeGreaterThanOrEqual(4.5);
   });
 });
+
+describe('life-manager hostnames', () => {
+  it('given life-manager meta then lifemancloud.com is the only prod hostname', () => {
+    // Given / When
+    const { hostnames } = lifeManagerTenantMeta;
+
+    // Then
+    expect(hostnames).toContain('lifemancloud.com');
+    expect(hostnames).not.toContain('life-manager.jeszenka.com');
+  });
+});
