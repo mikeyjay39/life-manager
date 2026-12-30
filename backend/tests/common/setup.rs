@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use axum_test::{TestServer, TestServerConfig, Transport};
 use lifemancloud::{
-    LIFEMANCLOUD_TERMS_VERSION, LifemancloudDeps, LifemancloudStateBuilder,
+    LifemancloudDeps, LifemancloudStateBuilder,
     infrastructure::shared::db::{create_connection_pool_from_url, run_migrations},
 };
 use mikeyjay_server::{build_app_with_lifemancloud_state, build_app_with_tenant_states};
@@ -19,6 +19,14 @@ use crate::common::docker::docker_compose_down;
 
 pub const LIFEMANCLOUD_AUTH_URL: &str = "/lifemancloud/api/v1/auth";
 pub const TEST_TENANT_AUTH_URL: &str = "/test-tenant/api/v1/auth";
+
+/// The version in `lifemancloud_terms.json`, so a new version needs no test change.
+pub fn current_terms_version() -> String {
+    lifemancloud::lifemancloud_terms()
+        .expect("parse the Terms")
+        .version()
+        .to_string()
+}
 
 #[derive(Serialize, Deserialize)]
 pub struct LoginRequest {
@@ -293,7 +301,7 @@ where
 /// The state builder seeds the admin without Terms. Only `terms_tests` needs that state, and
 /// it adds its own user. Every other suite logs in as an admin who accepted the current Terms.
 async fn accept_terms_for_seeded_admin(pool: &Arc<deadpool_diesel::sqlite::Pool>) {
-    auth::test_support::set_terms_acceptance(pool, "admin", LIFEMANCLOUD_TERMS_VERSION)
+    auth::test_support::set_terms_acceptance(pool, "admin", &current_terms_version())
         .await
         .expect("accept terms for seeded admin");
 }

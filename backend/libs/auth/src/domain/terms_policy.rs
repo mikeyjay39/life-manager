@@ -2,7 +2,7 @@ use std::fmt::Display;
 
 pub const TERMS_MISSING_MESSAGE: &str = "You must accept the Terms of Service.";
 pub const TERMS_OUTDATED_MESSAGE: &str =
-    "The Terms of Service changed. Reload the page and accept the current version.";
+    "The Terms of Service changed. Read and accept the current version.";
 
 /// The Terms of Service version that a tenant requires users to accept.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -153,7 +153,7 @@ mod tests {
         );
         assert_eq!(
             TermsVersionError::Outdated.message(),
-            "The Terms of Service changed. Reload the page and accept the current version."
+            "The Terms of Service changed. Read and accept the current version."
         );
     }
 }

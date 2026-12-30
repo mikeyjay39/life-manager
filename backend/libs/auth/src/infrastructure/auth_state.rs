@@ -15,6 +15,7 @@ use crate::{
     domain::email_token_service::EmailTokenService,
     domain::jwt_secret::jwt_secret,
     domain::terms_acceptance_service::TermsAcceptanceService,
+    domain::terms_document::TermsDocument,
     domain::terms_policy::TermsPolicy,
     infrastructure::{
         argon_password_hasher::ArgonPasswordHasher,
@@ -41,18 +42,18 @@ pub struct AuthState {
 }
 
 pub struct AuthStateBuilder {
-    terms_policy: Option<TermsPolicy>,
+    terms: Option<TermsDocument>,
 }
 
 impl AuthStateBuilder {
     pub fn new() -> Self {
-        Self { terms_policy: None }
+        Self { terms: None }
     }
 
-    /// Makes signup, login, and Terms accept require the policy's current Terms version.
+    /// Publishes the Terms, and makes signup, login, and Terms accept require their version.
     /// Tenants without Terms skip this.
-    pub fn with_terms_policy(mut self, policy: TermsPolicy) -> Self {
-        self.terms_policy = Some(policy);
+    pub fn with_terms(mut self, terms: TermsDocument) -> Self {
+        self.terms = Some(terms);
         self
     }
 
@@ -71,11 +72,15 @@ impl AuthStateBuilder {
     ///         |
     ///         +--> EmailTokenService (SHA-256 hasher + ORM)
     ///         |
+    ///         +--> terms document? --yes--> TermsPolicy (its version)
+    ///         |                    \--no---> None
+    ///         |
     ///         +--> terms policy? --yes--> PrincipalTermsAcceptanceService
     ///         |                  \--no---> None (accept route gives 404)
     ///         |
     ///         +--> AuthUseCases { login (+ terms policy?), signup (+ terms policy?),
-    ///         |                   verify_email, password_reset, terms_acceptance? }
+    ///         |                   verify_email, password_reset, terms_acceptance?,
+    ///         |                   terms document? (none: GET /terms gives 404) }
     ///         |
     ///         +--> AuthState { use_cases, email_sender, app_public_base_url }
     /// ```
@@ -93,7 +98,11 @@ impl AuthStateBuilder {
             hasher: Arc::new(Sha256TokenHasher),
             generator: Arc::new(OsRngOpaqueTokenGenerator),
         });
-        let terms_acceptance_service = self.terms_policy.clone().map(|policy| {
+        let terms = self.terms.map(Arc::new);
+        let terms_policy = terms
+            .as_ref()
+            .map(|terms| TermsPolicy::new(terms.version()));
+        let terms_acceptance_service = terms_policy.clone().map(|policy| {
             Arc::new(PrincipalTermsAcceptanceService {
                 principal_repository: principal_repository.clone(),
                 policy,
@@ -105,7 +114,7 @@ impl AuthStateBuilder {
                     principal_repository: principal_repository.clone(),
                     password_hasher: password_hasher.clone(),
                     tenant: tenant.clone(),
-                    terms_policy: self.terms_policy.clone(),
+                    terms_policy: terms_policy.clone(),
                 }),
                 Arc::new(PrincipalSignupService {
                     principal_repository: principal_repository.clone(),
@@ -114,7 +123,7 @@ impl AuthStateBuilder {
                     email_sender: email_sender.clone(),
                     app_public_base_url: app_public_base_url.clone(),
                     tenant: tenant.clone(),
-                    terms_policy: self.terms_policy.clone(),
+                    terms_policy,
                 }),
                 Arc::new(PrincipalVerifyEmailService {
                     email_token_service: email_token_service.clone(),
@@ -129,6 +138,7 @@ impl AuthStateBuilder {
                     tenant: tenant.clone(),
                 }),
                 terms_acceptance_service,
+                terms,
                 tenant,
             )),
             pool,

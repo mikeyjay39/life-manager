@@ -3,8 +3,8 @@ import type { TenantTerms } from '@/lib/tenant/types';
 /**
  * Terms of Service for the lifemancloud tenant.
  *
- * Change `version` together with `LIFEMANCLOUD_TERMS_VERSION` in
- * `backend/libs/lifemancloud/src/lifemancloud_terms.rs` and in `e2e/helpers/terms.ts`.
+ * Until #419, this module, `backend/libs/lifemancloud/src/lifemancloud_terms.json`, and the
+ * version in `e2e/helpers/terms.ts` must match.
  * The backend asks each user to accept again when the version changes.
  */
 export const lifemancloudTerms: TenantTerms = {

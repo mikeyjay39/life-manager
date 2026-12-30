@@ -10,7 +10,6 @@ use axum_test::TestServer;
 use deadpool_diesel::sqlite::Pool;
 use diesel::RunQueryDsl;
 use diesel::connection::SimpleConnection;
-use lifemancloud::LIFEMANCLOUD_TERMS_VERSION;
 use reqwest::{Client, StatusCode};
 use serial_test::serial;
 use tracing_test::traced_test;
@@ -18,7 +17,7 @@ use uuid::Uuid;
 
 use crate::common::setup::{
     LIFEMANCLOUD_AUTH_URL, LoginRequest, LoginResponse, build_bearer_token_with_tenant,
-    run_test_with_test_profile_and_db_setup,
+    current_terms_version, run_test_with_test_profile_and_db_setup,
 };
 
 const LEGACY_TENANT: &str = "life-manager";
@@ -37,7 +36,7 @@ async fn seed_legacy_account(pool: &Arc<Pool>) -> LegacyAccount {
     let user_id = auth::test_support::insert_auth_user(pool, EMAIL, PASSWORD, LEGACY_TENANT, true)
         .await
         .expect("insert user");
-    auth::test_support::set_terms_acceptance(pool, EMAIL, LIFEMANCLOUD_TERMS_VERSION)
+    auth::test_support::set_terms_acceptance(pool, EMAIL, &current_terms_version())
         .await
         .expect("accept terms");
     let reset_token = auth::test_support::issue_password_reset_token(pool, user_id, LEGACY_TENANT)

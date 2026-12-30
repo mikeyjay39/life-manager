@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
-use auth::{AuthState, AuthStateBuilder, Tenant, TermsPolicy};
+use auth::{AuthState, AuthStateBuilder, Tenant};
 use deadpool_diesel::sqlite::Pool;
 
-use crate::LIFEMANCLOUD_TERMS_VERSION;
 use crate::domain::document::document_extractor::DocumentExtractor;
+use crate::lifemancloud_terms;
 use crate::{
     application::{
         car::car_maintenance_event_use_cases::CarMaintenanceEventUseCases,
@@ -86,7 +86,7 @@ impl LifemancloudStateBuilder {
             Some(auth_state) => auth_state,
             None => {
                 AuthStateBuilder::new()
-                    .with_terms_policy(TermsPolicy::new(LIFEMANCLOUD_TERMS_VERSION))
+                    .with_terms(lifemancloud_terms()?)
                     .build(Tenant::new("lifemancloud"), pool.clone())
                     .await?
             }

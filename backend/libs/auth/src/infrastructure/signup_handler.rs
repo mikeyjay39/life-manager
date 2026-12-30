@@ -4,6 +4,7 @@ use backend_utils::{AppError, AppResponse};
 
 use crate::AuthState;
 use crate::domain::signup_service::SignupError;
+use crate::infrastructure::accepted_terms_error::AcceptedTermsError;
 use crate::infrastructure::signup_api_types::{SignupRequestDto, SignupResponseDto};
 
 /// Registers a new inactive user and sends a signup verify email.
@@ -14,7 +15,8 @@ use crate::infrastructure::signup_api_types::{SignupRequestDto, SignupResponseDt
 /// |        |     | (validate email/pw)    |     | -> version current?    |
 /// +--------+     +------------------------+     +-----------+------------+
 ///                                                           |
-///                           -- missing/outdated --> 400     |
+///                  -- missing --> 400 validation_error      |
+///                  -- outdated --> 400 terms_outdated       |
 ///                           -- ok / no policy ------------->+
 ///                                                           v
 ///                +---------------------------------+     +---------------+
@@ -28,7 +30,7 @@ use crate::infrastructure::signup_api_types::{SignupRequestDto, SignupResponseDt
 pub async fn signup(
     State(auth_state): State<AuthState>,
     Json(req): Json<SignupRequestDto>,
-) -> ApiResult<SignupResponseDto> {
+) -> ApiResult<SignupResponseDto, AcceptedTermsError> {
     tracing::info!("Signup attempt for email: {}", req.email);
 
     auth_state
@@ -37,11 +39,12 @@ pub async fn signup(
         .signup(&req.into_domain())
         .await
         .map_err(|err| match err {
-            SignupError::Validation(msg) => AppError::Validation(msg),
-            SignupError::EmailSendFailed(msg) => AppError::ServiceUnavailable(msg),
+            SignupError::Validation(msg) => AppError::Validation(msg).into(),
+            SignupError::TermsOutdated(msg) => AcceptedTermsError::Outdated(msg),
+            SignupError::EmailSendFailed(msg) => AppError::ServiceUnavailable(msg).into(),
         })?;
 
-    AppResponse::created(SignupResponseDto::registered())
+    Ok(AppResponse::created(SignupResponseDto::registered())?)
 }
 
 #[cfg(test)]
@@ -67,6 +70,7 @@ mod tests {
                 CreateUserError, Principal, PrincipalRepository, PrincipalWriteError,
                 UpdatePasswordError,
             },
+            terms_document::tests::given_terms_document,
             terms_policy::TermsPolicy,
         },
         infrastructure::{
@@ -123,7 +127,7 @@ mod tests {
         init_test_env();
         // Given
         let auth_state = AuthStateBuilder::new()
-            .with_terms_policy(TermsPolicy::new(CURRENT_TERMS_VERSION))
+            .with_terms(given_terms_document(CURRENT_TERMS_VERSION))
             .build(Tenant::new("lifemancloud"), test_pool())
             .await
             .expect("build auth state");
@@ -139,8 +143,31 @@ mod tests {
         // Then
         assert!(matches!(
             result,
-            Err(AppError::Validation(message)) if message == "You must accept the Terms of Service."
+            Err(AcceptedTermsError::App(AppError::Validation(message)))
+                if message == "You must accept the Terms of Service."
         ));
+    }
+
+    #[tokio::test]
+    async fn given_outdated_version_when_signing_up_then_returns_terms_outdated() {
+        init_test_env();
+        // Given
+        let auth_state = AuthStateBuilder::new()
+            .with_terms(given_terms_document(CURRENT_TERMS_VERSION))
+            .build(Tenant::new("lifemancloud"), test_pool())
+            .await
+            .expect("build auth state");
+        let req = SignupRequestDto {
+            email: "old-terms@example.com".to_string(),
+            password: "password123".to_string(),
+            accepted_terms_version: Some("2026-01-01".to_string()),
+        };
+
+        // When
+        let result = signup(State(auth_state), Json(req)).await;
+
+        // Then
+        assert!(matches!(result, Err(AcceptedTermsError::Outdated(_))));
     }
 
     #[derive(Clone)]
@@ -254,6 +281,7 @@ mod tests {
                     principal_repository: Arc::new(PrincipalOrmCollection::new(pool.clone())),
                 }),
                 Arc::new(UnusedPasswordResetService),
+                None,
                 None,
                 Tenant::new("lifemancloud"),
             )),

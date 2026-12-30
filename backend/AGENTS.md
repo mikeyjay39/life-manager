@@ -65,7 +65,7 @@ Domain, application, and infrastructure feature modules live under flat aggregat
 
 `libs/auth/src/` follows the same layer rule as `libs/lifemancloud/src/`.
 
-- `domain/`: ports and traits (`LoginService`, `SignupService`, `PrincipalRepository`, ...), domain objects (`LoginCredentials`, `SignupCommand`, `Jwt`, `TermsAcceptanceToken`), and `TermsPolicy`. No serde or ts-rs DTOs.
+- `domain/`: ports and traits (`LoginService`, `SignupService`, `PrincipalRepository`, ...), domain objects (`LoginCredentials`, `SignupCommand`, `Jwt`, `TermsAcceptanceToken`, `TermsDocument`), and `TermsPolicy`. No serde or ts-rs DTOs.
 - `application/`: use-case implementations of the domain service traits (`Principal*Service`). They use only domain ports.
 - `infrastructure/`: handlers, adapters, and the `*_api_types.rs` DTOs. A request DTO that maps to a domain object has `into_domain()`. A request DTO with one field can pass that field to the service. Success messages live in the response DTO constructors. A 4xx user message is a constant next to the code that returns it (for example `TERMS_OUTDATED_MESSAGE` in `domain/terms_policy.rs`).
 - `PrincipalLoginService::login` checks the password, then that the principal belongs to the mount tenant, then the Terms (tenants with a policy). It returns `LoginOutcome::SignedIn` or `LoginOutcome::TermsAcceptanceRequired` with the Terms token. Every credential failure is `LoginFailure::InvalidCredentials`, which the handler maps to 401.
@@ -87,8 +87,11 @@ Domain, application, and infrastructure feature modules live under flat aggregat
 ## Auth Terms of Service
 
 - Domain: `TermsPolicy` (`libs/auth/src/domain/terms_policy.rs`) holds the current Terms version of a tenant. A tenant without a policy (test-tenant) has no Terms.
-- Set the policy with `AuthStateBuilder::with_terms_policy`. lifemancloud sets it from `LIFEMANCLOUD_TERMS_VERSION` in `libs/lifemancloud/src/lifemancloud_terms.rs`.
-- Keep `LIFEMANCLOUD_TERMS_VERSION` equal to `version` in `frontend/tenants/lifemancloud/terms.ts` and to `e2e/helpers/terms.ts`.
+- `TermsDocument` (`domain/terms_document.rs`) holds the version and text. Give it to `AuthStateBuilder::with_terms`. The builder makes the `TermsPolicy` from its version, so login, signup, accept, and `GET /terms` use one version.
+- lifemancloud reads the document from `libs/lifemancloud/src/lifemancloud_terms.json` with `lifemancloud_terms()`. An invalid file makes `LifemancloudStateBuilder::build` fail, so the server does not start. Do not put the version in Rust code or tests.
+- Until #419, keep the JSON file equal to `frontend/tenants/lifemancloud/terms.ts`, and its `version` equal to `e2e/helpers/terms.ts`.
+- `GET /auth/terms` is public and sends `Cache-Control: no-store`. A tenant without Terms gets `404`.
+- Signup and accept return `AcceptedTermsError` (`infrastructure/accepted_terms_error.rs`). It gives `400 terms_outdated` for a version that is not current. Do not add this code to `AppError`.
 - Accept use case: `TermsAcceptanceService` port with the `PrincipalTermsAcceptanceService` implementation (`libs/auth/src/domain/`).
 - Login checks the password with `LoginService::login`. Accept checks a `TermsAcceptanceToken` (`domain/jwt.rs`, `aud = "terms-acceptance"`), never a password. Both issue the session token with `Jwt::issue`. Do not copy the JWT code, and never let `AuthUser` accept a Terms token.
 - Routes, the login `403` body, and the accept fields: [../docs/agents/api.md](../docs/agents/api.md#auth). Steps to change the Terms: [../docs/development_faq.md](../docs/development_faq.md#terms-of-service).
@@ -123,7 +126,7 @@ Rust is the source of truth for **HTTP contract types** (request/response DTOs).
 
 | Crate | Annotated types | Output |
 |-------|-----------------|--------|
-| `auth` | `LoginRequestDto`, `LoginResponseDto` in `infrastructure/login_api_types.rs`; `SignupRequestDto`, `SignupResponseDto` in `infrastructure/signup_api_types.rs`; `VerifyEmailRequestDto`, `VerifyEmailResponseDto` in `infrastructure/verify_email_api_types.rs`; the four password-reset DTOs in `infrastructure/password_reset_api_types.rs`; `AcceptTermsRequestDto`, `TermsAcceptanceRequiredDto` in `infrastructure/terms_api_types.rs`. Each `#[ts(rename = "...")]` keeps the TS name without the `Dto` suffix. | `frontend/lib/api/generated/auth/` |
+| `auth` | `LoginRequestDto`, `LoginResponseDto` in `infrastructure/login_api_types.rs`; `SignupRequestDto`, `SignupResponseDto` in `infrastructure/signup_api_types.rs`; `VerifyEmailRequestDto`, `VerifyEmailResponseDto` in `infrastructure/verify_email_api_types.rs`; the four password-reset DTOs in `infrastructure/password_reset_api_types.rs`; `AcceptTermsRequestDto`, `TermsAcceptanceRequiredDto`, `TermsResponseDto`, `TermsSectionDto`, `TermsOutdatedErrorDto` in `infrastructure/terms_api_types.rs`. Each `#[ts(rename = "...")]` keeps the TS name without the `Dto` suffix. | `frontend/lib/api/generated/auth/` |
 | `lifemancloud` | Document DTOs in `infrastructure/document/`; HealthMember / HealthReading / DoctorVisit DTOs in `infrastructure/health/`; Car / CarMaintenanceEvent DTOs in `infrastructure/car/` | `frontend/lib/api/generated/lifemancloud/` |
 
 **Do not** export domain aggregates (e.g. `Document` with `user_id`) or server-only types (e.g. JWT `Claims`).
