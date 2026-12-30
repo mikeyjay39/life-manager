@@ -7,7 +7,6 @@ import { TenantThemeTestProvider } from '@/lib/tenant/TenantThemeContext';
 import { defaultResolvedTheme } from '@/lib/tenant/theme/defaults';
 import type { TenantModule } from '@/lib/tenant/types';
 import { lifemancloudTenantMeta } from '@/tenants/lifemancloud/meta';
-import { lifemancloudTerms } from '@/tenants/lifemancloud/terms';
 import { testTenantMeta } from '@/tenants/test-tenant/meta';
 
 vi.mock('expo-router', async () => {
@@ -22,12 +21,13 @@ vi.mock('expo-router', async () => {
 const lifemancloudTenant: TenantModule = {
   ...lifemancloudTenantMeta,
   screens: { Home: () => null },
-  terms: lifemancloudTerms,
+  hasTerms: true,
 };
 
 const testTenant: TenantModule = {
   ...testTenantMeta,
   screens: { Home: () => null },
+  hasTerms: false,
 };
 
 function renderTermsLink(tenant: TenantModule) {

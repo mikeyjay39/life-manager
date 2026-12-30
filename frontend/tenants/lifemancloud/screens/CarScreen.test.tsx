@@ -95,6 +95,7 @@ const tenant: TenantModule = {
     Home: () => null,
     Car: CarScreen,
   },
+  hasTerms: true,
 };
 
 function renderCarScreen() {

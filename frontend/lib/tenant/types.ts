@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 
+import type { TermsResponse } from '@/lib/api/types';
 import type { TenantTheme } from '@/lib/tenant/theme/types';
 
 export type TenantScreens = {
@@ -21,24 +22,13 @@ export type TenantMeta = {
   theme?: TenantTheme;
 };
 
-export type TermsSection = { heading: string; body: string };
-
-export type TenantTerms = {
-  /** Must equal the backend tenant terms version. */
-  version: string;
-  title: string;
-  /** ISO date YYYY-MM-DD shown as "Last updated". */
-  lastUpdated: string;
-  /** True until the owner reviews the text. Shows a banner. */
-  draft: boolean;
-  sections: readonly TermsSection[];
-};
-
 /** Frontend mirror of backend TenantMount — one module per tenant product. */
 export type TenantModule = TenantMeta & {
   screens: TenantScreens;
-  /** Optional. lifemancloud has Terms; test-tenant omits it. */
-  terms?: TenantTerms;
+  /** Must agree with the backend: true only when `GET /auth/terms` serves Terms. */
+  hasTerms: boolean;
+  /** Compiled copy for signup and accept until #419. test-tenant omits it. */
+  terms?: TermsResponse;
 };
 
 export type TenantResolutionSource =

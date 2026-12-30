@@ -19,5 +19,6 @@ export const lifemancloudTenant: TenantModule = {
     Health: HealthScreen,
     Car: CarScreen,
   },
+  hasTerms: true,
   terms: lifemancloudTerms,
 };

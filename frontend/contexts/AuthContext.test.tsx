@@ -29,6 +29,7 @@ const mockClearStoredToken = vi.mocked(clearStoredToken);
 const testTenant: TenantModule = {
   ...lifemancloudTenantMeta,
   screens: { Home: () => null },
+  hasTerms: false,
 };
 
 function LoginProbe() {

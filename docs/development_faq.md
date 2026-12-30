@@ -288,7 +288,7 @@ Until #419, three copies must match: `backend/libs/lifemancloud/src/lifemancloud
 2. Make the same text change in `frontend/tenants/lifemancloud/terms.ts`.
 3. Set a new `version` string in the JSON file.
 4. Set the same string in the frontend module and in `e2e/helpers/terms.ts`.
-5. Set `last_updated` (JSON) and `lastUpdated` (module) to the date of the change.
+5. Set `last_updated` in the JSON file and in the module to the date of the change.
 6. Keep `draft: true` in both until the owner reviews the text. Set `draft: false` only after the owner review.
 7. Deploy. All users must accept the new Terms at the next login. A JWT from before the change works until it expires (1 hour).
 

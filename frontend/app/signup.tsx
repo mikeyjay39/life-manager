@@ -21,7 +21,7 @@ const CHECK_EMAIL_FALLBACK =
  *   400 missing/outdated terms -> submit error (reload message)
  *   Success -> check-email message -> link back to login
  *
- *   accepted_terms_version = tenant.terms.version; omitted for a tenant without terms.
+ *   accepted_terms_version = tenant.terms.version; omitted when tenant.hasTerms is false.
  */
 export default function SignupScreen() {
   const { signup, isAuthenticated } = useAuth();
@@ -79,7 +79,7 @@ export default function SignupScreen() {
             Create an account
           </ThemedText>
 
-          <SignupForm onSubmit={handleSubmit} termsVersion={tenant.terms?.version} />
+          <SignupForm onSubmit={handleSubmit} termsVersion={tenant.hasTerms ? tenant.terms?.version : undefined} />
 
           <Link href="/login" style={styles.link}>
             <ThemedText type="link">Already have an account? Sign in</ThemedText>

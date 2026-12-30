@@ -1,4 +1,4 @@
-import type { TenantTerms } from '@/lib/tenant/types';
+import type { TermsResponse } from '@/lib/api/types';
 
 /**
  * Terms of Service for the lifemancloud tenant.
@@ -7,10 +7,10 @@ import type { TenantTerms } from '@/lib/tenant/types';
  * version in `e2e/helpers/terms.ts` must match.
  * The backend asks each user to accept again when the version changes.
  */
-export const lifemancloudTerms: TenantTerms = {
+export const lifemancloudTerms: TermsResponse = {
   version: '2026-12-29',
   title: 'Terms of Service',
-  lastUpdated: '2026-12-29',
+  last_updated: '2026-12-29',
   draft: false,
   sections: [
     {

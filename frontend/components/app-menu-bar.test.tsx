@@ -49,6 +49,7 @@ const tenantWithOptionalScreens: TenantModule = {
     Health: () => null,
     Car: () => null,
   },
+  hasTerms: true,
 };
 
 const tenantWithoutOptionalScreens: TenantModule = {
@@ -57,6 +58,7 @@ const tenantWithoutOptionalScreens: TenantModule = {
   screens: {
     Home: () => null,
   },
+  hasTerms: false,
 };
 
 function renderAppMenuBar(tenant: TenantModule = tenantWithOptionalScreens) {

@@ -4,12 +4,12 @@ import { render, screen } from '@testing-library/react-native';
 import { TermsContent } from '@/components/terms/terms-content';
 import { TenantThemeTestProvider } from '@/lib/tenant/TenantThemeContext';
 import { defaultResolvedTheme } from '@/lib/tenant/theme/defaults';
-import type { TenantTerms } from '@/lib/tenant/types';
+import type { TermsResponse } from '@/lib/api/types';
 import { lifemancloudTerms } from '@/tenants/lifemancloud/terms';
 
 const DRAFT_BANNER = 'Draft — owner review required before production';
 
-function renderTermsContent(terms: TenantTerms) {
+function renderTermsContent(terms: TermsResponse) {
   return render(
     <TenantThemeTestProvider theme={defaultResolvedTheme}>
       <TermsContent terms={terms} />
