@@ -35,4 +35,4 @@ Use `?tenant=<id>` or `<id>.localhost` in `/etc/hosts` — see `docs/development
 
 ## Gateway container name
 
-Compose: `life_manager_gateway` (not `nginx-container`).
+Compose: `lifemancloud_gateway` (not `nginx-container`).

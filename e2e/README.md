@@ -1,4 +1,4 @@
-# life-manager e2e harness
+# lifemancloud e2e harness
 
 Top-level Playwright suite for headless Chromium against **docker-dev**.
 
@@ -24,7 +24,7 @@ Manual steps (same flow as the wrapper / CI):
 ```bash
 npm ci
 npm run playwright:install   # downloads Chromium (local + CI)
-npm run stack:up             # generate .e2e.env, build, start life_manager_dev + frontend_dev
+npm run stack:up             # generate .e2e.env, build, start lifemancloud_dev + frontend_dev
 npm run stack:wait           # wait/retry GET /api/health and FRONTEND_URL
 npm run test:e2e             # run Playwright
 npm run stack:down           # tear down Compose project
@@ -110,7 +110,7 @@ UTC). In CI, the values come from the GitHub Actions secrets
 The test reads the usage count with a read-only SELECT (`helpers/db.ts`).
 It reads `E2E_DB_PATH` on the host first. When that file is missing (the
 Docker daemon resolves the `backend/data` bind mount on its own side), it
-copies the DB out of `life_manager_dev` with `docker compose exec` and
+copies the DB out of `lifemancloud_dev` with `docker compose exec` and
 queries the copy. The mail helpers use the same fallback (`helpers/docker.ts`).
 
 ## Parallel runs

@@ -11,7 +11,7 @@ jobs:
     env:
       AWS_REGION: us-west-2
       ECR_REGISTRY: 089366939950.dkr.ecr.us-west-2.amazonaws.com
-      DEPLOY_PATH: /home/ec2-user/life-manager
+      DEPLOY_PATH: /home/ec2-user/lifemancloud
       GITHUB_SHA: ${{ github.sha }}
     steps:
       - name: Configure AWS credentials

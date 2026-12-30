@@ -112,7 +112,7 @@ The script validates hostnames against frontend `meta.ts` and `mountPath === /<i
 Renewal: host cron (not in repo):
 
 ```cron
-0 0 * * * certbot renew --webroot -w /home/ec2-user/life-manager/nginx/certbot/webroot --quiet && docker exec life_manager_gateway nginx -s reload
+0 0 * * * certbot renew --webroot -w /home/ec2-user/lifemancloud/nginx/certbot/webroot --quiet && docker exec lifemancloud_gateway nginx -s reload
 ```
 
 Requires `LETSENCRYPT_EMAIL` in `.prod.env`.

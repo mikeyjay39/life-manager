@@ -56,7 +56,7 @@ function listCapturedMailsFromHost(dir: string): CapturedMail[] {
 }
 
 /**
- * Read capture files inside life_manager_dev.
+ * Read capture files inside lifemancloud_dev.
  * Needed when host bind mounts diverge (docker-from-dev-container).
  */
 function listCapturedMailsFromDocker(containerDir: string): CapturedMail[] {
@@ -111,7 +111,7 @@ function listCapturedMails(): CapturedMail[] {
  * ```
  * Harness -> host EMAIL_CAPTURE_DIR_HOST : poll *.eml
  * alt empty (docker-from-dev-container)
- *   Harness -> docker exec life_manager_dev : ls/cat EMAIL_CAPTURE_DIR
+ *   Harness -> docker exec lifemancloud_dev : ls/cat EMAIL_CAPTURE_DIR
  * end
  * Harness -> pick newest To/Subject match
  * ```

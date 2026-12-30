@@ -200,7 +200,7 @@ flowchart TB
   browser["Browser / mobile"]
   gateway["gateway (nginx)\n:NGINX_PORT"]
   frontend["frontend (static Expo web)\n:FRONTEND_PORT"]
-  api["life-manager (Rust API)\n:APP_PORT"]
+  api["lifemancloud (Rust API)\n:APP_PORT"]
   db[("SQLite\nbackend/data")]
   alloy["alloy (log shipper)"]
   grafanaCloud["Grafana Cloud Loki"]
@@ -257,13 +257,13 @@ sequenceDiagram
   GH->>GH: frontend, backend, integration, e2e, backup tests
   GH->>GH: paths-filter backend frontend nginx observability
   opt backend changed
-    GH->>ECR: push life-manager-backend latest and sha
+    GH->>ECR: push lifemancloud-backend latest and sha
   end
   opt frontend changed
-    GH->>ECR: push life-manager-frontend latest and sha
+    GH->>ECR: push lifemancloud-frontend latest and sha
   end
   opt gateway changed
-    GH->>ECR: push life-manager-gateway latest and sha
+    GH->>ECR: push lifemancloud-gateway latest and sha
   end
   opt alloy changed
     GH->>ECR: push alloy latest and sha
@@ -275,7 +275,7 @@ sequenceDiagram
   LS->>LS: sudo tools/backup/install.sh (last step)
 ```
 
-Image URLs are set in **`.prod.env`** at the repo root (`LIFE_MANAGER_*_IMAGE`). The deploy script is [`scripts/deploy-prod-lightsail.sh`](../scripts/deploy-prod-lightsail.sh). The gateway is always recreated after `up -d` so nginx re-resolves fresh upstream container IPs (avoids 502 when only backend/frontend images change).
+Each image has a default ECR URL in [`docker-compose.yml`](../docker-compose.yml). A `LIFEMANCLOUD_*_IMAGE` variable overrides it. To move an existing server to these names, use the [rename runbook](runbooks/rename-prod-to-lifemancloud.md). The deploy script is [`scripts/deploy-prod-lightsail.sh`](../scripts/deploy-prod-lightsail.sh). The gateway is always recreated after `up -d` so nginx re-resolves fresh upstream container IPs (avoids 502 when only backend/frontend images change).
 
 ## Dev, test, and prod profiles
 
@@ -293,7 +293,7 @@ flowchart TB
 
   subgraph dockerDev["docker-dev profile"]
     dd_compose["Compose: docker-dev profile"]
-    dd_be["life_manager_dev\ncargo run + baked source"]
+    dd_be["lifemancloud_dev\ncargo run + baked source"]
     dd_fe["frontend_dev\nExpo development target"]
     dd_env[".dev.env"]
     dd_compose --> dd_be
@@ -311,7 +311,7 @@ flowchart TB
   subgraph prod["prod profile"]
     prod_gw["Entry: gateway :NGINX_PORT (80)"]
     prod_fe["frontend container (static)"]
-    prod_be["life-manager container\n:APP_PORT"]
+    prod_be["lifemancloud container\n:APP_PORT"]
     prod_url["API URL: same origin as gateway\n(relative /lifemancloud/api/v1/...)"]
     prod_gw --> prod_fe
     prod_gw --> prod_be
@@ -322,8 +322,8 @@ flowchart TB
 | Profile | Backend | Frontend | Compose services | Typical API base |
 |---------|---------|----------|------------------|------------------|
 | **dev** | Host **`cargo run`** | Host Expo | *(none)* | `http://localhost:3000` |
-| **docker-dev** | Container **`life_manager_dev`** | Container **`frontend_dev`** | `life_manager_dev`, `frontend_dev`, `alloy` | `http://localhost:3000` |
+| **docker-dev** | Container **`lifemancloud_dev`** | Container **`frontend_dev`** | `lifemancloud_dev`, `frontend_dev`, `alloy` | `http://localhost:3000` |
 | **test** | **`cargo build`** only | Host Expo | *(none)* | N/A (integration tests spin up the app) |
-| **prod** | Container **`life-manager`** | Container **`frontend`** via **`gateway`** | `life-manager`, `frontend`, `gateway`, `alloy` | Same origin as gateway (empty **`EXPO_PUBLIC_API_BASE_URL`**) |
+| **prod** | Container **`lifemancloud`** | Container **`frontend`** via **`gateway`** | `lifemancloud`, `frontend`, `gateway`, `alloy` | Same origin as gateway (empty **`EXPO_PUBLIC_API_BASE_URL`**) |
 
 More detail: [`README.md`](../README.md) (how to run), [`development_faq.md`](development_faq.md) (API URLs, mobile, TLS).

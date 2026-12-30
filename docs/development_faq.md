@@ -50,9 +50,9 @@ Root-level **`docker-compose.yml`** groups services under Compose **profiles** (
 
 | Profile | Compose services | Typical host ports (see env / Compose defaults) |
 |---------|------------------|--------------------------------------------------|
-| **prod** | `life-manager`, `frontend`, `gateway`, `alloy` | **`NGINX_PORT`** → **`gateway`** (default **80**); **`APP_PORT`** → API container (default **3000**); **`FRONTEND_PORT`** → static **`frontend`** container (default **8080**) |
+| **prod** | `lifemancloud`, `frontend`, `gateway`, `alloy` | **`NGINX_PORT`** → **`gateway`** (default **80**); **`APP_PORT`** → API container (default **3000**); **`FRONTEND_PORT`** → static **`frontend`** container (default **8080**) |
 | **dev** | *(none via `build_and_start_app.sh`)* | Backend on host **`APP_PORT`** via **`cargo run`**; host Expo on **`FRONTEND_PORT`**. Defaults **3000** / **8080**. Parallel worktrees: **`scripts/allocate-dev-ports.sh`** writes **`.env.tilt.ports`** (`3000+N` / `8080+N`) so stacks do not collide. |
-| **docker-dev** | `life_manager_dev`, `frontend_dev`, `alloy` | **`APP_PORT`** → **`life_manager_dev`** (default **3000**); **`FRONTEND_PORT`** → **`frontend_dev`** / Expo (default **8080**) |
+| **docker-dev** | `lifemancloud_dev`, `frontend_dev`, `alloy` | **`APP_PORT`** → **`lifemancloud_dev`** (default **3000**); **`FRONTEND_PORT`** → **`frontend_dev`** / Expo (default **8080**) |
 | **test** | *(none)* | **`start_backend.sh`** skips **`docker compose`** for this profile |
 
 Orchestration summary: see **[`README.md`](../README.md)** (`build_and_start_app.sh`, containers vs host processes, and **prod** gateway entry). Grafana Cloud log shipping (**`alloy`**): **[`README.md` — Grafana Cloud logs](../README.md#grafana-cloud-logs-prod-and-docker-dev)**. Architecture diagrams: **[`architecture.md`](architecture.md)**.
@@ -63,7 +63,7 @@ The backend listens on plain HTTP (see **`APP_PORT`**, default **`3000`**). For 
 
 ### Parallel worktrees (manual-test)
 
-At most **2** concurrent host **`dev`** full stacks may run on one machine. `scripts/allocate-dev-ports.sh` enforces this (default **`LIFE_MANAGER_MAX_PARALLEL_DEV_STACKS=2`**). A third new stack fails until you remove a worktree or its claim file. Restart of a stack that already owns a claim is allowed. Raise the env only for a rare local need; keep the default at 2. Agent policy: [`.cursor/rules/dev-stack-limits.mdc`](../.cursor/rules/dev-stack-limits.mdc).
+At most **2** concurrent host **`dev`** full stacks may run on one machine. `scripts/allocate-dev-ports.sh` enforces this (default **`LIFEMANCLOUD_MAX_PARALLEL_DEV_STACKS=2`**). A third new stack fails until you remove a worktree or its claim file. Restart of a stack that already owns a claim is allowed. Raise the env only for a rare local need; keep the default at 2. Agent policy: [`.cursor/rules/dev-stack-limits.mdc`](../.cursor/rules/dev-stack-limits.mdc).
 
 Two **`dev`** stacks need different host ports. From each worktree root:
 
@@ -73,7 +73,7 @@ Two **`dev`** stacks need different host ports. From each worktree root:
 grep -E '^(APP_PORT|FRONTEND_PORT)=' .env.tilt.ports
 ```
 
-Re-run with **`--force`** only when you need a new slot for the **same** worktree. **`--force`** does not bypass the parallel cap. Do not commit **`.env.tilt.ports`**. Slot claims live under **`$XDG_CACHE_HOME/life-manager/dev-port-claims`** (or **`~/.cache/...`**) so two worktrees do not take the same free ports during a long **`cargo build`**. A foreign claim is held while the claiming worktree directory exists. Remove the worktree (or the claim file) to free the slot. Host **`dev`** start scripts load **`.env.tilt.ports`**; Compose profiles do not.
+Re-run with **`--force`** only when you need a new slot for the **same** worktree. **`--force`** does not bypass the parallel cap. Do not commit **`.env.tilt.ports`**. Slot claims live under **`$XDG_CACHE_HOME/lifemancloud/dev-port-claims`** (or **`~/.cache/...`**) so two worktrees do not take the same free ports during a long **`cargo build`**. A foreign claim is held while the claiming worktree directory exists. Remove the worktree (or the claim file) to free the slot. Host **`dev`** start scripts load **`.env.tilt.ports`**; Compose profiles do not.
 
 - **Android Emulator:** reverse the **slot** API port from **`.env.tilt.ports`** (not always 3000):
 

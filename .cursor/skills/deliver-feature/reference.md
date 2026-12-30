@@ -65,7 +65,7 @@ Plan-only or blocker-wait sessions do not count as active workers.
 
 After manual-test, stop or leave the stack only as the manual-test skill says.
 Remove the worktree or its claim under
-`~/.cache/life-manager/dev-port-claims/` when the story is done so the next
+`~/.cache/lifemancloud/dev-port-claims/` when the story is done so the next
 worker can claim a slot. See [docs/development_faq.md](../../../docs/development_faq.md#parallel-worktrees-manual-test).
 
 ## Story PR create (workers)

@@ -318,9 +318,9 @@ jobs:
     env:
       AWS_REGION: us-west-2
       ECR_REGISTRY: 089366939950.dkr.ecr.us-west-2.amazonaws.com
-      BACKEND_REPO: life-manager-backend
-      FRONTEND_REPO: life-manager-frontend
-      GATEWAY_REPO: life-manager-gateway
+      BACKEND_REPO: lifemancloud-backend
+      FRONTEND_REPO: lifemancloud-frontend
+      GATEWAY_REPO: lifemancloud-gateway
       ALLOY_REPO: alloy
     steps:
       - name: Checkout repository
@@ -414,7 +414,7 @@ jobs:
     env:
       AWS_REGION: us-west-2
       ECR_REGISTRY: 089366939950.dkr.ecr.us-west-2.amazonaws.com
-      DEPLOY_PATH: /home/ec2-user/life-manager
+      DEPLOY_PATH: /home/ec2-user/lifemancloud
       GITHUB_SHA: ${{ github.sha }}
     steps:
       - name: Configure AWS credentials

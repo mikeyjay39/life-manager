@@ -2,7 +2,7 @@
   "name": "lifemancloud-e2e",
   "private": true,
   "version": "0.1.0",
-  "description": "Headless Playwright e2e harness for life-manager (docker-dev).",
+  "description": "Headless Playwright e2e harness for lifemancloud (docker-dev).",
   "scripts": {
     "test:e2e": "playwright test",
     "playwright:install": "playwright install chromium",
