@@ -52,7 +52,7 @@ Use `@/` path alias (`tsconfig.json`).
 
 ## Tenant theme and branding
 
-Provider order: `TenantProvider` → `TenantThemeProvider` → `AuthProvider` → `ProtonConnectProvider` (see `app/_layout.tsx`).
+Provider order: `TenantProvider` → `TenantThemeProvider` → `AuthProvider` → `TermsProvider` → `ProtonConnectProvider` (see `app/_layout.tsx`).
 
 **Proton Drive:** `lib/proton-drive/` is resolved to `index.web.ts` on web and `index.ts` (no-op) on native. Document file uploads on web require an active Proton session; native keeps multipart POST to `/documents`. Preview and download of Proton-backed files are also web-only (SDK thumbnail, then full-file download fallback); there is no backend download route — see [development_faq.md](../docs/development_faq.md#preview-and-download-workflow).
 
