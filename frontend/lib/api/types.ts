@@ -22,6 +22,9 @@ export type {
   SignupRequest,
   SignupResponse,
   TermsAcceptanceRequired,
+  TermsOutdatedError,
+  TermsResponse,
+  TermsSection,
   VerifyEmailRequest,
   VerifyEmailResponse,
 } from './generated';

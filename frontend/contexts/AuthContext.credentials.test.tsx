@@ -39,6 +39,7 @@ const mockApiFetch = vi.mocked(apiFetch);
 const testTenant: TenantModule = {
   ...lifemancloudTenantMeta,
   screens: { Home: () => null },
+  hasTerms: false,
 };
 
 function webStorageSpy() {

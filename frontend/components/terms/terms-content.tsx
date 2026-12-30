@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { useColorPalette } from '@/lib/tenant/TenantThemeContext';
-import type { TenantTerms } from '@/lib/tenant/types';
+import type { TermsResponse } from '@/lib/api/types';
 
 export const TERMS_DRAFT_BANNER_TEXT = 'Draft — owner review required before production';
 
@@ -11,7 +11,7 @@ export const TERMS_DRAFT_BANNER_TEXT = 'Draft — owner review required before p
  * Tenant Terms text without a scroll container, so callers (the public /terms
  * page, a later accept screen) choose their own scroll and chrome.
  */
-export function TermsContent({ terms }: { terms: TenantTerms }) {
+export function TermsContent({ terms }: { terms: TermsResponse }) {
   const palette = useColorPalette();
 
   const bannerStyle = useMemo(
@@ -27,7 +27,7 @@ export function TermsContent({ terms }: { terms: TenantTerms }) {
       <View style={styles.header}>
         <ThemedText type="pageTitle">{terms.title}</ThemedText>
         <ThemedText type="meta">{`Version ${terms.version}`}</ThemedText>
-        <ThemedText type="meta">{`Last updated ${terms.lastUpdated}`}</ThemedText>
+        <ThemedText type="meta">{`Last updated ${terms.last_updated}`}</ThemedText>
       </View>
 
       {terms.draft ? (

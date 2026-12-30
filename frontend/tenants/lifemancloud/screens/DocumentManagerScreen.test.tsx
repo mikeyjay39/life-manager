@@ -96,6 +96,7 @@ const tenant: TenantModule = {
     Home: () => null,
     Documents: DocumentManagerScreen,
   },
+  hasTerms: true,
 };
 
 function renderDocumentManagerScreen() {

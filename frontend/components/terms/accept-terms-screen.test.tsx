@@ -27,6 +27,7 @@ const tenantWithTerms: TenantModule = {
   ...lifemancloudTenantMeta,
   screens: { Home: () => null },
   terms: lifemancloudTerms,
+  hasTerms: true,
 };
 
 const acceptTerms = vi.fn<(version: string) => Promise<AcceptTermsResult>>();

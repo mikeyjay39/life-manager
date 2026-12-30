@@ -12,4 +12,5 @@ export const testTenant: TenantModule = {
   screens: {
     Home: HomeScreen,
   },
+  hasTerms: false,
 };

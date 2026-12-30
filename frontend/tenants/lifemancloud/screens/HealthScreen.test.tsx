@@ -87,6 +87,7 @@ const tenant: TenantModule = {
     Home: () => null,
     Health: HealthScreen,
   },
+  hasTerms: true,
 };
 
 function renderHealthScreen() {

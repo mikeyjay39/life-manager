@@ -23,6 +23,7 @@ vi.mock('@/contexts/AuthContext', () => ({
 const testTenant: TenantModule = {
   ...lifemancloudTenantMeta,
   screens: { Home: () => null },
+  hasTerms: false,
 };
 
 const login = vi.fn();

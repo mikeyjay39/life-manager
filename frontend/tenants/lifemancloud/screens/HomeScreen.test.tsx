@@ -37,6 +37,7 @@ const tenantDocumentsOnly: TenantModule = {
     Home: HomeScreen,
     Documents: () => null,
   },
+  hasTerms: true,
 };
 
 const tenantAllManagers: TenantModule = {
@@ -47,6 +48,7 @@ const tenantAllManagers: TenantModule = {
     Health: () => null,
     Car: () => null,
   },
+  hasTerms: true,
 };
 
 function renderHomeScreen(tenant: TenantModule = tenantDocumentsOnly) {

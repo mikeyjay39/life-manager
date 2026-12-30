@@ -39,6 +39,7 @@ Copy and track progress:
 - [ ] Backend — separate DB env var (TEST_TENANT_DATABASE_URL pattern: file:./data/<tenant-id>.db)
 - [ ] Frontend — tenants/<id>/meta.ts (include prod hostname + .localhost)
 - [ ] Frontend — config.ts, screens/, registry.ts, modules.ts
+- [ ] Frontend — config.ts sets `hasTerms` (`true` only when the backend serves Terms for the tenant)
 - [ ] ./scripts/generate-nginx-tenant-servers.sh — commit output
 - [ ] Tests — backend integration + frontend resolve.test.ts
 - [ ] Docs — api.md, architecture.md, development_faq.md, backend/AGENTS.md

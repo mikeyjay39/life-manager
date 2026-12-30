@@ -7,6 +7,7 @@ import 'react-native-reanimated';
 
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { ProtonConnectProvider } from '@/contexts/ProtonConnectContext';
+import { TermsProvider } from '@/contexts/TermsContext';
 import { resolveAuthRedirect } from '@/lib/auth/route-guard';
 import { TenantProvider } from '@/lib/tenant/TenantContext';
 import {
@@ -67,9 +68,11 @@ export default function RootLayout() {
     <TenantProvider>
       <TenantThemeProvider>
         <AuthProvider>
-          <ProtonConnectProvider>
-            <RootLayoutNav />
-          </ProtonConnectProvider>
+          <TermsProvider>
+            <ProtonConnectProvider>
+              <RootLayoutNav />
+            </ProtonConnectProvider>
+          </TermsProvider>
           <StatusBar style="auto" />
         </AuthProvider>
       </TenantThemeProvider>
