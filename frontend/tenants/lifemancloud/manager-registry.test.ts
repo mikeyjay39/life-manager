@@ -8,7 +8,7 @@ import type { TenantScreens } from '@/lib/tenant/types';
 
 describe('LIFEMANCLOUD_MANAGERS', () => {
   it('exposes Documents, Health, and Cars labels with a shared icon set', () => {
-    // Given the life-manager registry
+    // Given the lifemancloud registry
     // When entries are read
     // Then hub and menu share Documents / Health / Cars labels and IconSymbol names
     expect(LIFEMANCLOUD_MANAGERS.map((entry) => entry.label)).toEqual([

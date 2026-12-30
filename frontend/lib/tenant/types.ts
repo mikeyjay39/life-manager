@@ -4,11 +4,11 @@ import type { TenantTheme } from '@/lib/tenant/theme/types';
 
 export type TenantScreens = {
   Home: ComponentType;
-  /** Optional. life-manager registers Document Manager; test-tenant omits it. */
+  /** Optional. lifemancloud registers Document Manager; test-tenant omits it. */
   Documents?: ComponentType;
-  /** Optional. life-manager registers Health Manager; test-tenant omits it. */
+  /** Optional. lifemancloud registers Health Manager; test-tenant omits it. */
   Health?: ComponentType;
-  /** Optional. life-manager registers Car Manager; test-tenant omits it. */
+  /** Optional. lifemancloud registers Car Manager; test-tenant omits it. */
   Car?: ComponentType;
 };
 
@@ -37,7 +37,7 @@ export type TenantTerms = {
 /** Frontend mirror of backend TenantMount — one module per tenant product. */
 export type TenantModule = TenantMeta & {
   screens: TenantScreens;
-  /** Optional. life-manager has Terms; test-tenant omits it. */
+  /** Optional. lifemancloud has Terms; test-tenant omits it. */
   terms?: TenantTerms;
 };
 

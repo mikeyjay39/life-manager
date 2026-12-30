@@ -10,7 +10,7 @@ Do not apply STE inside fenced Gherkin or code identifiers.
 gh repo view --json nameWithOwner -q .nameWithOwner
 
 # Prefer explicit repo if needed
-REPO=mikeyjay39/life-manager
+REPO=mikeyjay39/lifemancloud
 ```
 
 Use label **`enhancement`** on the epic and every story.
@@ -69,7 +69,7 @@ query($owner:String!,$name:String!,$number:Int!) {
 ```
 
 Replace `OWNER` / `REPO_NAME` from `nameWithOwner` (for example `mikeyjay39` /
-`life-manager`).
+`lifemancloud`).
 
 ## Epic body template
 

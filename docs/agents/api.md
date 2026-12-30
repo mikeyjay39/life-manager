@@ -17,8 +17,8 @@ Parent hub: [../../AGENTS.md](../../AGENTS.md). Routing diagrams: [../architectu
 | `GET /lifemancloud/api/v1/auth/protected` | Auth smoke test |
 | `POST /test-tenant/api/v1/auth/login` | JWT login (test-tenant pilot). No Terms policy, so no `403`. |
 | `POST /test-tenant/api/v1/auth/terms/accept` | `404 not_found`. The route is mounted for every tenant, but test-tenant has no Terms. |
-| `POST /test-tenant/api/v1/auth/signup` | Create inactive user (test-tenant pilot); same verify-email flow as life-manager. No terms policy: `accepted_terms_version` is optional and ignored; `terms_version` and `terms_accepted_at` stay `NULL`. |
-| `POST /test-tenant/api/v1/auth/verify-email` | Same as life-manager verify-email (test-tenant pilot) |
+| `POST /test-tenant/api/v1/auth/signup` | Create inactive user (test-tenant pilot); same verify-email flow as lifemancloud. No terms policy: `accepted_terms_version` is optional and ignored; `terms_version` and `terms_accepted_at` stay `NULL`. |
+| `POST /test-tenant/api/v1/auth/verify-email` | Same as lifemancloud verify-email (test-tenant pilot) |
 | `POST /test-tenant/api/v1/auth/password-reset/request` | Password-reset request (test-tenant pilot) |
 | `POST /test-tenant/api/v1/auth/password-reset/confirm` | Password-reset confirm (test-tenant pilot) |
 | `GET /test-tenant/api/v1/auth/protected` | Auth smoke test (test-tenant pilot) |
@@ -104,14 +104,14 @@ Normal signup path: **email verification, then login**. Manual SQLite activation
 
 - Protected routes: `Authorization: Bearer <token>`
 - Login rejects unknown credentials, inactive users (`active = false`), and principals whose `tenant` does not match the tenant mount (e.g. `lifemancloud`)
-- Signup terms: the body has an optional `accepted_terms_version`. A tenant with a terms policy (life-manager) requires the current version. The check runs after email and password checks and before the insert.
+- Signup terms: the body has an optional `accepted_terms_version`. A tenant with a terms policy (lifemancloud) requires the current version. The check runs after email and password checks and before the insert.
   - Missing, empty, or whitespace-only value → `400 validation_error` with message "You must accept the Terms of Service.".
   - A value that is not the current version → `400 validation_error` with message "The Terms of Service changed. Reload the page and accept the current version.".
   - Both errors create no user row and send no email.
   - On success, the insert stores `auth_users.terms_version` (current version) and `auth_users.terms_accepted_at` (UTC now).
   - A tenant without a terms policy (test-tenant) ignores the field and stores `NULL` in both columns. Rows from before the migration also have `NULL`.
-  - The life-manager version is `LIFEMANCLOUD_TERMS_VERSION` in `backend/libs/lifemancloud/src/lifemancloud_terms.rs`. Change it together with the frontend tenant module and `e2e/helpers/terms.ts`.
-- Terms at login (tenants with a terms policy, today life-manager):
+  - The lifemancloud version is `LIFEMANCLOUD_TERMS_VERSION` in `backend/libs/lifemancloud/src/lifemancloud_terms.rs`. Change it together with the frontend tenant module and `e2e/helpers/terms.ts`.
+- Terms at login (tenants with a terms policy, today lifemancloud):
   - Login checks the password before the Terms version. A wrong password always gives `401`, so it shows nothing about the Terms state.
   - Correct password and an accepted version that is not current (or `NULL`) → `403 terms_acceptance_required` with `current_terms_version`, `terms_token`, and no session JWT. The client shows the Terms and calls `POST .../auth/terms/accept` with `Authorization: Bearer <terms_token>`. The frontend keeps `{ termsToken, currentTermsVersion }` in `AuthContext` React state only (10-minute limit) and opens `/accept-terms`; see [frontend/AGENTS.md](../../frontend/AGENTS.md).
   - The Terms token (`TermsAcceptanceToken` in `domain/jwt.rs`) is a JWT with `aud = "terms-acceptance"`, `sub`, `tenant`, `fpr`, and a 10-minute `exp`. It lets the client accept without keeping the password. `UnverifiedToken::verify_session` (used by `AuthUser`) rejects it, because `Validation::default()` rejects a token with an `aud`. Accept rejects a session JWT, because it has no `aud`.
@@ -186,7 +186,7 @@ List pending signups:
 SELECT username, tenant, created_at FROM auth_users WHERE active = 0;
 ```
 
-- Backend auth crate: `backend/libs/auth/` builds `AuthState` via `AuthStateBuilder`; life-manager composes it into `LifemancloudState` and wires `FromRef` via `libs/lifemancloud/src/infrastructure/auth_integration.rs`
+- Backend auth crate: `backend/libs/auth/` builds `AuthState` via `AuthStateBuilder`; lifemancloud composes it into `LifemancloudState` and wires `FromRef` via `libs/lifemancloud/src/infrastructure/auth_integration.rs`
 - Handlers receive `AuthUser` where required
 - Frontend: `useAuth()` + `authenticatedFetch` from `frontend/lib/api/client.ts` — do not hard-code origins in components
 - Frontend email flows (unauthenticated): `frontend/lib/auth/email-flows.ts` calls `POST .../auth/verify-email`, `.../password-reset/request`, and `.../password-reset/confirm`. Screens: `/verify-email`, `/forgot-password`, `/reset-password` (#219)

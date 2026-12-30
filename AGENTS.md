@@ -1,4 +1,4 @@
-# life-manager — agent instructions
+# Lifemancloud — agent instructions
 
 Personal/family life-management app. **Documents**, **Health Manager**, and **Car Manager** ship today; more domains are planned (see [README.md](README.md)).
 

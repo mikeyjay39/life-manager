@@ -4,7 +4,7 @@ import type { ColorPalette } from '@/lib/tenant/theme/types';
 import { withAlpha } from '@/lib/tenant/theme/color-utils';
 
 /**
- * Shared menu / hub icon chrome for life-manager.
+ * Shared menu / hub icon chrome for lifemancloud.
  * Hub and AppMenuBar use the same IconSymbol names from manager-registry.
  * Sizes differ by surface (compact menu vs hub launcher) but stay fixed tokens.
  */

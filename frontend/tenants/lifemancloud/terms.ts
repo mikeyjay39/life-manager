@@ -1,7 +1,7 @@
 import type { TenantTerms } from '@/lib/tenant/types';
 
 /**
- * Terms of Service for the life-manager tenant.
+ * Terms of Service for the lifemancloud tenant.
  *
  * Change `version` together with `LIFEMANCLOUD_TERMS_VERSION` in
  * `backend/libs/lifemancloud/src/lifemancloud_terms.rs` and in `e2e/helpers/terms.ts`.

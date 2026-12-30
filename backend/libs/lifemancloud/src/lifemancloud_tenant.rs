@@ -37,7 +37,7 @@ impl TenantMount for LifemancloudTenant {
     }
 }
 
-/// Routes for the life-manager tenant API.
+/// Routes for the lifemancloud tenant API.
 pub fn api_router() -> Router<LifemancloudState> {
     Router::new().nest(
         "/api/v1",

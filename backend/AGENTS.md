@@ -71,7 +71,7 @@ Domain, application, and infrastructure feature modules live under flat aggregat
 - `PrincipalLoginService::login` checks the password, then that the principal belongs to the mount tenant, then the Terms (tenants with a policy). It returns `LoginOutcome::SignedIn` or `LoginOutcome::TermsAcceptanceRequired` with the Terms token. Every credential failure is `LoginFailure::InvalidCredentials`, which the handler maps to 401.
 - `Tenant` (`domain/tenant.rs`, re-exported as `auth::Tenant`) is the tenant value object. Use it in domain, application, `AuthUser`, and `AuthStateBuilder::build`. Diesel entities keep `String` and map at the boundary. The JWT claim stays a JSON string (`serde(transparent)`).
 - Session JWTs: `Jwt::issue` and `UnverifiedToken::verify_session` in `domain/jwt.rs`. Do not decode a session JWT anywhere else.
-- Integration tests: the seeded `admin` of the life-manager tenant has accepted the current Terms (`accept_terms_for_seeded_admin` in `tests/common/setup.rs`). Only `tests/terms_tests.rs` uses a user without Terms.
+- Integration tests: the seeded `admin` of the lifemancloud tenant has accepted the current Terms (`accept_terms_for_seeded_admin` in `tests/common/setup.rs`). Only `tests/terms_tests.rs` uses a user without Terms.
 
 ## Auth email (port)
 
@@ -87,7 +87,7 @@ Domain, application, and infrastructure feature modules live under flat aggregat
 ## Auth Terms of Service
 
 - Domain: `TermsPolicy` (`libs/auth/src/domain/terms_policy.rs`) holds the current Terms version of a tenant. A tenant without a policy (test-tenant) has no Terms.
-- Set the policy with `AuthStateBuilder::with_terms_policy`. life-manager sets it from `LIFEMANCLOUD_TERMS_VERSION` in `libs/lifemancloud/src/lifemancloud_terms.rs`.
+- Set the policy with `AuthStateBuilder::with_terms_policy`. lifemancloud sets it from `LIFEMANCLOUD_TERMS_VERSION` in `libs/lifemancloud/src/lifemancloud_terms.rs`.
 - Keep `LIFEMANCLOUD_TERMS_VERSION` equal to `version` in `frontend/tenants/lifemancloud/terms.ts` and to `e2e/helpers/terms.ts`.
 - Accept use case: `TermsAcceptanceService` port with the `PrincipalTermsAcceptanceService` implementation (`libs/auth/src/domain/`).
 - Login checks the password with `LoginService::login`. Accept checks a `TermsAcceptanceToken` (`domain/jwt.rs`, `aud = "terms-acceptance"`), never a password. Both issue the session token with `Jwt::issue`. Do not copy the JWT code, and never let `AuthUser` accept a Terms token.
@@ -138,7 +138,7 @@ CI runs the same export tests and fails if `frontend/lib/api/generated/` is stal
 
 ## Diesel / SQLite
 
-- Bundled SQLite (`libsqlite3-sys`); `DATABASE_URL` (life-manager) and `TEST_TENANT_DATABASE_URL` (test-tenant pilot) from `.<profile>.env` at the repo root
+- Bundled SQLite (`libsqlite3-sys`); `DATABASE_URL` (lifemancloud) and `TEST_TENANT_DATABASE_URL` (test-tenant pilot) from `.<profile>.env` at the repo root
 - Agents: author `libs/lifemancloud/migrations/*.sql` and `libs/auth/migrations/*.sql`. Never hand-edit `libs/*/src/schema.rs`. Regenerate it with `diesel migration run` on a throwaway SQLite file only. Never use `data/*.db` or a `DATABASE_URL` from an env file. The `[print_schema]` section of each `diesel.toml` writes `schema.rs`. Run the auth line only when an auth migration changed:
 
   ```bash

@@ -90,7 +90,7 @@ describe('AppMenuBar', () => {
   });
 
   it('renders Home, Documents, Health, Cars, and Log Out when optional screens are set', () => {
-    // Given a life-manager-style tenant with Documents, Health, and Car
+    // Given a lifemancloud-style tenant with Documents, Health, and Car
     // When the menu renders
     renderAppMenuBar(tenantWithOptionalScreens);
     // Then Home, Documents, Health, Cars, and Log Out are present

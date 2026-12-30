@@ -202,7 +202,7 @@ where
             ..LifemancloudDeps::default()
         })
         .await
-        .expect("build life-manager state");
+        .expect("build lifemancloud state");
     accept_terms_for_seeded_admin(&pool).await;
     let app = build_app_with_lifemancloud_state(state).await;
     let config = TestServerConfig {
@@ -232,14 +232,14 @@ where
     tracing::info!("Creating SQLite connection pools for both tenants...");
 
     let lifemancloud_pool =
-        create_connection_pool_from_url(lifemancloud_url).expect("create life-manager pool");
+        create_connection_pool_from_url(lifemancloud_url).expect("create lifemancloud pool");
     let _conn = lifemancloud_pool
         .get()
         .await
-        .expect("Failed to get life-manager DB connection");
+        .expect("Failed to get lifemancloud DB connection");
     run_migrations(&lifemancloud_pool)
         .await
-        .expect("run life-manager migrations");
+        .expect("run lifemancloud migrations");
     auth::infrastructure::db::run_migrations(&lifemancloud_pool)
         .await
         .expect("run auth migrations");
@@ -266,7 +266,7 @@ where
             ..LifemancloudDeps::default()
         })
         .await
-        .expect("build life-manager state");
+        .expect("build lifemancloud state");
     accept_terms_for_seeded_admin(&lifemancloud_pool).await;
     let test_tenant_state = TestTenantStateBuilder::new()
         .build(TestTenantDeps {
@@ -323,7 +323,7 @@ pub async fn build_auth_header(server: &TestServer) -> String {
     build_auth_header_at(server, LIFEMANCLOUD_AUTH_URL).await
 }
 
-/// Logs in as the seeded admin. The life-manager admin already accepted the current Terms.
+/// Logs in as the seeded admin. The lifemancloud admin already accepted the current Terms.
 pub async fn build_auth_header_at(server: &TestServer, auth_url: &str) -> String {
     let username = "admin";
     let password = "password";

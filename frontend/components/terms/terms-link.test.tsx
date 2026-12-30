@@ -41,7 +41,7 @@ function renderTermsLink(tenant: TenantModule) {
 }
 
 describe('TermsLink', () => {
-  it('links to /terms for the life-manager tenant', () => {
+  it('links to /terms for the lifemancloud tenant', () => {
     renderTermsLink(lifemancloudTenant);
 
     expect(screen.getByText('Terms of Service')).toBeTruthy();

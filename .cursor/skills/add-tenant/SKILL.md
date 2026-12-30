@@ -1,7 +1,7 @@
 ---
 name: add-tenant
 description: >-
-  Add a new product tenant to life-manager (backend TenantMount, frontend
+  Add a new product tenant to Lifemancloud (backend TenantMount, frontend
   registry, nginx TLS routing, committed generated nginx config). Use when
   adding a tenant, second tenant, multitenancy pilot, or prod subdomain like
   foo.jeszenka.com. Requires DNS A record already configured by the user.

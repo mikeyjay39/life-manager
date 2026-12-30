@@ -1,7 +1,7 @@
 ---
 name: manual-test
 description: >-
-  Starts the life-manager full stack with the dev profile and verifies new
+  Starts the Lifemancloud full stack with the dev profile and verifies new
   functionality on the current git branch against a base branch (default main).
   Use when asked to manual-test a branch, smoke-test the working branch, or
   prove branch changes on a running dev stack. Pass a base branch name as the

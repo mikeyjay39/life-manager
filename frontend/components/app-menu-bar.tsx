@@ -31,7 +31,7 @@ type MenuItem = {
 };
 
 /**
- * Top app menu. Manager links come from the life-manager registry when registered.
+ * Top app menu. Manager links come from the lifemancloud registry when registered.
  * Always keeps Home and Log Out. test-tenant has no optional screens → Home + Log Out only.
  *
  * Follow-up: if many managers crowd this bar, consider a compact overflow control.

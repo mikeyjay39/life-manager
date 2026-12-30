@@ -1,6 +1,6 @@
 # Architecture
 
-Overview of the Life Manager stack: backend workspace layout, HTTP routing, production deployment, and how dev/test/prod profiles differ.
+Overview of the Lifemancloud stack: backend workspace layout, HTTP routing, production deployment, and how dev/test/prod profiles differ.
 
 ## Backend workspace
 
@@ -13,7 +13,7 @@ flowchart TB
     subgraph libs["libs/"]
       host["server-host\nAppBootstrap, TenantMount"]
       auth["auth\nJWT login, auth middleware"]
-      lm["life-manager tenant\nLifemancloudState, own DB pool"]
+      lm["lifemancloud tenant\nLifemancloudState, own DB pool"]
       tt["test-tenant pilot\nTestTenantState, own DB pool"]
     end
     tests["tests/ (integration)"]
@@ -42,7 +42,7 @@ flowchart TB
 
 Each tenant crate implements `TenantMount`, builds its own state (including DB pool and migrations), and registers `.with_state()` on its nested router only. The parent router has no global Axum state.
 
-Diesel migrations and schema live in **`backend/libs/lifemancloud/`** (see **`backend/diesel.toml`**) and **`backend/libs/auth/`** (see **`backend/libs/auth/diesel.toml`**). Life-manager startup runs life-manager migrations on its pool; auth migrations run when `AuthStateBuilder` builds auth state for that tenant.
+Diesel migrations and schema live in **`backend/libs/lifemancloud/`** (see **`backend/diesel.toml`**) and **`backend/libs/auth/`** (see **`backend/libs/auth/diesel.toml`**). Lifemancloud startup runs lifemancloud migrations on its pool; auth migrations run when `AuthStateBuilder` builds auth state for that tenant.
 
 ## Tenant domain boundaries
 
@@ -60,14 +60,14 @@ flowchart LR
     authCrate["auth"]
   end
   subgraph tenants["Tenant crates"]
-    lm["life-manager\nauth + documents + health + car"]
+    lm["lifemancloud\nauth + documents + health + car"]
     tt["test-tenant\nauth only"]
   end
   authCrate --> lm
   authCrate --> tt
 ```
 
-### Health domain (life-manager)
+### Health domain (lifemancloud)
 
 | Aggregate | Owner | Notes |
 |-----------|-------|--------|
@@ -77,9 +77,9 @@ flowchart LR
 
 **Units policy:** the backend stores metric fields only. Imperial display and conversion live in the frontend (`frontend/lib/health/units.ts` and the Health reading form). Do not add imperial fields to the HTTP API.
 
-**UI:** manage HealthMembers, readings, charts, and doctor visits on `HealthScreen` (life-manager only).
+**UI:** manage HealthMembers, readings, charts, and doctor visits on `HealthScreen` (lifemancloud only).
 
-### Car domain (life-manager)
+### Car domain (lifemancloud)
 
 | Aggregate | Owner | Notes |
 |-----------|-------|--------|
@@ -88,12 +88,12 @@ flowchart LR
 
 **Document coupling:** store UUID refs only. Do not import Document tables or handlers into Car domain code beyond ownership checks at the application boundary.
 
-**UI:** manage Cars, maintenance history, and charts on `CarScreen` (life-manager only). Not on Home/Documents.
+**UI:** manage Cars, maintenance history, and charts on `CarScreen` (lifemancloud only). Not on Home/Documents.
 
 **Rules:**
 
-- Adding a tenant does **not** copy life-manager routes or UI. The new crate must explicitly wire the routes and state it needs (see `lifemancloud_tenant.rs` vs `test_tenant.rs`).
-- A `full` entry in [`nginx/tenants.prod.json`](../nginx/tenants.prod.json) means “mirror life-manager when authoring the tenant by hand” — not automatic inclusion of documents. See [nginx/README.md](../nginx/README.md#tenantsprodjson-fields) for which registry fields nginx actually reads.
+- Adding a tenant does **not** copy lifemancloud routes or UI. The new crate must explicitly wire the routes and state it needs (see `lifemancloud_tenant.rs` vs `test_tenant.rs`).
+- A `full` entry in [`nginx/tenants.prod.json`](../nginx/tenants.prod.json) means “mirror lifemancloud when authoring the tenant by hand” — not automatic inclusion of documents. See [nginx/README.md](../nginx/README.md#tenantsprodjson-fields) for which registry fields nginx actually reads.
 - Procedural checklist for new tenants: [`.cursor/skills/add-tenant/SKILL.md`](../.cursor/skills/add-tenant/SKILL.md).
 
 ## HTTP routing
@@ -161,7 +161,7 @@ Full request/response notes: [agents/api.md](agents/api.md). The v1 API prefix i
 
 ## Auth and Terms of Service
 
-Tenants with a Terms policy (today life-manager) gate signup and login on the current Terms version. The test-tenant has no Terms. The JWT has no Terms claim. API detail: [agents/api.md](agents/api.md#auth). Steps to change the Terms: [development_faq.md](development_faq.md#terms-of-service).
+Tenants with a Terms policy (today lifemancloud) gate signup and login on the current Terms version. The test-tenant has no Terms. The JWT has no Terms claim. API detail: [agents/api.md](agents/api.md#auth). Steps to change the Terms: [development_faq.md](development_faq.md#terms-of-service).
 
 ```mermaid
 sequenceDiagram
