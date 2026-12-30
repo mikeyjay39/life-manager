@@ -3,56 +3,67 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Link, router } from 'expo-router';
 
 import { TermsContent } from '@/components/terms/terms-content';
+import { TermsLoadStatus } from '@/components/terms/terms-load-status';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
 import { ManagerFeedbackBanner } from '@/components/ui/manager-feedback';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTermsOnVisit } from '@/contexts/TermsContext';
 import { useTenant } from '@/lib/tenant/TenantContext';
 
 /** Same width as the Terms page, because the Terms text is long. */
 const TERMS_CONTENT_MAX_WIDTH = 720;
-
-const VERSION_CHANGED_MESSAGE =
-  'The Terms of Service changed. Reload the page and accept the current version.';
 
 /**
  * Accept the current Terms after a login 403. The root layout guard sends the
  * user to /login when no login waits for acceptance (reload, timeout).
  *
  * ```
- * User -> "I accept" -> AuthContext.acceptTerms(tenant version)
- * alt accepted        -> /(tabs)
- * alt outdated/error  -> show message, keep pending, allow retry
- * alt unauthorized    -> (context cleared pending, set sign-in-again) -> /login
- * User -> "Sign out"  -> cancelTermsPending -> /login
+ * [Activity]
+ * mount -> useTermsOnVisit -> GET /auth/terms
+ *   loading / error (Retry) -> "I accept" disabled
+ *   loaded -> show the text, "I accept" enabled
+ * User -> "I accept" -> AuthContext.acceptTerms(loaded version)
+ * alt accepted       -> /(tabs)
+ * alt outdated       -> show the notice, GET /auth/terms again, ask again
+ * alt other error    -> show message, keep pending, allow retry
+ * alt unauthorized   -> (context cleared pending, set sign-in-again) -> /login
+ * User -> "Sign out" (any load state) -> cancelTermsPending -> /login
  * ```
  */
 export function AcceptTermsScreen() {
   const { tenant } = useTenant();
-  const { isTermsPending, pendingTermsVersion, acceptTerms, cancelTermsPending } = useAuth();
+  const { isTermsPending, acceptTerms, cancelTermsPending } = useAuth();
+  const { state, reload } = useTermsOnVisit();
   const [error, setError] = useState<string | null>(null);
+  // Above the text, not near the button: the user must read the new text again.
+  const [outdatedNotice, setOutdatedNotice] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
-  const terms = tenant.terms;
 
-  if (!terms || !isTermsPending) {
+  if (!tenant.hasTerms || !isTermsPending) {
     return <ThemedView style={styles.container} />;
   }
 
-  const isVersionChanged = terms.version !== pendingTermsVersion;
-  const shownError = isVersionChanged ? VERSION_CHANGED_MESSAGE : error;
+  const canAccept = state.status === 'loaded' && !isBusy;
 
   const handleAccept = async () => {
-    if (isBusy || isVersionChanged) return;
+    if (!canAccept) return;
     setIsBusy(true);
     setError(null);
-    const result = await acceptTerms(terms.version);
+    setOutdatedNotice(null);
+    const result = await acceptTerms(state.terms.version);
     switch (result.status) {
       case 'accepted':
         router.replace('/(tabs)');
         return;
       case 'unauthorized':
         router.replace('/login');
+        return;
+      case 'outdated':
+        setOutdatedNotice(result.error);
+        setIsBusy(false);
+        void reload();
         return;
       default:
         setError(result.error);
@@ -72,17 +83,28 @@ export function AcceptTermsScreen() {
           <ThemedText type="subtitle" style={styles.intro}>
             Accept the current Terms of Service to continue.
           </ThemedText>
-          <TermsContent terms={terms} />
+          {outdatedNotice ? (
+            <ManagerFeedbackBanner
+              tone="error"
+              message={outdatedNotice}
+              style={styles.notice}
+            />
+          ) : null}
+          {state.status === 'loaded' ? (
+            <TermsContent terms={state.terms} />
+          ) : (
+            <TermsLoadStatus state={state} onRetry={reload} />
+          )}
           <Link href="/terms" style={styles.link} accessibilityLabel="Terms of Service link">
             <ThemedText type="link">Open the full Terms of Service page</ThemedText>
           </Link>
-          {shownError ? (
-            <ManagerFeedbackBanner tone="error" message={shownError} style={styles.feedback} />
+          {error ? (
+            <ManagerFeedbackBanner tone="error" message={error} style={styles.feedback} />
           ) : null}
           <Button
             label="I accept"
             onPress={() => void handleAccept()}
-            disabled={isBusy || isVersionChanged}
+            disabled={!canAccept}
             loading={isBusy}
             accessibilityLabel="Accept terms button"
             accessibilityHint="Accept the Terms of Service and sign in"
@@ -122,6 +144,9 @@ const styles = StyleSheet.create({
   link: {
     marginTop: 24,
     alignSelf: 'center',
+  },
+  notice: {
+    marginBottom: 16,
   },
   feedback: {
     marginTop: 24,

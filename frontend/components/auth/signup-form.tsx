@@ -2,10 +2,12 @@ import React, { useState } from 'react';
 import { View, TextInput, StyleSheet } from 'react-native';
 import { Link } from 'expo-router';
 
+import { TermsLoadStatus } from '@/components/terms/terms-load-status';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { FieldLabel } from '@/components/ui/field-label';
+import type { TermsLoader } from '@/contexts/TermsContext';
 import { useColorPalette } from '@/lib/tenant/TenantThemeContext';
 
 const MIN_PASSWORD_LEN = 8;
@@ -23,10 +25,10 @@ type SignupFormProps = {
     email: string,
     password: string,
     acceptedTermsVersion?: string
-  ) => Promise<{ success: boolean; error?: string }>;
+  ) => Promise<{ success: boolean; error?: string; termsOutdated?: boolean }>;
   loading?: boolean;
-  /** Tenant Terms version. When set, the form requires the Terms checkbox. */
-  termsVersion?: string;
+  /** Server Terms. When set, the form requires the Terms checkbox. */
+  terms?: TermsLoader;
 };
 
 type TermsAgreement = {
@@ -71,22 +73,24 @@ function validateFields(
 export function SignupForm({
   onSubmit,
   loading: externalLoading = false,
-  termsVersion,
+  terms,
 }: SignupFormProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [termsAccepted, setTermsAccepted] = useState(false);
+  // The version, not a boolean: a new version then shows a clear box.
+  const [acceptedVersion, setAcceptedVersion] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const palette = useColorPalette();
   const isBusy = loading || externalLoading;
+  const loadedVersion = terms?.state.status === 'loaded' ? terms.state.terms.version : null;
+  const termsAccepted = loadedVersion !== null && acceptedVersion === loadedVersion;
 
   const handleSignup = async () => {
-    const requireTerms = termsVersion !== undefined;
     const errors = validateFields(email, password, confirmPassword, {
-      requireTerms,
+      requireTerms: terms !== undefined,
       termsAccepted,
     });
     if (Object.keys(errors).length > 0) {
@@ -101,10 +105,14 @@ export function SignupForm({
       const result = await onSubmit(
         email.trim(),
         password,
-        requireTerms ? termsVersion : undefined
+        acceptedVersion ?? undefined
       );
       if (!result.success) {
         setSubmitError(result.error ?? 'Unknown error occurred.');
+      }
+      if (result.termsOutdated) {
+        setAcceptedVersion(null);
+        void terms?.reload();
       }
     } finally {
       setLoading(false);
@@ -132,7 +140,7 @@ export function SignupForm({
   };
 
   const handleTermsChange = (checked: boolean) => {
-    setTermsAccepted(checked);
+    setAcceptedVersion(checked ? loadedVersion : null);
     if (checked && fieldErrors.terms) {
       setFieldErrors((prev) => ({ ...prev, terms: undefined }));
     }
@@ -249,21 +257,28 @@ export function SignupForm({
         </ThemedText>
       ) : null}
 
-      {termsVersion !== undefined ? (
-        <Checkbox
-          checked={termsAccepted}
-          onChange={handleTermsChange}
-          accessibilityLabel="Terms agreement checkbox"
-          error={fieldErrors.terms}
-          disabled={isBusy}
-        >
-          <ThemedText>
-            I agree to the{' '}
-            <Link href="/terms" accessibilityLabel="Terms of Service link">
-              <ThemedText type="link">Terms of Service</ThemedText>
-            </Link>
-          </ThemedText>
-        </Checkbox>
+      {terms ? (
+        <>
+          <Checkbox
+            checked={termsAccepted}
+            onChange={handleTermsChange}
+            accessibilityLabel="Terms agreement checkbox"
+            error={fieldErrors.terms}
+            disabled={isBusy || loadedVersion === null}
+          >
+            <ThemedText>
+              I agree to the{' '}
+              <Link href="/terms" accessibilityLabel="Terms of Service link">
+                <ThemedText type="link">Terms of Service</ThemedText>
+              </Link>
+            </ThemedText>
+          </Checkbox>
+          {terms.state.status !== 'loaded' ? (
+            <View style={styles.termsStatus}>
+              <TermsLoadStatus state={terms.state} onRetry={terms.reload} />
+            </View>
+          ) : null}
+        </>
       ) : null}
 
       {submitError ? (
@@ -312,6 +327,9 @@ const styles = StyleSheet.create({
   errorText: {
     fontSize: 14,
     marginBottom: 14,
+  },
+  termsStatus: {
+    marginBottom: 16,
   },
   submitErrorText: {
     fontSize: 14,

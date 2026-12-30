@@ -1,6 +1,5 @@
 import type { ComponentType } from 'react';
 
-import type { TermsResponse } from '@/lib/api/types';
 import type { TenantTheme } from '@/lib/tenant/theme/types';
 
 export type TenantScreens = {
@@ -27,8 +26,6 @@ export type TenantModule = TenantMeta & {
   screens: TenantScreens;
   /** Must agree with the backend: true only when `GET /auth/terms` serves Terms. */
   hasTerms: boolean;
-  /** Compiled copy for signup and accept until #419. test-tenant omits it. */
-  terms?: TermsResponse;
 };
 
 export type TenantResolutionSource =

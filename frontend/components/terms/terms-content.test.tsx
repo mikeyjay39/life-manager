@@ -5,9 +5,17 @@ import { TermsContent } from '@/components/terms/terms-content';
 import { TenantThemeTestProvider } from '@/lib/tenant/TenantThemeContext';
 import { defaultResolvedTheme } from '@/lib/tenant/theme/defaults';
 import type { TermsResponse } from '@/lib/api/types';
-import { lifemancloudTerms } from '@/tenants/lifemancloud/terms';
+import { serverTerms } from '@/lib/terms/terms-test-utils';
 
 const DRAFT_BANNER = 'Draft — owner review required before production';
+
+const TERMS: TermsResponse = {
+  ...serverTerms('Terms of Service'),
+  sections: [
+    { heading: 'First heading', body: 'First body' },
+    { heading: 'Second heading', body: 'Second body' },
+  ],
+};
 
 function renderTermsContent(terms: TermsResponse) {
   return render(
@@ -19,32 +27,30 @@ function renderTermsContent(terms: TermsResponse) {
 
 describe('TermsContent', () => {
   it('shows the title, version, and last-updated date', () => {
-    renderTermsContent(lifemancloudTerms);
+    renderTermsContent(TERMS);
 
     expect(screen.getByText('Terms of Service')).toBeTruthy();
-    expect(screen.getByText('Version 2026-12-29')).toBeTruthy();
-    expect(screen.getByText('Last updated 2026-12-29')).toBeTruthy();
+    expect(screen.getByText('Version 2027-01-01')).toBeTruthy();
+    expect(screen.getByText('Last updated 2027-01-02')).toBeTruthy();
   });
 
   it('shows every section heading and body', () => {
-    renderTermsContent(lifemancloudTerms);
+    renderTermsContent(TERMS);
 
-    for (const section of lifemancloudTerms.sections) {
+    for (const section of TERMS.sections) {
       expect(screen.getByText(section.heading)).toBeTruthy();
       expect(screen.getByText(section.body)).toBeTruthy();
     }
-    expect(screen.getByText('AI and OCR use')).toBeTruthy();
-    expect(screen.getByText(/Cloudflare Workers AI/)).toBeTruthy();
   });
 
   it('shows the draft banner when the terms are a draft', () => {
-    renderTermsContent({ ...lifemancloudTerms, draft: true });
+    renderTermsContent({ ...TERMS, draft: true });
 
     expect(screen.getByText(DRAFT_BANNER)).toBeTruthy();
   });
 
   it('shows no draft banner when the terms are final', () => {
-    renderTermsContent({ ...lifemancloudTerms, draft: false });
+    renderTermsContent({ ...TERMS, draft: false });
 
     expect(screen.queryByText(DRAFT_BANNER)).toBeNull();
   });

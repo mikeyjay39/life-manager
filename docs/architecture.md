@@ -171,6 +171,8 @@ sequenceDiagram
   participant API as Backend auth
   participant DB as auth_users
 
+  FE->>API: GET .../auth/terms
+  API-->>FE: {version, title, last_updated, draft, sections}
   U->>FE: Sign up and tick the Terms checkbox
   FE->>API: POST .../auth/signup {email, password, accepted_terms_version}
   API->>DB: INSERT terms_version, terms_accepted_at
@@ -183,6 +185,8 @@ sequenceDiagram
   else Terms version is old or NULL
     API-->>FE: 403 terms_acceptance_required {current_terms_version, terms_token} (no session JWT)
     Note over FE: Keep only the terms_token (10 minutes) in AuthContext memory.<br/>Open the /accept-terms screen.
+    FE->>API: GET .../auth/terms
+    API-->>FE: {version, text}
     U->>FE: Accept the Terms
     FE->>API: POST .../auth/terms/accept Bearer terms_token {version}
     API->>DB: SELECT active (user still active?)

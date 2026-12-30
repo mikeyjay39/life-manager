@@ -7,6 +7,7 @@ import { TermsLink } from '@/components/terms/terms-link';
 import { ThemedView } from '@/components/themed-view';
 import { ThemedText } from '@/components/themed-text';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTermsOnVisit } from '@/contexts/TermsContext';
 import { useTenant } from '@/lib/tenant/TenantContext';
 import { useTenantBranding } from '@/lib/tenant/TenantThemeContext';
 
@@ -15,18 +16,21 @@ const CHECK_EMAIL_FALLBACK =
 
 /**
  * Signup flow:
- *   User -> SignupForm (Terms checkbox when tenant has terms) -> AuthContext.signup
+ *   mount -> useTermsOnVisit -> GET /auth/terms (only when tenant.hasTerms)
+ *   User -> SignupForm (Terms checkbox, disabled until the Terms load) -> AuthContext.signup
  *        -> POST /auth/signup { email, password, accepted_terms_version }
  *   Checkbox not checked -> "You must accept the Terms of Service." (no request)
- *   400 missing/outdated terms -> submit error (reload message)
+ *   Loaded version changes (visit to /terms) -> clear checkbox, keep fields
+ *   400 terms_outdated -> submit error, clear checkbox, GET /auth/terms again, keep fields
  *   Success -> check-email message -> link back to login
  *
- *   accepted_terms_version = tenant.terms.version; omitted when tenant.hasTerms is false.
+ *   accepted_terms_version = loaded server version; omitted when tenant.hasTerms is false.
  */
 export default function SignupScreen() {
   const { signup, isAuthenticated } = useAuth();
   const { tenant } = useTenant();
   const { assets } = useTenantBranding();
+  const termsLoader = useTermsOnVisit();
   const [successMessage, setSuccessMessage] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -79,7 +83,10 @@ export default function SignupScreen() {
             Create an account
           </ThemedText>
 
-          <SignupForm onSubmit={handleSubmit} termsVersion={tenant.hasTerms ? tenant.terms?.version : undefined} />
+          <SignupForm
+            onSubmit={handleSubmit}
+            terms={tenant.hasTerms ? termsLoader : undefined}
+          />
 
           <Link href="/login" style={styles.link}>
             <ThemedText type="link">Already have an account? Sign in</ThemedText>

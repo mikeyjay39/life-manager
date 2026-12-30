@@ -1,6 +1,6 @@
 import type { TermsResponse } from '@/lib/api/types';
 
-/** A server Terms body with a version that differs from the compiled copy. */
+/** A server Terms body for tests. */
 export function serverTerms(title: string): TermsResponse {
   return {
     version: '2027-01-01',

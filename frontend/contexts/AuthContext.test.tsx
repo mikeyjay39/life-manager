@@ -178,6 +178,11 @@ describe('AuthContext signup', () => {
 
 type AuthContextValue = ReturnType<typeof useAuth>;
 
+const TERMS_OUTDATED_BODY = {
+  error: 'terms_outdated',
+  message: 'The Terms of Service changed. Read and accept the current version.',
+};
+
 const TERMS_TOKEN = 'terms-acceptance-token';
 
 const TERMS_403_BODY = {
@@ -251,7 +256,6 @@ describe('AuthContext Terms gate', () => {
     // Then
     expect(result).toEqual({ success: false, termsRequired: true });
     expect(auth.current().isTermsPending).toBe(true);
-    expect(auth.current().pendingTermsVersion).toBe('2026-12-01');
     expect(auth.current().isAuthenticated).toBe(false);
     expect(mockSetStoredToken).not.toHaveBeenCalled();
   });
@@ -313,13 +317,11 @@ describe('AuthContext Terms gate', () => {
     expect(auth.current().isAuthenticated).toBe(true);
   });
 
-  it('given pending state when accept returns 400 then returns outdated and keeps pending state', async () => {
+  it('given pending state when accept returns 400 terms_outdated then returns outdated and keeps pending state', async () => {
     // Given
     const auth = renderAuthCapture();
     await loginWithTermsRequired(auth);
-    mockApiFetch.mockResolvedValueOnce(
-      jsonResponse({ message: 'The Terms of Service changed. Reload the page.' }, 400)
-    );
+    mockApiFetch.mockResolvedValueOnce(jsonResponse(TERMS_OUTDATED_BODY, 400));
 
     // When
     let result: Awaited<ReturnType<AuthContextValue['acceptTerms']>> | undefined;
@@ -328,12 +330,36 @@ describe('AuthContext Terms gate', () => {
     });
 
     // Then
-    expect(result).toEqual({
-      status: 'outdated',
-      error: 'The Terms of Service changed. Reload the page.',
-    });
+    expect(result).toEqual({ status: 'outdated', error: TERMS_OUTDATED_BODY.message });
     expect(auth.current().isTermsPending).toBe(true);
   });
+
+  it.each([
+    ['another error code', JSON.stringify({ error: 'validation_error', message: 'Bad.' })],
+    ['a body that is not JSON', '<html></html>'],
+    ['a null body', 'null'],
+  ])(
+    'given pending state when accept returns 400 with %s then returns server_error',
+    async (_name, body) => {
+      // Given
+      const auth = renderAuthCapture();
+      await loginWithTermsRequired(auth);
+      mockApiFetch.mockResolvedValueOnce(new Response(body, { status: 400 }));
+
+      // When
+      let result: Awaited<ReturnType<AuthContextValue['acceptTerms']>> | undefined;
+      await act(async () => {
+        result = await auth.current().acceptTerms('2026-12-01');
+      });
+
+      // Then
+      expect(result).toEqual({
+        status: 'server_error',
+        error: 'Server error. Please try again later.',
+      });
+      expect(auth.current().isTermsPending).toBe(true);
+    }
+  );
 
   it('given pending state when accept returns 401 then clears pending state and asks to sign in again', async () => {
     // Given
@@ -403,7 +429,6 @@ describe('AuthContext Terms gate', () => {
 
     // Then
     expect(auth.current().isTermsPending).toBe(false);
-    expect(auth.current().pendingTermsVersion).toBeNull();
     expect(auth.current().isAuthenticated).toBe(true);
   });
 
@@ -434,7 +459,6 @@ describe('AuthContext Terms gate', () => {
 
     // Then
     expect(auth.current().isTermsPending).toBe(false);
-    expect(auth.current().pendingTermsVersion).toBeNull();
   });
 
   it('given pending state when logging out then clears pending state', async () => {
@@ -501,5 +525,55 @@ describe('AuthContext Terms gate', () => {
     // Then
     expect(result).toEqual({ status: 'unauthorized' });
     expect(mockApiFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('AuthContext signup errors', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetApiClientConfig();
+    configureApiClient({ apiV1Prefix: testTenant.apiV1Prefix });
+    mockGetStoredToken.mockResolvedValue(null);
+  });
+
+  async function signUpWithResponse(response: Response) {
+    const auth = renderAuthCapture();
+    await waitFor(() => expect(auth.current().isLoading).toBe(false));
+    mockApiFetch.mockResolvedValueOnce(response);
+    let result: Awaited<ReturnType<AuthContextValue['signup']>> | undefined;
+    await act(async () => {
+      result = await auth.current().signup('user@example.com', 'password123', '2026-12-01');
+    });
+    return result;
+  }
+
+  it('given 400 terms_outdated when signing up then returns termsOutdated', async () => {
+    const result = await signUpWithResponse(jsonResponse(TERMS_OUTDATED_BODY, 400));
+
+    expect(result).toEqual({
+      success: false,
+      error: TERMS_OUTDATED_BODY.message,
+      termsOutdated: true,
+    });
+  });
+
+  it('given 400 terms_outdated with no message when signing up then shows the fallback', async () => {
+    const result = await signUpWithResponse(jsonResponse({ error: 'terms_outdated' }, 400));
+
+    expect(result?.error).toBe(TERMS_OUTDATED_BODY.message);
+  });
+
+  it('given another 400 when signing up then does not set termsOutdated', async () => {
+    const result = await signUpWithResponse(
+      jsonResponse({ error: 'validation_error', message: 'Email is taken.' }, 400)
+    );
+
+    expect(result).toEqual({ success: false, error: 'Email is taken.' });
+  });
+
+  it('given a 400 body that is not JSON when signing up then returns a fallback error', async () => {
+    const result = await signUpWithResponse(new Response('<html></html>', { status: 400 }));
+
+    expect(result).toEqual({ success: false, error: 'Could not create account.' });
   });
 });
