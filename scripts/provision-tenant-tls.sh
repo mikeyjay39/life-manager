@@ -7,18 +7,18 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TENANTS_FILE="${REPO_ROOT}/nginx/tenants.prod.json"
 WEBROOT="${REPO_ROOT}/nginx/certbot/webroot"
 ENV_FILE="${ENV_FILE:-${REPO_ROOT}/.prod.env}"
-GATEWAY_CONTAINER="${GATEWAY_CONTAINER:-life_manager_gateway}"
+GATEWAY_CONTAINER="${GATEWAY_CONTAINER:-lifemancloud_gateway}"
 
 if command -v jq >/dev/null 2>&1; then
   list_hostnames() {
-    jq -r '.[] | .hostname, (.aliases // [])[]' "${TENANTS_FILE}"
+    jq -r '.[] | .hostname, (.redirectHostnames // [])[]' "${TENANTS_FILE}"
   }
 elif command -v python3 >/dev/null 2>&1; then
   list_hostnames() {
     python3 -c '
 import json, sys
 for tenant in json.load(open(sys.argv[1])):
-    print(*[tenant["hostname"], *tenant.get("aliases", [])], sep="\n")
+    print(*[tenant["hostname"], *tenant.get("redirectHostnames", [])], sep="\n")
 ' "${TENANTS_FILE}"
   }
 else

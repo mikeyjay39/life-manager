@@ -4,13 +4,19 @@ Parent hub: [../../AGENTS.md](../../AGENTS.md).
 
 Match CI: [`.github/workflows/main.yml`](../../.github/workflows/main.yml).
 
-**Triggers:** `pull_request` runs unit, integration, and backup tests when the PR is ready (path filters apply). The **`e2e-tests`** job runs when the PR **base** is `main` (and on **push to `main`**). Story PRs into a feature branch do not get Actions e2e; workers dry-run locally. On **push to `main`**, after unit, integration, backup, and e2e pass, CI builds and pushes prod images to ECR only when their directories changed (`backend/` → `life-manager-backend`, `frontend/` → `life-manager-frontend`, `nginx/` → `life-manager-gateway`, `observability/` → `alloy`), then always deploys on Lightsail via SSH. The `path-filter` job is push-skipped; test and deploy jobs use `always()` plus explicit `needs.*.result == 'success'` so a skipped `path-filter` does not skip ECR/Lightsail. Sequence diagram: [architecture.md — CI deploy to AWS](../architecture.md#ci-deploy-to-aws-merge-to-main).
+**Triggers:** `pull_request` runs unit, integration, backup, and gateway tests when the PR is ready (path filters apply). The **`e2e-tests`** job runs when the PR **base** is `main` (and on **push to `main`**). Story PRs into a feature branch do not get Actions e2e; workers dry-run locally. On **push to `main`**, after unit, integration, backup, gateway, and e2e pass, CI builds and pushes prod images to ECR only when their directories changed (`backend/` → `lifemancloud-backend`, `frontend/` → `lifemancloud-frontend`, `nginx/` → `lifemancloud-gateway`, `observability/` → `alloy`), then always deploys on Lightsail via SSH. The `path-filter` job is push-skipped; test and deploy jobs use `always()` plus explicit `needs.*.result == 'success'` so a skipped `path-filter` does not skip ECR/Lightsail. Sequence diagram: [architecture.md — CI deploy to AWS](../architecture.md#ci-deploy-to-aws-merge-to-main).
 
 **Manual Lightsail relaunch:** workflow [`.github/workflows/deploy-lightsail.yml`](../../.github/workflows/deploy-lightsail.yml) (`workflow_dispatch`). Use **Actions → Deploy Lightsail → Run workflow** to pull `main` and redeploy existing `:latest` images without running tests or rebuilding ECR.
 
 **deliver-feature story PRs:** base is the feature branch, so Actions does not run. Workers must run the unit and integration commands below locally inside **pr-review-loop** (see [`.cursor/skills/deliver-feature/`](../../.cursor/skills/deliver-feature/)).
 
 ## Commands
+
+**Gateway redirect (real nginx in Docker, CI job `gateway-tests`):** checks that each old hostname redirects with the same path and query, still answers ACME, and clears browser storage, and that the committed nginx template is up to date. It runs when `nginx/**`, the generator, a tenant `meta.ts`, `scripts/tests/**`, or the workflow file changes, and on each push to `main`.
+
+```bash
+scripts/tests/nginx-redirect.test.sh
+```
 
 **Backup tool (bats in Docker, CI job `backup-tests`):** covers the snapshot, the upload (local folder and `rclone serve s3`), the restore round trip (`run-backup.sh`, then `restore.sh`, with a temporary key and no R2), `install.sh`, and the alert queries (`tools/backup/alerts/*.logql`) on a local Loki. It runs when `tools/backup/**` or the workflow file changes, and on each push to `main`. See [../../tools/backup/README.md](../../tools/backup/README.md).
 
@@ -25,7 +31,7 @@ cd frontend && npm ci && npm run test:run
 npm run lint   # if frontend changed
 ```
 
-**Playwright e2e (top-level `e2e/`, CI job `e2e-tests`):** owns `@playwright/test` under `e2e/` (not Vitest). Boots **docker-dev** (`life_manager_dev` + `frontend_dev` only). Images build on the runner (or local host); do **not** pull ECR for e2e. Mail: `EMAIL_PROVIDER=capture` (`file` is an alias) with a unique `EMAIL_CAPTURE_DIR` under `backend/data/` — never Resend; not body-redacted `log`. Read verify/reset links from the captured `.eml` files. `APP_PUBLIC_BASE_URL` is the e2e frontend origin. Alloy/Grafana are optional and skipped. Unique `COMPOSE_PROJECT_NAME` / ports / capture path per run. Wait/retry on `GET /api/health` (`up` / `"up"`) and the frontend URL before tests.
+**Playwright e2e (top-level `e2e/`, CI job `e2e-tests`):** owns `@playwright/test` under `e2e/` (not Vitest). Boots **docker-dev** (`lifemancloud_dev` + `frontend_dev` only). Images build on the runner (or local host); do **not** pull ECR for e2e. Mail: `EMAIL_PROVIDER=capture` (`file` is an alias) with a unique `EMAIL_CAPTURE_DIR` under `backend/data/` — never Resend; not body-redacted `log`. Read verify/reset links from the captured `.eml` files. `APP_PUBLIC_BASE_URL` is the e2e frontend origin. Alloy/Grafana are optional and skipped. Unique `COMPOSE_PROJECT_NAME` / ports / capture path per run. Wait/retry on `GET /api/health` (`up` / `"up"`) and the frontend URL before tests.
 
 Chromium: run `npm run playwright:install` in `e2e/` (local and CI). Browsers are **not** committed in git.
 

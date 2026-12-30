@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Boot docker-dev (life_manager_dev + frontend_dev only) for e2e.
+# Boot docker-dev (lifemancloud_dev + frontend_dev only) for e2e.
 # Local Docker builds only — never push/pull ECR for this path. Alloy is skipped.
 set -euo pipefail
 
@@ -41,11 +41,11 @@ cd "$REPO_ROOT"
 
 echo "Building docker-dev images (local only, no ECR)..."
 docker compose -f "$COMPOSE_FILE" --env-file "$ENV_PATH" --profile docker-dev \
-  build life_manager_dev frontend_dev
+  build lifemancloud_dev frontend_dev
 
-echo "Starting life_manager_dev + frontend_dev (Alloy skipped)..."
+echo "Starting lifemancloud_dev + frontend_dev (Alloy skipped)..."
 docker compose -f "$COMPOSE_FILE" --env-file "$ENV_PATH" --profile docker-dev \
-  up -d --no-deps life_manager_dev frontend_dev
+  up -d --no-deps lifemancloud_dev frontend_dev
 
 echo "Stack up. FRONTEND_URL=${FRONTEND_URL} API_BASE_URL=${API_BASE_URL}"
 echo "Capture dir (host): ${EMAIL_CAPTURE_DIR_HOST}"

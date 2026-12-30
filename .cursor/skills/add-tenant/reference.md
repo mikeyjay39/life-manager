@@ -12,7 +12,7 @@
 
 ## Per-tenant TLS (separate certs)
 
-Each `hostname` in `tenants.prod.json` gets its own Let's Encrypt cert at:
+Each `hostname` and each `redirectHostnames` item in `tenants.prod.json` gets its own Let's Encrypt cert at:
 
 ```text
 /etc/letsencrypt/live/<hostname>/fullchain.pem
@@ -35,4 +35,4 @@ Use `?tenant=<id>` or `<id>.localhost` in `/etc/hosts` — see `docs/development
 
 ## Gateway container name
 
-Compose: `life_manager_gateway` (not `nginx-container`).
+Compose: `lifemancloud_gateway` (not `nginx-container`).

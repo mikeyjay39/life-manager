@@ -15,7 +15,7 @@ export async function loginForApi(
   password: string
 ): Promise<string> {
   const response = await fetch(
-    `${apiBaseUrl()}/life-manager/api/v1/auth/login`,
+    `${apiBaseUrl()}/lifemancloud/api/v1/auth/login`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -66,7 +66,7 @@ export async function seedOwnedDocument(options: {
 
   // No trailing slash — Axum returns 404 for `/documents/` vs `/documents`.
   const response = await fetch(
-    `${apiBaseUrl()}/life-manager/api/v1/documents`,
+    `${apiBaseUrl()}/lifemancloud/api/v1/documents`,
     {
       method: 'POST',
       headers: {

@@ -104,7 +104,7 @@ mod tests {
     async fn given_terms_acceptance_required_when_into_response_then_403_with_terms_body() {
         init_test_env();
         // Given
-        let terms_token = TermsAcceptanceToken::issue(&TestPrincipal::new("life-manager"))
+        let terms_token = TermsAcceptanceToken::issue(&TestPrincipal::new("lifemancloud"))
             .expect("issue terms token");
         let error = LoginError::TermsAcceptanceRequired {
             current_terms_version: "2026-12-01".to_string(),

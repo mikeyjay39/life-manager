@@ -10,14 +10,14 @@ export function e2eEnvFilePath(): string {
 }
 
 /**
- * Run one command inside the e2e `life_manager_dev` container and return
+ * Run one command inside the e2e `lifemancloud_dev` container and return
  * stdout as raw bytes. Throws when the env file is missing or the command
  * fails.
  *
  * Helpers use it when host bind mounts diverge (docker-from-dev-container):
  * then files under `/app/data` are not visible at the host path.
  */
-export function execInLifeManagerDev(command: string[]): Buffer {
+export function execInLifemancloudDev(command: string[]): Buffer {
   const envPath = e2eEnvFilePath();
   if (!fs.existsSync(envPath)) {
     throw new Error(`No e2e env file at ${envPath}; start the stack with up.sh`);
@@ -34,7 +34,7 @@ export function execInLifeManagerDev(command: string[]): Buffer {
       'docker-dev',
       'exec',
       '-T',
-      'life_manager_dev',
+      'lifemancloud_dev',
       ...command,
     ],
     {

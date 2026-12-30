@@ -15,8 +15,8 @@ backend/
     auth/                 # JWT login, auth_router
       src/schema.rs       # Generated: regenerate from a throwaway DB (see Diesel / SQLite); never hand-edit
       migrations/         # Author SQL here; agents apply it only to a throwaway DB
-    life-manager/
-      src/life_manager_tenant.rs  # LifeManagerTenant (TenantMount impl)
+    lifemancloud/
+      src/lifemancloud_tenant.rs  # LifemancloudTenant (TenantMount impl)
       src/domain/           # By aggregate: car/, document/, health/
       src/application/      # By aggregate: car/, document/, health/
       src/infrastructure/ # By aggregate: car/, document/, health/ + shared/
@@ -38,16 +38,16 @@ Rust **edition 2024** (`Cargo.toml`).
 | **`server-host`** | `AppBootstrap` + `TenantMount` trait (build-time composition, not Axum state) |
 | **`backend-utils`** | Shared HTTP helpers (`AppError` / `AppResult`) and value objects such as `EmailAddress` (`libs/common/backend-utils`) |
 | **`auth`** | Shared authentication (`libs/auth/`); `EmailSender` port with log / capture / Resend adapters via `EMAIL_PROVIDER`. Test helpers: feature `test-support` (or `cfg(test)`); do not enable on the prod binary dep |
-| **`life-manager`** | Primary tenant crate: domain logic, Diesel/SQLite, Document + Health + Car APIs |
+| **`lifemancloud`** | Primary tenant crate: domain logic, Diesel/SQLite, Document + Health + Car APIs |
 | **`test-tenant`** | Second tenant (pilot): auth-only API; own SQLite pool via `TEST_TENANT_DATABASE_URL` |
 
-`mikeyjay-server` depends on `server-host` + `life-manager` + `test-tenant`. New product tenants implement `TenantMount` in their own crate; shared auth stays in `auth`.
+`mikeyjay-server` depends on `server-host` + `lifemancloud` + `test-tenant`. New product tenants implement `TenantMount` in their own crate; shared auth stays in `auth`.
 
-**Naming:** Cargo package `mikeyjay-server`, library crate `life-manager`, binary artifact `life-manager` (see `[[bin]]` in root `Cargo.toml`).
+**Naming:** Cargo package `mikeyjay-server`, library crate `lifemancloud`, binary artifact `lifemancloud` (see `[[bin]]` in root `Cargo.toml`).
 
 ## Layer rules
 
-Applies within **`libs/life-manager/src/`**:
+Applies within **`libs/lifemancloud/src/`**:
 
 | Layer | May import |
 |-------|------------|
@@ -63,7 +63,7 @@ Domain, application, and infrastructure feature modules live under flat aggregat
 
 ## Auth crate layers
 
-`libs/auth/src/` follows the same layer rule as `libs/life-manager/src/`.
+`libs/auth/src/` follows the same layer rule as `libs/lifemancloud/src/`.
 
 - `domain/`: ports and traits (`LoginService`, `SignupService`, `PrincipalRepository`, ...), domain objects (`LoginCredentials`, `SignupCommand`, `Jwt`, `TermsAcceptanceToken`), and `TermsPolicy`. No serde or ts-rs DTOs.
 - `application/`: use-case implementations of the domain service traits (`Principal*Service`). They use only domain ports.
@@ -71,7 +71,7 @@ Domain, application, and infrastructure feature modules live under flat aggregat
 - `PrincipalLoginService::login` checks the password, then that the principal belongs to the mount tenant, then the Terms (tenants with a policy). It returns `LoginOutcome::SignedIn` or `LoginOutcome::TermsAcceptanceRequired` with the Terms token. Every credential failure is `LoginFailure::InvalidCredentials`, which the handler maps to 401.
 - `Tenant` (`domain/tenant.rs`, re-exported as `auth::Tenant`) is the tenant value object. Use it in domain, application, `AuthUser`, and `AuthStateBuilder::build`. Diesel entities keep `String` and map at the boundary. The JWT claim stays a JSON string (`serde(transparent)`).
 - Session JWTs: `Jwt::issue` and `UnverifiedToken::verify_session` in `domain/jwt.rs`. Do not decode a session JWT anywhere else.
-- Integration tests: the seeded `admin` of the life-manager tenant has accepted the current Terms (`accept_terms_for_seeded_admin` in `tests/common/setup.rs`). Only `tests/terms_tests.rs` uses a user without Terms.
+- Integration tests: the seeded `admin` of the lifemancloud tenant has accepted the current Terms (`accept_terms_for_seeded_admin` in `tests/common/setup.rs`). Only `tests/terms_tests.rs` uses a user without Terms.
 
 ## Auth email (port)
 
@@ -87,8 +87,8 @@ Domain, application, and infrastructure feature modules live under flat aggregat
 ## Auth Terms of Service
 
 - Domain: `TermsPolicy` (`libs/auth/src/domain/terms_policy.rs`) holds the current Terms version of a tenant. A tenant without a policy (test-tenant) has no Terms.
-- Set the policy with `AuthStateBuilder::with_terms_policy`. life-manager sets it from `LIFE_MANAGER_TERMS_VERSION` in `libs/life-manager/src/life_manager_terms.rs`.
-- Keep `LIFE_MANAGER_TERMS_VERSION` equal to `version` in `frontend/tenants/life-manager/terms.ts` and to `e2e/helpers/terms.ts`.
+- Set the policy with `AuthStateBuilder::with_terms_policy`. lifemancloud sets it from `LIFEMANCLOUD_TERMS_VERSION` in `libs/lifemancloud/src/lifemancloud_terms.rs`.
+- Keep `LIFEMANCLOUD_TERMS_VERSION` equal to `version` in `frontend/tenants/lifemancloud/terms.ts` and to `e2e/helpers/terms.ts`.
 - Accept use case: `TermsAcceptanceService` port with the `PrincipalTermsAcceptanceService` implementation (`libs/auth/src/domain/`).
 - Login checks the password with `LoginService::login`. Accept checks a `TermsAcceptanceToken` (`domain/jwt.rs`, `aud = "terms-acceptance"`), never a password. Both issue the session token with `Jwt::issue`. Do not copy the JWT code, and never let `AuthUser` accept a Terms token.
 - Routes, the login `403` body, and the accept fields: [../docs/agents/api.md](../docs/agents/api.md#auth). Steps to change the Terms: [../docs/development_faq.md](../docs/development_faq.md#terms-of-service).
@@ -96,10 +96,10 @@ Domain, application, and infrastructure feature modules live under flat aggregat
 ## API wiring
 
 - `backend/src/lib.rs`: stateless `/api/health`, `/api/version`; nest tenants via `TenantMount::mount`
-- `backend/libs/life-manager/src/life_manager_tenant.rs`: `LifeManagerTenant` implements `TenantMount`; builds `LifeManagerState` (own DB pool) and calls `.with_state()` on the nested router
-- `backend/libs/life-manager/src/life_manager_tenant.rs` → `api_router()`: nest `/api/v1` → `auth`, `documents`, `health-members`, `health-readings`, `doctor-visits`, `cars`, `car-maintenance-events`
-- Public v1 paths: `/life-manager/api/v1/...` — see [../docs/agents/api.md](../docs/agents/api.md)
-- Per feature: `*_router.rs`, `*_handler.rs`, `*_state.rs` (handler state via `FromRef<LifeManagerState>`)
+- `backend/libs/lifemancloud/src/lifemancloud_tenant.rs`: `LifemancloudTenant` implements `TenantMount`; builds `LifemancloudState` (own DB pool) and calls `.with_state()` on the nested router
+- `backend/libs/lifemancloud/src/lifemancloud_tenant.rs` → `api_router()`: nest `/api/v1` → `auth`, `documents`, `health-members`, `health-readings`, `doctor-visits`, `cars`, `car-maintenance-events`
+- Public v1 paths: `/lifemancloud/api/v1/...` — see [../docs/agents/api.md](../docs/agents/api.md)
+- Per feature: `*_router.rs`, `*_handler.rs`, `*_state.rs` (handler state via `FromRef<LifemancloudState>`)
 - Health API: metric vitals only; no imperial request fields. Ownership: auth `user_id` on `HealthMember`; readings/visits reference `HealthMemberId`.
 - Car API: auth `user_id` on `Car`; events reference `CarId`. Optional Document links are UUID refs only (owned Documents). Hard-delete of a Car cascades events.
 - Cross-aggregate writes: when one request must write two aggregates atomically (for example a Car and its new Documents), add a write-only **use-case port** in `application/<aggregate>/` (`CarDocumentsWriter`, `CarMaintenanceEventDocumentsWriter`) with a Diesel adapter that runs one transaction. Do not make one repository write another aggregate. Share connection-level SQL functions (`insert_document_with_tags`, `insert_car`, `update_car`, `insert_maintenance_event`, `update_maintenance_event`) between the repository and the adapter. SQLite adapter tests use `infrastructure/shared/sqlite_test_support.rs`.
@@ -124,7 +124,7 @@ Rust is the source of truth for **HTTP contract types** (request/response DTOs).
 | Crate | Annotated types | Output |
 |-------|-----------------|--------|
 | `auth` | `LoginRequestDto`, `LoginResponseDto` in `infrastructure/login_api_types.rs`; `SignupRequestDto`, `SignupResponseDto` in `infrastructure/signup_api_types.rs`; `VerifyEmailRequestDto`, `VerifyEmailResponseDto` in `infrastructure/verify_email_api_types.rs`; the four password-reset DTOs in `infrastructure/password_reset_api_types.rs`; `AcceptTermsRequestDto`, `TermsAcceptanceRequiredDto` in `infrastructure/terms_api_types.rs`. Each `#[ts(rename = "...")]` keeps the TS name without the `Dto` suffix. | `frontend/lib/api/generated/auth/` |
-| `life-manager` | Document DTOs in `infrastructure/document/`; HealthMember / HealthReading / DoctorVisit DTOs in `infrastructure/health/`; Car / CarMaintenanceEvent DTOs in `infrastructure/car/` | `frontend/lib/api/generated/life-manager/` |
+| `lifemancloud` | Document DTOs in `infrastructure/document/`; HealthMember / HealthReading / DoctorVisit DTOs in `infrastructure/health/`; Car / CarMaintenanceEvent DTOs in `infrastructure/car/` | `frontend/lib/api/generated/lifemancloud/` |
 
 **Do not** export domain aggregates (e.g. `Document` with `user_id`) or server-only types (e.g. JWT `Claims`).
 
@@ -138,8 +138,8 @@ CI runs the same export tests and fails if `frontend/lib/api/generated/` is stal
 
 ## Diesel / SQLite
 
-- Bundled SQLite (`libsqlite3-sys`); `DATABASE_URL` (life-manager) and `TEST_TENANT_DATABASE_URL` (test-tenant pilot) from `.<profile>.env` at the repo root
-- Agents: author `libs/life-manager/migrations/*.sql` and `libs/auth/migrations/*.sql`. Never hand-edit `libs/*/src/schema.rs`. Regenerate it with `diesel migration run` on a throwaway SQLite file only. Never use `data/*.db` or a `DATABASE_URL` from an env file. The `[print_schema]` section of each `diesel.toml` writes `schema.rs`. Run the auth line only when an auth migration changed:
+- Bundled SQLite (`libsqlite3-sys`); `DATABASE_URL` (lifemancloud) and `TEST_TENANT_DATABASE_URL` (test-tenant pilot) from `.<profile>.env` at the repo root
+- Agents: author `libs/lifemancloud/migrations/*.sql` and `libs/auth/migrations/*.sql`. Never hand-edit `libs/*/src/schema.rs`. Regenerate it with `diesel migration run` on a throwaway SQLite file only. Never use `data/*.db` or a `DATABASE_URL` from an env file. The `[print_schema]` section of each `diesel.toml` writes `schema.rs`. Run the auth line only when an auth migration changed:
 
   ```bash
   tmp=$(mktemp -d)
@@ -151,7 +151,7 @@ CI runs the same export tests and fails if `frontend/lib/api/generated/` is stal
 
 - The auth `diesel.toml` sets `patch_file = "src/schema.patch"`. Diesel applies the patch after it prints the schema. The patch maps `auth_users.active` (an SQLite `INTEGER` column) to `Bool`, because the code reads it as `bool`. If a new auth migration moves the `active` line, regenerate the patch from the new Diesel output.
 - User applies migrations per [../README.md](../README.md)
-- A migration that rebuilds a table (SQLite cannot change a column type in place) uses `metadata.toml` with `run_in_transaction = false`, and runs `PRAGMA foreign_keys = OFF` before its own `BEGIN` and `PRAGMA foreign_keys = ON` after its `COMMIT`. The server runs migrations on a connection with foreign keys on, so `DROP TABLE` of a parent would delete its `ON DELETE CASCADE` children. Example: [`2026-11-27-000000_align_column_types_with_schema`](libs/life-manager/migrations/2026-11-27-000000_align_column_types_with_schema/), with its row-preservation test in `libs/life-manager/tests/align_column_types_migration_tests.rs`.
+- A migration that rebuilds a table (SQLite cannot change a column type in place) uses `metadata.toml` with `run_in_transaction = false`, and runs `PRAGMA foreign_keys = OFF` before its own `BEGIN` and `PRAGMA foreign_keys = ON` after its `COMMIT`. The server runs migrations on a connection with foreign keys on, so `DROP TABLE` of a parent would delete its `ON DELETE CASCADE` children. Example: [`2026-11-27-000000_align_column_types_with_schema`](libs/lifemancloud/migrations/2026-11-27-000000_align_column_types_with_schema/), with its row-preservation test in `libs/lifemancloud/tests/align_column_types_migration_tests.rs`.
 - The daily extraction reserve (`infrastructure/document/document_extraction_orm_collection.rs`) is one atomic upsert in the Diesel DSL: `insert_into(..).values(..).on_conflict(..).do_update().set(..).filter(count.lt(limit)).returning(count)`. The upsert `filter` needs `diesel::query_dsl::methods::FilterDsl` in scope.
 - `create_connection_pool_from_url` sets `PRAGMA foreign_keys = ON` and `PRAGMA busy_timeout = 5000` on each pooled connection. Concurrent writers wait for the lock instead of failing with `SQLITE_BUSY`.
 
@@ -165,23 +165,23 @@ CI runs the same export tests and fails if `frontend/lib/api/generated/` is stal
 
 | Task | File |
 |------|------|
-| Handler + unit tests + ASCII sequence diagram | `libs/life-manager/src/infrastructure/document/document_handler.rs` (`create_document` doc comment — see hub **Definition of done**) |
-| Router | `libs/life-manager/src/infrastructure/document/document_router.rs` |
+| Handler + unit tests + ASCII sequence diagram | `libs/lifemancloud/src/infrastructure/document/document_handler.rs` (`create_document` doc comment — see hub **Definition of done**) |
+| Router | `libs/lifemancloud/src/infrastructure/document/document_router.rs` |
 | Integration | `tests/documents_tests.rs` |
-| HealthMember handler + diagram | `libs/life-manager/src/infrastructure/health/health_member_handler.rs` |
-| HealthMember router | `libs/life-manager/src/infrastructure/health/health_member_router.rs` |
+| HealthMember handler + diagram | `libs/lifemancloud/src/infrastructure/health/health_member_handler.rs` |
+| HealthMember router | `libs/lifemancloud/src/infrastructure/health/health_member_router.rs` |
 | HealthMember integration | `tests/health_members_tests.rs` |
-| HealthReading handler + diagram | `libs/life-manager/src/infrastructure/health/health_reading_handler.rs` |
-| HealthReading router | `libs/life-manager/src/infrastructure/health/health_reading_router.rs` |
+| HealthReading handler + diagram | `libs/lifemancloud/src/infrastructure/health/health_reading_handler.rs` |
+| HealthReading router | `libs/lifemancloud/src/infrastructure/health/health_reading_router.rs` |
 | HealthReading integration | `tests/health_readings_tests.rs` |
-| DoctorVisit handler + diagram | `libs/life-manager/src/infrastructure/health/doctor_visit_handler.rs` |
-| DoctorVisit router | `libs/life-manager/src/infrastructure/health/doctor_visit_router.rs` |
+| DoctorVisit handler + diagram | `libs/lifemancloud/src/infrastructure/health/doctor_visit_handler.rs` |
+| DoctorVisit router | `libs/lifemancloud/src/infrastructure/health/doctor_visit_router.rs` |
 | DoctorVisit integration | `tests/doctor_visits_tests.rs` |
-| Car handler + diagram | `libs/life-manager/src/infrastructure/car/car_handler.rs` |
-| Car router | `libs/life-manager/src/infrastructure/car/car_router.rs` |
+| Car handler + diagram | `libs/lifemancloud/src/infrastructure/car/car_handler.rs` |
+| Car router | `libs/lifemancloud/src/infrastructure/car/car_router.rs` |
 | Car integration | `tests/cars_tests.rs` |
-| CarMaintenanceEvent handler + diagram | `libs/life-manager/src/infrastructure/car/car_maintenance_event_handler.rs` |
-| CarMaintenanceEvent router | `libs/life-manager/src/infrastructure/car/car_maintenance_event_router.rs` |
+| CarMaintenanceEvent handler + diagram | `libs/lifemancloud/src/infrastructure/car/car_maintenance_event_handler.rs` |
+| CarMaintenanceEvent router | `libs/lifemancloud/src/infrastructure/car/car_maintenance_event_router.rs` |
 | CarMaintenanceEvent integration | `tests/car_maintenance_events_tests.rs` |
 | Multitenancy pilot | `tests/test_tenant_auth_tests.rs`, `libs/test-tenant/` |
 | Auth email tokens (issue / find_valid / consume; hash only) | `libs/auth/src/domain/email_token_service.rs`, `libs/auth/src/infrastructure/email_token_orm_collection.rs`, migration `libs/auth/migrations/2026-11-10-000000_create_auth_email_tokens/` |

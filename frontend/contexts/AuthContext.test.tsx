@@ -4,7 +4,7 @@ import { AuthProvider, TERMS_PENDING_TIMEOUT_MS, useAuth } from '@/contexts/Auth
 import { apiFetch, resolveApiUrl, resetApiClientConfig, configureApiClient } from '@/lib/api/client';
 import { clearStoredToken, getStoredToken, setStoredToken } from '@/lib/auth/storage';
 import { TenantTestProvider } from '@/lib/tenant/TenantContext';
-import { lifeManagerTenantMeta } from '@/tenants/life-manager/meta';
+import { lifemancloudTenantMeta } from '@/tenants/lifemancloud/meta';
 import type { TenantModule } from '@/lib/tenant/types';
 
 vi.mock('@/lib/api/client', async (importOriginal) => {
@@ -27,7 +27,7 @@ const mockSetStoredToken = vi.mocked(setStoredToken);
 const mockClearStoredToken = vi.mocked(clearStoredToken);
 
 const testTenant: TenantModule = {
-  ...lifeManagerTenantMeta,
+  ...lifemancloudTenantMeta,
   screens: { Home: () => null },
 };
 
@@ -86,9 +86,9 @@ describe('AuthContext login', () => {
       })
     );
     expect(resolveApiUrl('/auth/login')).toBe(
-      'http://localhost:3000/life-manager/api/v1/auth/login'
+      'http://localhost:3000/lifemancloud/api/v1/auth/login'
     );
-    expect(mockSetStoredToken).toHaveBeenCalledWith('life-manager', 'jwt-token');
+    expect(mockSetStoredToken).toHaveBeenCalledWith('lifemancloud', 'jwt-token');
   });
 
   it('clears the tenant-scoped stored token on logout', async () => {
@@ -103,7 +103,7 @@ describe('AuthContext login', () => {
     );
 
     await waitFor(() => {
-      expect(mockClearStoredToken).toHaveBeenCalledWith('life-manager');
+      expect(mockClearStoredToken).toHaveBeenCalledWith('lifemancloud');
     });
   });
 });
@@ -307,7 +307,7 @@ describe('AuthContext Terms gate', () => {
     const request = acceptRequest();
     expect(request.headers).toMatchObject({ Authorization: `Bearer ${TERMS_TOKEN}` });
     expect(JSON.parse(String(request.body))).toEqual({ version: '2026-12-01' });
-    expect(mockSetStoredToken).toHaveBeenCalledWith('life-manager', 'accepted-jwt');
+    expect(mockSetStoredToken).toHaveBeenCalledWith('lifemancloud', 'accepted-jwt');
     expect(auth.current().isTermsPending).toBe(false);
     expect(auth.current().isAuthenticated).toBe(true);
   });

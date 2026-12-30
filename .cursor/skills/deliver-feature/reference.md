@@ -31,7 +31,7 @@ Main checkout must have unlocked git-crypt keys and readable `.dev.env` /
 `.prod.env`.
 
 ```bash
-MAIN=/path/to/life-manager
+MAIN=/path/to/lifemancloud
 FEATURE=car-manager   # example
 BRANCH=mikeyjay39/gh-122-car-domain
 WT="${MAIN}.mikeyjay39-gh-122-car-domain"
@@ -65,7 +65,7 @@ Plan-only or blocker-wait sessions do not count as active workers.
 
 After manual-test, stop or leave the stack only as the manual-test skill says.
 Remove the worktree or its claim under
-`~/.cache/life-manager/dev-port-claims/` when the story is done so the next
+`~/.cache/lifemancloud/dev-port-claims/` when the story is done so the next
 worker can claim a slot. See [docs/development_faq.md](../../../docs/development_faq.md#parallel-worktrees-manual-test).
 
 ## Story PR create (workers)

@@ -5,11 +5,11 @@ use time::{Duration as TimeDuration, OffsetDateTime};
 use uuid::Uuid;
 
 use axum_test::{TestServer, TestServerConfig, Transport};
-use life_manager::{
-    LIFE_MANAGER_TERMS_VERSION, LifeManagerDeps, LifeManagerStateBuilder,
+use lifemancloud::{
+    LIFEMANCLOUD_TERMS_VERSION, LifemancloudDeps, LifemancloudStateBuilder,
     infrastructure::shared::db::{create_connection_pool_from_url, run_migrations},
 };
-use mikeyjay_server::{build_app_with_life_manager_state, build_app_with_tenant_states};
+use mikeyjay_server::{build_app_with_lifemancloud_state, build_app_with_tenant_states};
 use reqwest::{Client, ClientBuilder};
 use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
@@ -17,7 +17,7 @@ use test_tenant::{TestTenantDeps, TestTenantStateBuilder};
 
 use crate::common::docker::docker_compose_down;
 
-pub const LIFE_MANAGER_AUTH_URL: &str = "/life-manager/api/v1/auth";
+pub const LIFEMANCLOUD_AUTH_URL: &str = "/lifemancloud/api/v1/auth";
 pub const TEST_TENANT_AUTH_URL: &str = "/test-tenant/api/v1/auth";
 
 #[derive(Serialize, Deserialize)]
@@ -95,13 +95,13 @@ pub async fn run_test_with_both_tenants_and_db_setup<Setup, SetupFut, F, Fut>(
 {
     tracing::info!("Starting beforeEach setup for both tenants");
 
-    let life_manager_db = NamedTempFile::new().expect("Failed to create temp DB file");
+    let lifemancloud_db = NamedTempFile::new().expect("Failed to create temp DB file");
     let test_tenant_db = NamedTempFile::new().expect("Failed to create temp DB file");
-    let life_manager_url = life_manager_db.path().to_str().unwrap().to_string();
+    let lifemancloud_url = lifemancloud_db.path().to_str().unwrap().to_string();
     let test_tenant_url = test_tenant_db.path().to_str().unwrap().to_string();
     tracing::info!(
         "Created temp SQLite databases at {} and {}",
-        life_manager_url,
+        lifemancloud_url,
         test_tenant_url
     );
 
@@ -109,13 +109,13 @@ pub async fn run_test_with_both_tenants_and_db_setup<Setup, SetupFut, F, Fut>(
     dotenv::from_filename(&test_env_path).ok();
 
     unsafe {
-        set_var("DATABASE_URL", &life_manager_url);
+        set_var("DATABASE_URL", &lifemancloud_url);
         set_var("TEST_TENANT_DATABASE_URL", &test_tenant_url);
         set_var("APP_PUBLIC_BASE_URL", "http://localhost:8081");
     }
 
     let server =
-        build_both_tenants_app_server_with_db_setup(&life_manager_url, &test_tenant_url, db_setup)
+        build_both_tenants_app_server_with_db_setup(&lifemancloud_url, &test_tenant_url, db_setup)
             .await;
     let url = server
         .server_address()
@@ -196,15 +196,15 @@ where
     let pool = Arc::new(pool);
     db_setup(pool.clone()).await;
     tracing::info!("Building backend app...");
-    let state = LifeManagerStateBuilder::new()
-        .build(LifeManagerDeps {
+    let state = LifemancloudStateBuilder::new()
+        .build(LifemancloudDeps {
             db_pool: Some(pool.clone()),
-            ..LifeManagerDeps::default()
+            ..LifemancloudDeps::default()
         })
         .await
-        .expect("build life-manager state");
+        .expect("build lifemancloud state");
     accept_terms_for_seeded_admin(&pool).await;
-    let app = build_app_with_life_manager_state(state).await;
+    let app = build_app_with_lifemancloud_state(state).await;
     let config = TestServerConfig {
         transport: Some(Transport::HttpRandomPort),
         ..TestServerConfig::default()
@@ -215,12 +215,12 @@ where
         .server_url("/api/health")
         .expect("Failed to get server URL");
 
-    wait_for_service_to_be_ready(health_url.as_str(), "Life Manager Backend").await;
+    wait_for_service_to_be_ready(health_url.as_str(), "Lifemancloud Backend").await;
     server
 }
 
 pub async fn build_both_tenants_app_server_with_db_setup<Setup, SetupFut>(
-    life_manager_url: &str,
+    lifemancloud_url: &str,
     test_tenant_url: &str,
     db_setup: Setup,
 ) -> TestServer
@@ -231,19 +231,19 @@ where
 {
     tracing::info!("Creating SQLite connection pools for both tenants...");
 
-    let life_manager_pool =
-        create_connection_pool_from_url(life_manager_url).expect("create life-manager pool");
-    let _conn = life_manager_pool
+    let lifemancloud_pool =
+        create_connection_pool_from_url(lifemancloud_url).expect("create lifemancloud pool");
+    let _conn = lifemancloud_pool
         .get()
         .await
-        .expect("Failed to get life-manager DB connection");
-    run_migrations(&life_manager_pool)
+        .expect("Failed to get lifemancloud DB connection");
+    run_migrations(&lifemancloud_pool)
         .await
-        .expect("run life-manager migrations");
-    auth::infrastructure::db::run_migrations(&life_manager_pool)
+        .expect("run lifemancloud migrations");
+    auth::infrastructure::db::run_migrations(&lifemancloud_pool)
         .await
         .expect("run auth migrations");
-    let life_manager_pool = Arc::new(life_manager_pool);
+    let lifemancloud_pool = Arc::new(lifemancloud_pool);
 
     let test_tenant_pool =
         test_tenant::infrastructure::db::create_connection_pool_from_url(test_tenant_url)
@@ -257,17 +257,17 @@ where
         .expect("run test-tenant auth migrations");
     let test_tenant_pool = Arc::new(test_tenant_pool);
 
-    db_setup(life_manager_pool.clone(), test_tenant_pool.clone()).await;
+    db_setup(lifemancloud_pool.clone(), test_tenant_pool.clone()).await;
 
     tracing::info!("Building backend app with both tenants...");
-    let life_manager_state = LifeManagerStateBuilder::new()
-        .build(LifeManagerDeps {
-            db_pool: Some(life_manager_pool.clone()),
-            ..LifeManagerDeps::default()
+    let lifemancloud_state = LifemancloudStateBuilder::new()
+        .build(LifemancloudDeps {
+            db_pool: Some(lifemancloud_pool.clone()),
+            ..LifemancloudDeps::default()
         })
         .await
-        .expect("build life-manager state");
-    accept_terms_for_seeded_admin(&life_manager_pool).await;
+        .expect("build lifemancloud state");
+    accept_terms_for_seeded_admin(&lifemancloud_pool).await;
     let test_tenant_state = TestTenantStateBuilder::new()
         .build(TestTenantDeps {
             db_pool: Some(test_tenant_pool),
@@ -275,7 +275,7 @@ where
         })
         .await
         .expect("build test-tenant state");
-    let app = build_app_with_tenant_states(life_manager_state, test_tenant_state).await;
+    let app = build_app_with_tenant_states(lifemancloud_state, test_tenant_state).await;
     let config = TestServerConfig {
         transport: Some(Transport::HttpRandomPort),
         ..TestServerConfig::default()
@@ -286,14 +286,14 @@ where
         .server_url("/api/health")
         .expect("Failed to get server URL");
 
-    wait_for_service_to_be_ready(health_url.as_str(), "Life Manager Backend").await;
+    wait_for_service_to_be_ready(health_url.as_str(), "Lifemancloud Backend").await;
     server
 }
 
 /// The state builder seeds the admin without Terms. Only `terms_tests` needs that state, and
 /// it adds its own user. Every other suite logs in as an admin who accepted the current Terms.
 async fn accept_terms_for_seeded_admin(pool: &Arc<deadpool_diesel::sqlite::Pool>) {
-    auth::test_support::set_terms_acceptance(pool, "admin", LIFE_MANAGER_TERMS_VERSION)
+    auth::test_support::set_terms_acceptance(pool, "admin", LIFEMANCLOUD_TERMS_VERSION)
         .await
         .expect("accept terms for seeded admin");
 }
@@ -320,10 +320,10 @@ pub async fn wait_for_service_to_be_ready(url: &str, service_name: &str) {
 }
 
 pub async fn build_auth_header(server: &TestServer) -> String {
-    build_auth_header_at(server, LIFE_MANAGER_AUTH_URL).await
+    build_auth_header_at(server, LIFEMANCLOUD_AUTH_URL).await
 }
 
-/// Logs in as the seeded admin. The life-manager admin already accepted the current Terms.
+/// Logs in as the seeded admin. The lifemancloud admin already accepted the current Terms.
 pub async fn build_auth_header_at(server: &TestServer, auth_url: &str) -> String {
     let username = "admin";
     let password = "password";

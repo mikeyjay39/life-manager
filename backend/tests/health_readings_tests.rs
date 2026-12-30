@@ -4,12 +4,12 @@ mod common;
 
 use axum_test::TestServer;
 use chrono::NaiveDate;
-use life_manager::infrastructure::health::health_member_api_types::CreateHealthMemberCommandDto;
-use life_manager::infrastructure::health::health_member_dto::HealthMemberDto;
-use life_manager::infrastructure::health::health_reading_api_types::{
+use lifemancloud::infrastructure::health::health_member_api_types::CreateHealthMemberCommandDto;
+use lifemancloud::infrastructure::health::health_member_dto::HealthMemberDto;
+use lifemancloud::infrastructure::health::health_reading_api_types::{
     CreateHealthReadingCommandDto, UpdateHealthReadingCommandDto,
 };
-use life_manager::infrastructure::health::health_reading_dto::HealthReadingDto;
+use lifemancloud::infrastructure::health::health_reading_dto::HealthReadingDto;
 use reqwest::StatusCode;
 use serial_test::serial;
 use tracing_test::traced_test;
@@ -19,8 +19,8 @@ use crate::common::setup::{
     build_auth_header, build_bearer_token_with_tenant, run_test_with_test_profile,
 };
 
-const HEALTH_MEMBERS_URL: &str = "/life-manager/api/v1/health-members";
-const HEALTH_READINGS_URL: &str = "/life-manager/api/v1/health-readings";
+const HEALTH_MEMBERS_URL: &str = "/lifemancloud/api/v1/health-members";
+const HEALTH_READINGS_URL: &str = "/lifemancloud/api/v1/health-readings";
 
 #[tokio::test]
 #[serial]
@@ -69,7 +69,7 @@ async fn given_other_users_member_when_create_reading_then_404_and_nothing_store
     run_test_with_test_profile(|server: TestServer| async move {
         let auth_header = build_auth_header(&server).await;
         let member = create_member(&server, &auth_header, "Alex").await;
-        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "life-manager");
+        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "lifemancloud");
         let day = NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
 
         let res = post_reading(&server, &other_header, metric_payload(member.id, day)).await;
@@ -274,7 +274,7 @@ async fn given_other_users_reading_when_update_or_delete_then_404() {
             .json::<HealthReadingDto>()
             .await
             .expect("json");
-        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "life-manager");
+        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "lifemancloud");
 
         let put_res = put_reading(
             &server,

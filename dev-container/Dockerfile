@@ -55,7 +55,7 @@ RUN su -c 'source /usr/share/nvm/init-nvm.sh && nvm install 22 && nvm use 22' ${
 
 RUN pacman -Scc --noconfirm
 
-RUN cd /home/${USERNAME} && git clone https://github.com/mikeyjay39/life-manager
+RUN cd /home/${USERNAME} && git clone https://github.com/mikeyjay39/lifemancloud
 
 # Create directories for mounted volumes with proper ownership
 RUN mkdir -p /home/${USERNAME}/.local/share/nvim \
@@ -74,7 +74,7 @@ RUN mkdir -p /home/${USERNAME}/.local/share/nvim \
 ENV CARGO_HOME=/home/${USERNAME}/.cargo
 ENV RUSTUP_HOME=/home/${USERNAME}/.rustup
 
-RUN su -c 'cd /home/${USERNAME}/life-manager && \
+RUN su -c 'cd /home/${USERNAME}/lifemancloud && \
     rustup toolchain install stable && \
     rustup default stable &&  \
     rustup component add rust-analyzer && \

@@ -8,9 +8,9 @@ Prod vhosts are **generated** from [`tenants.prod.json`](tenants.prod.json) and 
 
 | Field | Used by nginx generator? | Purpose |
 |-------|--------------------------|---------|
-| `id` | Indirectly (validates `mountPath`) | Tenant identifier; must match frontend `tenants/<id>/` |
+| `id` | Indirectly (validates `mountPath`) | Tenant identifier; must equal the `id` in exactly one frontend `tenants/*/meta.ts` |
 | `hostname` | Yes | `server_name`, TLS cert path |
-| `aliases` | Yes | Optional extra hostnames for the same tenant. Each one gets its own vhosts and TLS cert. List each one in the `hostnames` of the frontend `meta.ts` |
+| `redirectHostnames` | Yes | Optional old hostnames. Each one sends a `301` to `hostname` with the same path and query. Each one keeps its TLS cert and ACME path. The HTTPS redirect also sends `Clear-Site-Data: "storage"`, so the browser removes what it stored for the old hostname. Do not list them in the frontend `meta.ts` |
 | `mountPath` | Yes | `location <mountPath>/api` proxy block |
 | `default` | Yes | Exactly one tenant; its cert is used on the catch-all `default_server` (unknown Host / IP-only) |
 | `scope` | **No** | Documentation for add-tenant workflow (`auth-only` \| `full`); does not change generated vhosts |
@@ -34,7 +34,7 @@ Do **not** hand-edit the generated file. [`templates/default.conf.template`](tem
 ## TLS renewal (server cron)
 
 ```cron
-0 0 * * * certbot renew --webroot -w /home/ec2-user/life-manager/nginx/certbot/webroot --quiet && docker exec life_manager_gateway nginx -s reload
+0 0 * * * certbot renew --webroot -w /home/ec2-user/lifemancloud/nginx/certbot/webroot --quiet && docker exec lifemancloud_gateway nginx -s reload
 ```
 
 Set `LETSENCRYPT_EMAIL` in `.prod.env`.
@@ -58,7 +58,7 @@ flowchart TD
   junk -->|no| api{API location?}
   api -->|yes| rate{Under rate limit?}
   rate -->|no| tooMany[429]
-  rate -->|yes| backend[Proxy to life-manager]
+  rate -->|yes| backend[Proxy to lifemancloud]
   api -->|no| frontend[Proxy to frontend]
 ```
 

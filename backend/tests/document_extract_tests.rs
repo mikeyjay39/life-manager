@@ -9,8 +9,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use deadpool_diesel::sqlite::Pool;
 use diesel::RunQueryDsl;
-use life_manager::infrastructure::document::document_dto::DocumentDto;
-use life_manager::infrastructure::document::document_extraction_api_types::{
+use lifemancloud::infrastructure::document::document_dto::DocumentDto;
+use lifemancloud::infrastructure::document::document_extraction_api_types::{
     ExtractDocumentResponseDto, ExtractedDocumentFieldsDto, ExtractionLimitsDto,
 };
 use lopdf::{Document as PdfDocument, Object, Stream, dictionary};
@@ -25,9 +25,9 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 use crate::common::captured_logs::CapturedLogs;
 use crate::common::setup::{build_auth_header, run_test_with_test_profile_and_db_setup};
 
-const EXTRACT_URL: &str = "/life-manager/api/v1/documents/extract";
-const LIMITS_URL: &str = "/life-manager/api/v1/documents/extract/limits";
-const DOCUMENTS_URL: &str = "/life-manager/api/v1/documents";
+const EXTRACT_URL: &str = "/lifemancloud/api/v1/documents/extract";
+const LIMITS_URL: &str = "/lifemancloud/api/v1/documents/extract/limits";
+const DOCUMENTS_URL: &str = "/lifemancloud/api/v1/documents";
 const CLOUDFLARE_PATH: &str = "/accounts/test-account/ai/run/@cf/test/model";
 const TEST_API_TOKEN: &str = "test-token";
 const HELLO_WORLD_PDF: &[u8] = include_bytes!("resources/hello_world.pdf");
@@ -260,7 +260,7 @@ fn build_scanned_pdf(pages: u32, with_images: bool) -> Vec<u8> {
     bytes
 }
 
-// No `traced_test`: its global subscriber would hide the life_manager log line.
+// No `traced_test`: its global subscriber would hide the lifemancloud log line.
 #[tokio::test]
 #[serial]
 async fn given_jpeg_when_extract_then_200_with_fields_and_no_document_stored() {

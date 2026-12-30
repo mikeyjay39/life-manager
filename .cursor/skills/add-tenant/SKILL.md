@@ -1,7 +1,7 @@
 ---
 name: add-tenant
 description: >-
-  Add a new product tenant to life-manager (backend TenantMount, frontend
+  Add a new product tenant to Lifemancloud (backend TenantMount, frontend
   registry, nginx TLS routing, committed generated nginx config). Use when
   adding a tenant, second tenant, multitenancy pilot, or prod subdomain like
   foo.jeszenka.com. Requires DNS A record already configured by the user.
@@ -60,7 +60,7 @@ Add to [`nginx/tenants.prod.json`](nginx/tenants.prod.json):
 }
 ```
 
-Only **one** tenant may have `"default": true` (life-manager). That tenant’s cert is used on the nginx catch-all `default_server` (unknown Host / IP-only → `444`); named tenant vhosts are not `default_server`.
+Only **one** tenant may have `"default": true` (`lifemancloud`). That tenant’s cert is used on the nginx catch-all `default_server` (unknown Host / IP-only → `444`); named tenant vhosts are not `default_server`.
 
 ### 2. Backend
 
@@ -69,7 +69,7 @@ Follow existing patterns:
 | Scope | Reference |
 |-------|-----------|
 | `auth-only` | [`backend/libs/test-tenant/`](backend/libs/test-tenant/) |
-| `full` | [`backend/libs/life-manager/`](backend/libs/life-manager/) |
+| `full` | [`backend/libs/lifemancloud/`](backend/libs/lifemancloud/) |
 
 Wire mount in [`backend/src/lib.rs`](backend/src/lib.rs). Add workspace member in [`backend/Cargo.toml`](backend/Cargo.toml).
 
@@ -77,7 +77,7 @@ Env var naming: `<TENANT_ID_UPPER>_DATABASE_URL` or reuse `TEST_TENANT_DATABASE_
 
 ### 3. Frontend
 
-Mirror [`frontend/tenants/test-tenant/`](frontend/tenants/test-tenant/) or life-manager for `full` scope.
+Mirror [`frontend/tenants/test-tenant/`](frontend/tenants/test-tenant/) or `lifemancloud` for `full` scope.
 
 **Required in `meta.ts`:**
 
@@ -112,7 +112,7 @@ The script validates hostnames against frontend `meta.ts` and `mountPath === /<i
 Renewal: host cron (not in repo):
 
 ```cron
-0 0 * * * certbot renew --webroot -w /home/ec2-user/life-manager/nginx/certbot/webroot --quiet && docker exec life_manager_gateway nginx -s reload
+0 0 * * * certbot renew --webroot -w /home/ec2-user/lifemancloud/nginx/certbot/webroot --quiet && docker exec lifemancloud_gateway nginx -s reload
 ```
 
 Requires `LETSENCRYPT_EMAIL` in `.prod.env`.

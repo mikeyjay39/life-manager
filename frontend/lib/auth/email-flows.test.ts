@@ -19,7 +19,7 @@ describe('email-flows', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetApiClientConfig();
-    configureApiClient({ apiV1Prefix: '/life-manager/api/v1' });
+    configureApiClient({ apiV1Prefix: '/lifemancloud/api/v1' });
   });
 
   it('given valid token when verifyEmailToken then posts verify-email body', async () => {

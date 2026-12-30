@@ -6,18 +6,18 @@
 # Slot N → APP_PORT=3000+N, FRONTEND_PORT=8080+N (N = 0..31).
 # Claims live under a per-user cache dir so two worktrees cannot pick the same
 # free ports while cargo build has not bound them yet.
-# At most LIFE_MANAGER_MAX_PARALLEL_DEV_STACKS (default 2) live claims may exist.
+# At most LIFEMANCLOUD_MAX_PARALLEL_DEV_STACKS (default 2) live claims may exist.
 # Control-agent reads the slot with: grep -oP 'for slot \K[0-9]+' .env.tilt.ports
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$REPO_ROOT/.env.tilt.ports"
 MAX_SLOT="${DEV_PORT_MAX_SLOT:-31}"
-MAX_PARALLEL_DEV_STACKS="${LIFE_MANAGER_MAX_PARALLEL_DEV_STACKS:-2}"
+MAX_PARALLEL_DEV_STACKS="${LIFEMANCLOUD_MAX_PARALLEL_DEV_STACKS:-2}"
 FORCE="${1:-}"
 CLAIM_UID="${UID:-$(id -u)}"
-DEFAULT_CLAIM_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/life-manager/dev-port-claims"
-CLAIM_DIR="${LIFE_MANAGER_PORT_CLAIM_DIR:-$DEFAULT_CLAIM_DIR}"
+DEFAULT_CLAIM_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/lifemancloud/dev-port-claims"
+CLAIM_DIR="${LIFEMANCLOUD_PORT_CLAIM_DIR:-$DEFAULT_CLAIM_DIR}"
 LOCK_FILE="${CLAIM_DIR}/allocate.lock"
 # Set when --force clears this worktree's existing claim so re-slot stays allowed.
 REPLACING_OWN_STACK=0
@@ -135,7 +135,7 @@ assert_may_allocate_new_stack() {
   fi
   echo "Error: already ${live} live host dev stack claim(s); max is ${MAX_PARALLEL_DEV_STACKS}." >&2
   echo "Free a worktree or claim before starting another full stack." >&2
-  echo "Override only when needed: LIFE_MANAGER_MAX_PARALLEL_DEV_STACKS=<n>" >&2
+  echo "Override only when needed: LIFEMANCLOUD_MAX_PARALLEL_DEV_STACKS=<n>" >&2
   echo "Live claims:" >&2
   list_live_claim_roots >&2
   exit 1

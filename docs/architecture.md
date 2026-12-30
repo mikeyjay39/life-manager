@@ -1,6 +1,6 @@
 # Architecture
 
-Overview of the Life Manager stack: backend workspace layout, HTTP routing, production deployment, and how dev/test/prod profiles differ.
+Overview of the Lifemancloud stack: backend workspace layout, HTTP routing, production deployment, and how dev/test/prod profiles differ.
 
 ## Backend workspace
 
@@ -13,7 +13,7 @@ flowchart TB
     subgraph libs["libs/"]
       host["server-host\nAppBootstrap, TenantMount"]
       auth["auth\nJWT login, auth middleware"]
-      lm["life-manager tenant\nLifeManagerState, own DB pool"]
+      lm["lifemancloud tenant\nLifemancloudState, own DB pool"]
       tt["test-tenant pilot\nTestTenantState, own DB pool"]
     end
     tests["tests/ (integration)"]
@@ -37,12 +37,12 @@ flowchart TB
 | **`mikeyjay-server`** | HTTP server entrypoint; stateless top-level routes (`/api/health`, `/api/version`); mounts tenant routers |
 | **`server-host`** | Composition-only `AppBootstrap` and `TenantMount` trait — not Axum state |
 | **`auth`** | Authentication router and JWT helpers; mounted under each tenant's `/api/v1/auth` |
-| **`life-manager`** | Primary tenant crate: domain logic, Diesel/SQLite, Document + Health + Car APIs; owns `LifeManagerState` and `DATABASE_URL` pool |
+| **`lifemancloud`** | Primary tenant crate: domain logic, Diesel/SQLite, Document + Health + Car APIs; owns `LifemancloudState` and `DATABASE_URL` pool |
 | **`test-tenant`** | Second tenant (pilot): auth-only API; owns `TestTenantState` and `TEST_TENANT_DATABASE_URL` pool |
 
 Each tenant crate implements `TenantMount`, builds its own state (including DB pool and migrations), and registers `.with_state()` on its nested router only. The parent router has no global Axum state.
 
-Diesel migrations and schema live in **`backend/libs/life-manager/`** (see **`backend/diesel.toml`**) and **`backend/libs/auth/`** (see **`backend/libs/auth/diesel.toml`**). Life-manager startup runs life-manager migrations on its pool; auth migrations run when `AuthStateBuilder` builds auth state for that tenant.
+Diesel migrations and schema live in **`backend/libs/lifemancloud/`** (see **`backend/diesel.toml`**) and **`backend/libs/auth/`** (see **`backend/libs/auth/diesel.toml`**). Lifemancloud startup runs lifemancloud migrations on its pool; auth migrations run when `AuthStateBuilder` builds auth state for that tenant.
 
 ## Tenant domain boundaries
 
@@ -51,8 +51,8 @@ Multitenancy is **composition-based**: each product tenant is a separate Rust cr
 | Layer | Shared? | Where |
 |-------|---------|-------|
 | Auth (login, JWT, `auth_users`) | Yes | `backend/libs/auth/` — mounted per tenant |
-| Domain aggregates (Document, HealthMember, HealthReading, DoctorVisit, Car, CarMaintenanceEvent) | No (today) | `backend/libs/life-manager/` only |
-| Tenant UI (documents + Health Manager + Car Manager) | No (today) | `frontend/tenants/life-manager/` only |
+| Domain aggregates (Document, HealthMember, HealthReading, DoctorVisit, Car, CarMaintenanceEvent) | No (today) | `backend/libs/lifemancloud/` only |
+| Tenant UI (documents + Health Manager + Car Manager) | No (today) | `frontend/tenants/lifemancloud/` only |
 
 ```mermaid
 flowchart LR
@@ -60,14 +60,14 @@ flowchart LR
     authCrate["auth"]
   end
   subgraph tenants["Tenant crates"]
-    lm["life-manager\nauth + documents + health + car"]
+    lm["lifemancloud\nauth + documents + health + car"]
     tt["test-tenant\nauth only"]
   end
   authCrate --> lm
   authCrate --> tt
 ```
 
-### Health domain (life-manager)
+### Health domain (lifemancloud)
 
 | Aggregate | Owner | Notes |
 |-----------|-------|--------|
@@ -77,9 +77,9 @@ flowchart LR
 
 **Units policy:** the backend stores metric fields only. Imperial display and conversion live in the frontend (`frontend/lib/health/units.ts` and the Health reading form). Do not add imperial fields to the HTTP API.
 
-**UI:** manage HealthMembers, readings, charts, and doctor visits on `HealthScreen` (life-manager only).
+**UI:** manage HealthMembers, readings, charts, and doctor visits on `HealthScreen` (lifemancloud only).
 
-### Car domain (life-manager)
+### Car domain (lifemancloud)
 
 | Aggregate | Owner | Notes |
 |-----------|-------|--------|
@@ -88,12 +88,12 @@ flowchart LR
 
 **Document coupling:** store UUID refs only. Do not import Document tables or handlers into Car domain code beyond ownership checks at the application boundary.
 
-**UI:** manage Cars, maintenance history, and charts on `CarScreen` (life-manager only). Not on Home/Documents.
+**UI:** manage Cars, maintenance history, and charts on `CarScreen` (lifemancloud only). Not on Home/Documents.
 
 **Rules:**
 
-- Adding a tenant does **not** copy life-manager routes or UI. The new crate must explicitly wire the routes and state it needs (see `life_manager_tenant.rs` vs `test_tenant.rs`).
-- A `full` entry in [`nginx/tenants.prod.json`](../nginx/tenants.prod.json) means “mirror life-manager when authoring the tenant by hand” — not automatic inclusion of documents. See [nginx/README.md](../nginx/README.md#tenantsprodjson-fields) for which registry fields nginx actually reads.
+- Adding a tenant does **not** copy lifemancloud routes or UI. The new crate must explicitly wire the routes and state it needs (see `lifemancloud_tenant.rs` vs `test_tenant.rs`).
+- A `full` entry in [`nginx/tenants.prod.json`](../nginx/tenants.prod.json) means “mirror lifemancloud when authoring the tenant by hand” — not automatic inclusion of documents. See [nginx/README.md](../nginx/README.md#tenantsprodjson-fields) for which registry fields nginx actually reads.
 - Procedural checklist for new tenants: [`.cursor/skills/add-tenant/SKILL.md`](../.cursor/skills/add-tenant/SKILL.md).
 
 ## HTTP routing
@@ -107,21 +107,21 @@ flowchart LR
   end
 
   subgraph gateway["nginx gateway (prod)"]
-    loc1["/life-manager/api/*"]
+    loc1["/lifemancloud/api/*"]
     loc1b["/test-tenant/api/*"]
     loc2["/api/health, /api/version"]
     loc3["/ → static frontend"]
   end
 
   subgraph server["mikeyjay-server (Axum)"]
-    r1["/life-manager\nLifeManagerTenant::mount()"]
+    r1["/lifemancloud\nLifemancloudTenant::mount()"]
     r1b["/test-tenant\nTestTenant::mount()"]
-    r2["/api/v1\nauth + documents + health + car\n.with_state(LifeManagerState)"]
+    r2["/api/v1\nauth + documents + health + car\n.with_state(LifemancloudState)"]
     r2b["/api/v1\nauth only\n.with_state(TestTenantState)"]
     r3["/api/health, /api/version\n(stateless top-level)"]
   end
 
-  fe -->|"same-origin /life-manager/api/v1/..."| loc1
+  fe -->|"same-origin /lifemancloud/api/v1/..."| loc1
   fe -->|"same-origin /test-tenant/api/v1/..."| loc1b
   loc1 --> r1 --> r2
   loc1b --> r1b --> r2b
@@ -132,24 +132,24 @@ flowchart LR
 
 | Public path | Handler |
 |-------------|---------|
-| `/life-manager/api/v1/auth/login` | `auth` crate — login |
-| `/life-manager/api/v1/auth/terms/accept` | `auth` crate — accept the current Terms and get a JWT |
-| `/life-manager/api/v1/documents` | `life-manager` — list / create documents |
-| `/life-manager/api/v1/documents/{id}` | `life-manager` — get document by UUID |
-| `/life-manager/api/v1/documents/extract` | `life-manager` — read Document fields from a file through Cloudflare Workers AI |
-| `/life-manager/api/v1/documents/extract/limits` | `life-manager` — extraction limits and units left today |
-| `/life-manager/api/v1/health-members` | `life-manager` — list / create HealthMembers |
-| `/life-manager/api/v1/health-members/{id}` | `life-manager` — get / update HealthMember |
-| `/life-manager/api/v1/health-members/{id}/deactivate` | `life-manager` — soft-deactivate |
-| `/life-manager/api/v1/health-readings` | `life-manager` — list / create HealthReadings (metric) |
-| `/life-manager/api/v1/health-readings/{id}` | `life-manager` — update / delete HealthReading |
-| `/life-manager/api/v1/doctor-visits` | `life-manager` — list / create DoctorVisits |
-| `/life-manager/api/v1/doctor-visits/{id}` | `life-manager` — get / update / delete DoctorVisit |
-| `/life-manager/api/v1/cars` | `life-manager` — list / create Cars |
-| `/life-manager/api/v1/cars/{id}` | `life-manager` — get / update / delete Car |
-| `/life-manager/api/v1/cars/{id}/deactivate` | `life-manager` — soft-deactivate Car |
-| `/life-manager/api/v1/car-maintenance-events` | `life-manager` — list / create CarMaintenanceEvents |
-| `/life-manager/api/v1/car-maintenance-events/{id}` | `life-manager` — get / update / delete CarMaintenanceEvent |
+| `/lifemancloud/api/v1/auth/login` | `auth` crate — login |
+| `/lifemancloud/api/v1/auth/terms/accept` | `auth` crate — accept the current Terms and get a JWT |
+| `/lifemancloud/api/v1/documents` | `lifemancloud` — list / create documents |
+| `/lifemancloud/api/v1/documents/{id}` | `lifemancloud` — get document by UUID |
+| `/lifemancloud/api/v1/documents/extract` | `lifemancloud` — read Document fields from a file through Cloudflare Workers AI |
+| `/lifemancloud/api/v1/documents/extract/limits` | `lifemancloud` — extraction limits and units left today |
+| `/lifemancloud/api/v1/health-members` | `lifemancloud` — list / create HealthMembers |
+| `/lifemancloud/api/v1/health-members/{id}` | `lifemancloud` — get / update HealthMember |
+| `/lifemancloud/api/v1/health-members/{id}/deactivate` | `lifemancloud` — soft-deactivate |
+| `/lifemancloud/api/v1/health-readings` | `lifemancloud` — list / create HealthReadings (metric) |
+| `/lifemancloud/api/v1/health-readings/{id}` | `lifemancloud` — update / delete HealthReading |
+| `/lifemancloud/api/v1/doctor-visits` | `lifemancloud` — list / create DoctorVisits |
+| `/lifemancloud/api/v1/doctor-visits/{id}` | `lifemancloud` — get / update / delete DoctorVisit |
+| `/lifemancloud/api/v1/cars` | `lifemancloud` — list / create Cars |
+| `/lifemancloud/api/v1/cars/{id}` | `lifemancloud` — get / update / delete Car |
+| `/lifemancloud/api/v1/cars/{id}/deactivate` | `lifemancloud` — soft-deactivate Car |
+| `/lifemancloud/api/v1/car-maintenance-events` | `lifemancloud` — list / create CarMaintenanceEvents |
+| `/lifemancloud/api/v1/car-maintenance-events/{id}` | `lifemancloud` — get / update / delete CarMaintenanceEvent |
 | `/test-tenant/api/v1/auth/login` | `auth` crate — login (test-tenant pilot) |
 | `/test-tenant/api/v1/auth/protected` | `auth` crate — auth smoke test (test-tenant pilot) |
 | `/api/health` | Top-level — liveness |
@@ -161,7 +161,7 @@ Full request/response notes: [agents/api.md](agents/api.md). The v1 API prefix i
 
 ## Auth and Terms of Service
 
-Tenants with a Terms policy (today life-manager) gate signup and login on the current Terms version. The test-tenant has no Terms. The JWT has no Terms claim. API detail: [agents/api.md](agents/api.md#auth). Steps to change the Terms: [development_faq.md](development_faq.md#terms-of-service).
+Tenants with a Terms policy (today lifemancloud) gate signup and login on the current Terms version. The test-tenant has no Terms. The JWT has no Terms claim. API detail: [agents/api.md](agents/api.md#auth). Steps to change the Terms: [development_faq.md](development_faq.md#terms-of-service).
 
 ```mermaid
 sequenceDiagram
@@ -200,7 +200,7 @@ flowchart TB
   browser["Browser / mobile"]
   gateway["gateway (nginx)\n:NGINX_PORT"]
   frontend["frontend (static Expo web)\n:FRONTEND_PORT"]
-  api["life-manager (Rust API)\n:APP_PORT"]
+  api["lifemancloud (Rust API)\n:APP_PORT"]
   db[("SQLite\nbackend/data")]
   alloy["alloy (log shipper)"]
   grafanaCloud["Grafana Cloud Loki"]
@@ -208,7 +208,7 @@ flowchart TB
 
   browser --> gateway
   gateway -->|"/"| frontend
-  gateway -->|"/life-manager/api, /test-tenant/api, /api"| api
+  gateway -->|"/lifemancloud/api, /test-tenant/api, /api"| api
   api --> db
   api -->|"HTTPS, document extract only"| workersAi
   gateway -->|"stdout"| alloy
@@ -257,13 +257,13 @@ sequenceDiagram
   GH->>GH: frontend, backend, integration, e2e, backup tests
   GH->>GH: paths-filter backend frontend nginx observability
   opt backend changed
-    GH->>ECR: push life-manager-backend latest and sha
+    GH->>ECR: push lifemancloud-backend latest and sha
   end
   opt frontend changed
-    GH->>ECR: push life-manager-frontend latest and sha
+    GH->>ECR: push lifemancloud-frontend latest and sha
   end
   opt gateway changed
-    GH->>ECR: push life-manager-gateway latest and sha
+    GH->>ECR: push lifemancloud-gateway latest and sha
   end
   opt alloy changed
     GH->>ECR: push alloy latest and sha
@@ -275,7 +275,7 @@ sequenceDiagram
   LS->>LS: sudo tools/backup/install.sh (last step)
 ```
 
-Image URLs are set in **`.prod.env`** at the repo root (`LIFE_MANAGER_*_IMAGE`). The deploy script is [`scripts/deploy-prod-lightsail.sh`](../scripts/deploy-prod-lightsail.sh). The gateway is always recreated after `up -d` so nginx re-resolves fresh upstream container IPs (avoids 502 when only backend/frontend images change).
+Each image has a default ECR URL in [`docker-compose.yml`](../docker-compose.yml). A `LIFEMANCLOUD_*_IMAGE` variable overrides it. To move an existing server to these names, use the [rename runbook](runbooks/rename-prod-to-lifemancloud.md). The deploy script is [`scripts/deploy-prod-lightsail.sh`](../scripts/deploy-prod-lightsail.sh). The gateway is always recreated after `up -d` so nginx re-resolves fresh upstream container IPs (avoids 502 when only backend/frontend images change).
 
 ## Dev, test, and prod profiles
 
@@ -293,7 +293,7 @@ flowchart TB
 
   subgraph dockerDev["docker-dev profile"]
     dd_compose["Compose: docker-dev profile"]
-    dd_be["life_manager_dev\ncargo run + baked source"]
+    dd_be["lifemancloud_dev\ncargo run + baked source"]
     dd_fe["frontend_dev\nExpo development target"]
     dd_env[".dev.env"]
     dd_compose --> dd_be
@@ -311,8 +311,8 @@ flowchart TB
   subgraph prod["prod profile"]
     prod_gw["Entry: gateway :NGINX_PORT (80)"]
     prod_fe["frontend container (static)"]
-    prod_be["life-manager container\n:APP_PORT"]
-    prod_url["API URL: same origin as gateway\n(relative /life-manager/api/v1/...)"]
+    prod_be["lifemancloud container\n:APP_PORT"]
+    prod_url["API URL: same origin as gateway\n(relative /lifemancloud/api/v1/...)"]
     prod_gw --> prod_fe
     prod_gw --> prod_be
     prod_fe --> prod_url
@@ -322,8 +322,8 @@ flowchart TB
 | Profile | Backend | Frontend | Compose services | Typical API base |
 |---------|---------|----------|------------------|------------------|
 | **dev** | Host **`cargo run`** | Host Expo | *(none)* | `http://localhost:3000` |
-| **docker-dev** | Container **`life_manager_dev`** | Container **`frontend_dev`** | `life_manager_dev`, `frontend_dev`, `alloy` | `http://localhost:3000` |
+| **docker-dev** | Container **`lifemancloud_dev`** | Container **`frontend_dev`** | `lifemancloud_dev`, `frontend_dev`, `alloy` | `http://localhost:3000` |
 | **test** | **`cargo build`** only | Host Expo | *(none)* | N/A (integration tests spin up the app) |
-| **prod** | Container **`life-manager`** | Container **`frontend`** via **`gateway`** | `life-manager`, `frontend`, `gateway`, `alloy` | Same origin as gateway (empty **`EXPO_PUBLIC_API_BASE_URL`**) |
+| **prod** | Container **`lifemancloud`** | Container **`frontend`** via **`gateway`** | `lifemancloud`, `frontend`, `gateway`, `alloy` | Same origin as gateway (empty **`EXPO_PUBLIC_API_BASE_URL`**) |
 
 More detail: [`README.md`](../README.md) (how to run), [`development_faq.md`](development_faq.md) (API URLs, mobile, TLS).

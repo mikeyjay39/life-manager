@@ -26,7 +26,7 @@ cd "$REPO_ROOT"
 # Host bind mounts can diverge under docker-from-dev-container, so clear both.
 if [[ -n "${EMAIL_CAPTURE_DIR:-}" ]]; then
   docker compose -f "$COMPOSE_FILE" --env-file "$ENV_PATH" --profile docker-dev \
-    exec -T life_manager_dev sh -c "rm -rf -- '${EMAIL_CAPTURE_DIR}'" 2>/dev/null \
+    exec -T lifemancloud_dev sh -c "rm -rf -- '${EMAIL_CAPTURE_DIR}'" 2>/dev/null \
     || true
   echo "Cleared container capture dir ${EMAIL_CAPTURE_DIR}"
 fi

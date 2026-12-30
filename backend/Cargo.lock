@@ -1886,7 +1886,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "life-manager"
+name = "lifemancloud"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -2070,7 +2070,7 @@ dependencies = [
  "image",
  "imageproc",
  "jsonwebtoken",
- "life-manager",
+ "lifemancloud",
  "lopdf",
  "once_cell",
  "reqwest",

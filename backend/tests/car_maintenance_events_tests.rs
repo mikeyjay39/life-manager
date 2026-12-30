@@ -4,14 +4,14 @@ mod common;
 
 use axum_test::TestServer;
 use chrono::{NaiveDate, Utc};
-use life_manager::infrastructure::car::car_api_types::CreateCarCommandDto;
-use life_manager::infrastructure::car::car_dto::CarDto;
-use life_manager::infrastructure::car::car_maintenance_event_api_types::{
+use lifemancloud::infrastructure::car::car_api_types::CreateCarCommandDto;
+use lifemancloud::infrastructure::car::car_dto::CarDto;
+use lifemancloud::infrastructure::car::car_maintenance_event_api_types::{
     CreateCarMaintenanceEventCommandDto, UpdateCarMaintenanceEventCommandDto,
 };
-use life_manager::infrastructure::car::car_maintenance_event_dto::CarMaintenanceEventDto;
-use life_manager::infrastructure::document::document_api_types::CreateDocumentCommandDto;
-use life_manager::infrastructure::document::document_dto::DocumentDto;
+use lifemancloud::infrastructure::car::car_maintenance_event_dto::CarMaintenanceEventDto;
+use lifemancloud::infrastructure::document::document_api_types::CreateDocumentCommandDto;
+use lifemancloud::infrastructure::document::document_dto::DocumentDto;
 use reqwest::StatusCode;
 use serial_test::serial;
 use tracing_test::traced_test;
@@ -21,9 +21,9 @@ use crate::common::setup::{
     build_auth_header, build_bearer_token_with_tenant, run_test_with_test_profile,
 };
 
-const CARS_URL: &str = "/life-manager/api/v1/cars";
-const EVENTS_URL: &str = "/life-manager/api/v1/car-maintenance-events";
-const DOCUMENTS_URL: &str = "/life-manager/api/v1/documents";
+const CARS_URL: &str = "/lifemancloud/api/v1/cars";
+const EVENTS_URL: &str = "/lifemancloud/api/v1/car-maintenance-events";
+const DOCUMENTS_URL: &str = "/lifemancloud/api/v1/documents";
 
 fn day(y: i32, m: u32, d: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(y, m, d).unwrap()
@@ -119,7 +119,7 @@ async fn given_other_users_event_when_get_then_404() {
         let auth_header = build_auth_header(&server).await;
         let car = create_car(&server, &auth_header).await;
         let created = create_event(&server, &auth_header, car.id, day(2026, 1, 15)).await;
-        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "life-manager");
+        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "lifemancloud");
 
         let res = get_event(&server, &other_header, created.id).await;
         assert_eq!(res.status(), StatusCode::NOT_FOUND);
@@ -261,7 +261,7 @@ async fn given_owned_document_when_create_with_document_id_then_201() {
 async fn given_other_users_document_when_create_then_400() {
     run_test_with_test_profile(|server: TestServer| async move {
         let auth_header = build_auth_header(&server).await;
-        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "life-manager");
+        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "lifemancloud");
         let car = create_car(&server, &auth_header).await;
         let other_doc = create_document(&server, &other_header, "Other Receipt").await;
         let mut payload = event_payload(car.id, day(2026, 1, 15));
@@ -408,7 +408,7 @@ async fn given_other_users_event_when_update_then_404() {
         let auth_header = build_auth_header(&server).await;
         let car = create_car(&server, &auth_header).await;
         let created = create_event(&server, &auth_header, car.id, day(2026, 1, 15)).await;
-        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "life-manager");
+        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "lifemancloud");
 
         let res = put_event(
             &server,
@@ -490,7 +490,7 @@ async fn given_other_users_event_when_delete_then_404() {
         let auth_header = build_auth_header(&server).await;
         let car = create_car(&server, &auth_header).await;
         let created = create_event(&server, &auth_header, car.id, day(2026, 1, 15)).await;
-        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "life-manager");
+        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "lifemancloud");
 
         let res = delete_event(&server, &other_header, created.id).await;
         assert_eq!(res.status(), StatusCode::NOT_FOUND);

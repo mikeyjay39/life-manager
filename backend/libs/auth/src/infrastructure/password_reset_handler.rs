@@ -85,13 +85,13 @@ mod tests {
             std::env::set_var("ADMIN_USERNAME", "admin");
             std::env::set_var("ADMIN_PASSWORD", "password");
             std::env::set_var("EMAIL_PROVIDER", "log");
-            std::env::set_var("APP_PUBLIC_BASE_URL", "https://life-manager.jeszenka.com");
+            std::env::set_var("APP_PUBLIC_BASE_URL", "https://lifemancloud.com");
         });
     }
 
     async fn given_auth_state() -> AuthState {
         AuthStateBuilder::new()
-            .build(Tenant::new("life-manager"), test_pool())
+            .build(Tenant::new("lifemancloud"), test_pool())
             .await
             .expect("build auth state")
     }
@@ -103,11 +103,11 @@ mod tests {
         // Given
         let pool = test_pool();
         let email = "reset-active@example.com";
-        insert_auth_user(&pool, email, "oldpassword", "life-manager", true)
+        insert_auth_user(&pool, email, "oldpassword", "lifemancloud", true)
             .await
             .expect("insert user");
         let auth_state = AuthStateBuilder::new()
-            .build(Tenant::new("life-manager"), pool)
+            .build(Tenant::new("lifemancloud"), pool)
             .await
             .expect("build auth state");
         let req = PasswordResetRequestRequestDto {
@@ -154,16 +154,16 @@ mod tests {
             &pool,
             "confirm-user@example.com",
             "oldpassword",
-            "life-manager",
+            "lifemancloud",
             true,
         )
         .await
         .expect("insert user");
-        let raw = issue_password_reset_token(&pool, user_id, "life-manager")
+        let raw = issue_password_reset_token(&pool, user_id, "lifemancloud")
             .await
             .expect("issue token");
         let auth_state = AuthStateBuilder::new()
-            .build(Tenant::new("life-manager"), pool)
+            .build(Tenant::new("lifemancloud"), pool)
             .await
             .expect("build auth state");
 

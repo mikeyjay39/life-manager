@@ -41,7 +41,7 @@ async function documentsWithTitle(
 ): Promise<ListedDocument[]> {
   const query = new URLSearchParams({ title_contains: title });
   const response = await fetch(
-    `${apiBaseUrl()}/life-manager/api/v1/documents?${query}`,
+    `${apiBaseUrl()}/lifemancloud/api/v1/documents?${query}`,
     {
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
     }

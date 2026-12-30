@@ -13,11 +13,11 @@ import {
   isManagerRouteActive,
   resolveRegisteredManagerMenuItems,
   type ManagerIconName,
-} from '@/tenants/life-manager/manager-registry';
+} from '@/tenants/lifemancloud/manager-registry';
 import {
   MANAGER_MENU_ICON_SIZE,
   createManagerMenuItemChrome,
-} from '@/tenants/life-manager/manager-nav-chrome';
+} from '@/tenants/lifemancloud/manager-nav-chrome';
 
 type MenuIcon = 'house.fill' | ManagerIconName | 'rectangle.portrait.and.arrow.right';
 
@@ -31,7 +31,7 @@ type MenuItem = {
 };
 
 /**
- * Top app menu. Manager links come from the life-manager registry when registered.
+ * Top app menu. Manager links come from the lifemancloud registry when registered.
  * Always keeps Home and Log Out. test-tenant has no optional screens → Home + Log Out only.
  *
  * Follow-up: if many managers crowd this bar, consider a compact overflow control.

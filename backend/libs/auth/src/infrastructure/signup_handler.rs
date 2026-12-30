@@ -102,7 +102,7 @@ mod tests {
     async fn given_valid_signup_when_creating_user_then_returns_created() {
         init_test_env();
         // Given
-        let auth_state = given_auth_state("life-manager").await;
+        let auth_state = given_auth_state("lifemancloud").await;
         let req = SignupRequestDto {
             email: "new-user@example.com".to_string(),
             password: "password123".to_string(),
@@ -124,7 +124,7 @@ mod tests {
         // Given
         let auth_state = AuthStateBuilder::new()
             .with_terms_policy(TermsPolicy::new(CURRENT_TERMS_VERSION))
-            .build(Tenant::new("life-manager"), test_pool())
+            .build(Tenant::new("lifemancloud"), test_pool())
             .await
             .expect("build auth state");
         let req = SignupRequestDto {
@@ -237,7 +237,7 @@ mod tests {
                 Arc::new(PrincipalLoginService {
                     principal_repository: Arc::new(PrincipalOrmCollection::new(pool.clone())),
                     password_hasher: Arc::new(ArgonPasswordHasher),
-                    tenant: Tenant::new("life-manager"),
+                    tenant: Tenant::new("lifemancloud"),
                     terms_policy: Some(TermsPolicy::new(CURRENT_TERMS_VERSION)),
                 }),
                 Arc::new(PrincipalSignupService {
@@ -246,7 +246,7 @@ mod tests {
                     email_token_service: email_token_service.clone(),
                     email_sender: email_sender.clone(),
                     app_public_base_url: Some("http://localhost:8081".to_string()),
-                    tenant: Tenant::new("life-manager"),
+                    tenant: Tenant::new("lifemancloud"),
                     terms_policy: Some(TermsPolicy::new(CURRENT_TERMS_VERSION)),
                 }),
                 Arc::new(PrincipalVerifyEmailService {
@@ -255,7 +255,7 @@ mod tests {
                 }),
                 Arc::new(UnusedPasswordResetService),
                 None,
-                Tenant::new("life-manager"),
+                Tenant::new("lifemancloud"),
             )),
             pool,
             email_sender,

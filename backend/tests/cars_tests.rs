@@ -3,10 +3,10 @@
 mod common;
 
 use axum_test::TestServer;
-use life_manager::infrastructure::car::car_api_types::{CreateCarCommandDto, UpdateCarCommandDto};
-use life_manager::infrastructure::car::car_dto::CarDto;
-use life_manager::infrastructure::document::document_api_types::CreateDocumentCommandDto;
-use life_manager::infrastructure::document::document_dto::DocumentDto;
+use lifemancloud::infrastructure::car::car_api_types::{CreateCarCommandDto, UpdateCarCommandDto};
+use lifemancloud::infrastructure::car::car_dto::CarDto;
+use lifemancloud::infrastructure::document::document_api_types::CreateDocumentCommandDto;
+use lifemancloud::infrastructure::document::document_dto::DocumentDto;
 use reqwest::StatusCode;
 use serial_test::serial;
 use tracing_test::traced_test;
@@ -16,8 +16,8 @@ use crate::common::setup::{
     build_auth_header, build_bearer_token_with_tenant, run_test_with_test_profile,
 };
 
-const CARS_URL: &str = "/life-manager/api/v1/cars";
-const DOCUMENTS_URL: &str = "/life-manager/api/v1/documents";
+const CARS_URL: &str = "/lifemancloud/api/v1/cars";
+const DOCUMENTS_URL: &str = "/lifemancloud/api/v1/documents";
 const SAMPLE_VIN: &str = "1HGCM82633A004352";
 
 #[tokio::test]
@@ -189,7 +189,7 @@ async fn given_same_vin_different_users_when_create_then_201() {
         )
         .await;
 
-        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "life-manager");
+        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "lifemancloud");
         let url = server.server_url(CARS_URL).expect("url").to_string();
         let res = reqwest::Client::new()
             .post(url)
@@ -261,7 +261,7 @@ async fn given_owned_document_when_link_insurance_then_200() {
 async fn given_other_users_document_when_link_insurance_then_400() {
     run_test_with_test_profile(|server: TestServer| async move {
         let auth_header = build_auth_header(&server).await;
-        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "life-manager");
+        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "lifemancloud");
         let other_doc = create_document(&server, &other_header, "Other Insurance").await;
         let car = create_car(&server, &auth_header, "Toyota", "Corolla", 2020, None, None).await;
 
@@ -401,7 +401,7 @@ async fn given_other_users_car_when_update_deactivate_or_delete_then_404() {
         let auth_header = build_auth_header(&server).await;
         let created =
             create_car(&server, &auth_header, "Toyota", "Corolla", 2020, None, None).await;
-        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "life-manager");
+        let other_header = build_bearer_token_with_tenant(Uuid::new_v4(), "lifemancloud");
 
         let update_url = server
             .server_url(&format!("{}/{}", CARS_URL, created.id))

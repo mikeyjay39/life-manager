@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { adminCredentials, apiBaseUrl, frontendUrl } from '../helpers/env';
-import { LIFE_MANAGER_TERMS_VERSION } from '../helpers/terms';
+import { LIFEMANCLOUD_TERMS_VERSION } from '../helpers/terms';
 import { screenshotProof, visibleLabel } from '../helpers/ui';
 
 /**
@@ -27,7 +27,7 @@ test.describe('auth Terms gate', () => {
     const { username, password } = adminCredentials();
 
     // When
-    const response = await request.post(`${apiBaseUrl()}/life-manager/api/v1/auth/login`, {
+    const response = await request.post(`${apiBaseUrl()}/lifemancloud/api/v1/auth/login`, {
       data: { username, password },
     });
 
@@ -35,7 +35,7 @@ test.describe('auth Terms gate', () => {
     expect(response.status()).toBe(403);
     const body = (await response.json()) as Record<string, unknown>;
     expect(body.error).toBe('terms_acceptance_required');
-    expect(body.current_terms_version).toBe(LIFE_MANAGER_TERMS_VERSION);
+    expect(body.current_terms_version).toBe(LIFEMANCLOUD_TERMS_VERSION);
     expect(body).not.toHaveProperty('token');
   });
 

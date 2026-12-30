@@ -80,7 +80,7 @@ Protected document routes need `Authorization: Bearer <token>`.
 
 ```bash
 APP_PORT="${APP_PORT:-3000}"
-curl -sS -X POST "http://127.0.0.1:${APP_PORT}/life-manager/api/v1/auth/login" \
+curl -sS -X POST "http://127.0.0.1:${APP_PORT}/lifemancloud/api/v1/auth/login" \
   -H 'Content-Type: application/json' \
   -d '{"username":"<email>","password":"<password>"}'
 ```
@@ -101,7 +101,7 @@ Replace `TOKEN` and IDs as needed. Full route list: [docs/agents/api.md](../../.
 
 ```bash
 APP_PORT="${APP_PORT:-3000}"
-BASE="http://127.0.0.1:${APP_PORT}/life-manager/api/v1"
+BASE="http://127.0.0.1:${APP_PORT}/lifemancloud/api/v1"
 
 # Auth smoke
 curl -sS -H "Authorization: Bearer TOKEN" "$BASE/auth/protected"

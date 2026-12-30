@@ -9,13 +9,13 @@ use crate::common::setup::{
 };
 use auth::test_support;
 use axum_test::TestServer;
-use life_manager::LIFE_MANAGER_TERMS_VERSION;
+use lifemancloud::LIFEMANCLOUD_TERMS_VERSION;
 use reqwest::{ClientBuilder, Error, Response, StatusCode};
 use serial_test::serial;
 use tracing_test::traced_test;
 use uuid::Uuid;
 
-const AUTH_URL: &str = "/life-manager/api/v1/auth";
+const AUTH_URL: &str = "/lifemancloud/api/v1/auth";
 
 #[derive(serde::Serialize)]
 struct PasswordResetRequestBody {
@@ -43,10 +43,10 @@ async fn given_active_user_when_requesting_reset_then_generic_success_and_token_
         move |pool| async move {
             unsafe {
                 std::env::set_var("EMAIL_PROVIDER", "log");
-                std::env::set_var("APP_PUBLIC_BASE_URL", "https://life-manager.jeszenka.com");
+                std::env::set_var("APP_PUBLIC_BASE_URL", "https://lifemancloud.com");
             }
             let user_id =
-                test_support::insert_auth_user(&pool, email, "oldpassword", "life-manager", true)
+                test_support::insert_auth_user(&pool, email, "oldpassword", "lifemancloud", true)
                     .await
                     .expect("insert user");
             *user_id_holder_clone.lock().unwrap() = Some(user_id);
@@ -86,7 +86,7 @@ async fn given_unknown_email_when_requesting_reset_then_same_success_and_no_toke
     run_test_with_test_profile(|server: TestServer| async move {
         unsafe {
             std::env::set_var("EMAIL_PROVIDER", "log");
-            std::env::set_var("APP_PUBLIC_BASE_URL", "https://life-manager.jeszenka.com");
+            std::env::set_var("APP_PUBLIC_BASE_URL", "https://lifemancloud.com");
         }
         let res = do_request(&server, "missing@example.com")
             .await
@@ -113,10 +113,10 @@ async fn given_inactive_user_when_requesting_reset_then_no_token() {
         move |pool| async move {
             unsafe {
                 std::env::set_var("EMAIL_PROVIDER", "log");
-                std::env::set_var("APP_PUBLIC_BASE_URL", "https://life-manager.jeszenka.com");
+                std::env::set_var("APP_PUBLIC_BASE_URL", "https://lifemancloud.com");
             }
             let user_id =
-                test_support::insert_auth_user(&pool, email, "oldpassword", "life-manager", false)
+                test_support::insert_auth_user(&pool, email, "oldpassword", "lifemancloud", false)
                     .await
                     .expect("insert user");
             *user_id_holder_clone.lock().unwrap() = Some(user_id);
@@ -158,16 +158,16 @@ async fn given_valid_token_when_confirming_then_password_changes_and_token_not_r
         move |pool| async move {
             unsafe {
                 std::env::set_var("EMAIL_PROVIDER", "log");
-                std::env::set_var("APP_PUBLIC_BASE_URL", "https://life-manager.jeszenka.com");
+                std::env::set_var("APP_PUBLIC_BASE_URL", "https://lifemancloud.com");
             }
             let user_id =
-                test_support::insert_auth_user(&pool, email, old_password, "life-manager", true)
+                test_support::insert_auth_user(&pool, email, old_password, "lifemancloud", true)
                     .await
                     .expect("insert user");
-            test_support::set_terms_acceptance(&pool, email, LIFE_MANAGER_TERMS_VERSION)
+            test_support::set_terms_acceptance(&pool, email, LIFEMANCLOUD_TERMS_VERSION)
                 .await
                 .expect("accept terms");
-            let raw = test_support::issue_password_reset_token(&pool, user_id, "life-manager")
+            let raw = test_support::issue_password_reset_token(&pool, user_id, "lifemancloud")
                 .await
                 .expect("issue token");
             *token_holder_clone.lock().unwrap() = Some(raw);
@@ -215,12 +215,12 @@ async fn given_bad_token_when_confirming_then_errors_and_hash_unchanged() {
         move |pool| async move {
             unsafe {
                 std::env::set_var("EMAIL_PROVIDER", "log");
-                std::env::set_var("APP_PUBLIC_BASE_URL", "https://life-manager.jeszenka.com");
+                std::env::set_var("APP_PUBLIC_BASE_URL", "https://lifemancloud.com");
             }
-            test_support::insert_auth_user(&pool, email, "oldpassword", "life-manager", true)
+            test_support::insert_auth_user(&pool, email, "oldpassword", "lifemancloud", true)
                 .await
                 .expect("insert user");
-            test_support::set_terms_acceptance(&pool, email, LIFE_MANAGER_TERMS_VERSION)
+            test_support::set_terms_acceptance(&pool, email, LIFEMANCLOUD_TERMS_VERSION)
                 .await
                 .expect("accept terms");
             *pool_holder_clone.lock().unwrap() = Some(pool);

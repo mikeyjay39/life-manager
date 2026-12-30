@@ -1,4 +1,4 @@
-import type { CarMaintenanceEventDto } from '@/lib/api/generated/life-manager/CarMaintenanceEventDto';
+import type { CarMaintenanceEventDto } from '@/lib/api/generated/lifemancloud/CarMaintenanceEventDto';
 
 /** Known event_type wire values (matches API / form utils). */
 const KNOWN_EVENT_TYPES = [

@@ -1,9 +1,9 @@
 import type { TenantMeta } from '@/lib/tenant/types';
-import { lifeManagerTenantMeta } from '@/tenants/life-manager/meta';
+import { lifemancloudTenantMeta } from '@/tenants/lifemancloud/meta';
 import { testTenantMeta } from '@/tenants/test-tenant/meta';
 
 const REGISTERED_TENANT_METAS: readonly TenantMeta[] = [
-  lifeManagerTenantMeta,
+  lifemancloudTenantMeta,
   testTenantMeta,
 ];
 
@@ -21,7 +21,7 @@ for (const meta of REGISTERED_TENANT_METAS) {
   }
 }
 
-export const DEFAULT_TENANT_ID = lifeManagerTenantMeta.id;
+export const DEFAULT_TENANT_ID = lifemancloudTenantMeta.id;
 
 export function normalizeHostname(hostname: string): string {
   return hostname.trim().toLowerCase();

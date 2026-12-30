@@ -26,22 +26,22 @@ export type {
   VerifyEmailResponse,
 } from './generated';
 
-export type { ExtractDocumentErrorDto } from './generated/life-manager/ExtractDocumentErrorDto';
-export type { ExtractDocumentResponseDto } from './generated/life-manager/ExtractDocumentResponseDto';
-export type { ExtractedDocumentFieldsDto } from './generated/life-manager/ExtractedDocumentFieldsDto';
-export type { ExtractionLimitsDto } from './generated/life-manager/ExtractionLimitsDto';
+export type { ExtractDocumentErrorDto } from './generated/lifemancloud/ExtractDocumentErrorDto';
+export type { ExtractDocumentResponseDto } from './generated/lifemancloud/ExtractDocumentResponseDto';
+export type { ExtractedDocumentFieldsDto } from './generated/lifemancloud/ExtractedDocumentFieldsDto';
+export type { ExtractionLimitsDto } from './generated/lifemancloud/ExtractionLimitsDto';
 
-export type { CreateHealthReadingCommand } from './generated/life-manager/CreateHealthReadingCommand';
-export type { GetHealthReadingsQueryParams } from './generated/life-manager/GetHealthReadingsQueryParams';
-export type { HealthReadingDto } from './generated/life-manager/HealthReadingDto';
-export type { UpdateHealthReadingCommand } from './generated/life-manager/UpdateHealthReadingCommand';
+export type { CreateHealthReadingCommand } from './generated/lifemancloud/CreateHealthReadingCommand';
+export type { GetHealthReadingsQueryParams } from './generated/lifemancloud/GetHealthReadingsQueryParams';
+export type { HealthReadingDto } from './generated/lifemancloud/HealthReadingDto';
+export type { UpdateHealthReadingCommand } from './generated/lifemancloud/UpdateHealthReadingCommand';
 
-export type { CreateDoctorVisitCommand } from './generated/life-manager/CreateDoctorVisitCommand';
-export type { DoctorVisitDto } from './generated/life-manager/DoctorVisitDto';
-export type { GetDoctorVisitsQueryParams } from './generated/life-manager/GetDoctorVisitsQueryParams';
-export type { UpdateDoctorVisitCommand } from './generated/life-manager/UpdateDoctorVisitCommand';
+export type { CreateDoctorVisitCommand } from './generated/lifemancloud/CreateDoctorVisitCommand';
+export type { DoctorVisitDto } from './generated/lifemancloud/DoctorVisitDto';
+export type { GetDoctorVisitsQueryParams } from './generated/lifemancloud/GetDoctorVisitsQueryParams';
+export type { UpdateDoctorVisitCommand } from './generated/lifemancloud/UpdateDoctorVisitCommand';
 
-export type { CarMaintenanceEventDto } from './generated/life-manager/CarMaintenanceEventDto';
-export type { CreateCarMaintenanceEventCommand } from './generated/life-manager/CreateCarMaintenanceEventCommand';
-export type { GetCarMaintenanceEventsQueryParams } from './generated/life-manager/GetCarMaintenanceEventsQueryParams';
-export type { UpdateCarMaintenanceEventCommand } from './generated/life-manager/UpdateCarMaintenanceEventCommand';
+export type { CarMaintenanceEventDto } from './generated/lifemancloud/CarMaintenanceEventDto';
+export type { CreateCarMaintenanceEventCommand } from './generated/lifemancloud/CreateCarMaintenanceEventCommand';
+export type { GetCarMaintenanceEventsQueryParams } from './generated/lifemancloud/GetCarMaintenanceEventsQueryParams';
+export type { UpdateCarMaintenanceEventCommand } from './generated/lifemancloud/UpdateCarMaintenanceEventCommand';

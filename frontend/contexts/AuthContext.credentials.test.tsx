@@ -7,7 +7,7 @@ import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { apiFetch, configureApiClient, resetApiClientConfig } from '@/lib/api/client';
 import { TenantTestProvider } from '@/lib/tenant/TenantContext';
 import type { TenantModule } from '@/lib/tenant/types';
-import { lifeManagerTenantMeta } from '@/tenants/life-manager/meta';
+import { lifemancloudTenantMeta } from '@/tenants/lifemancloud/meta';
 
 /**
  * A login that waits for Terms keeps only the Terms token, never the password.
@@ -37,7 +37,7 @@ const PASSWORD = 'pending-secret-password';
 const mockApiFetch = vi.mocked(apiFetch);
 
 const testTenant: TenantModule = {
-  ...lifeManagerTenantMeta,
+  ...lifemancloudTenantMeta,
   screens: { Home: () => null },
 };
 

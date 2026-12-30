@@ -1,7 +1,7 @@
 import type { TenantModule } from '@/lib/tenant/types';
 
 const moduleLoaders: Record<string, () => TenantModule> = {
-  'life-manager': () => require('@/tenants/life-manager/config').lifeManagerTenant,
+  lifemancloud: () => require('@/tenants/lifemancloud/config').lifemancloudTenant,
   'test-tenant': () => require('@/tenants/test-tenant/config').testTenant,
 };
 

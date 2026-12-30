@@ -38,7 +38,7 @@ git-crypt add-gpg-user USER_ID
 
 After cloning the repo, unlock and set up worktree support with:
 ```bash
-scripts/setup-git-crypt.sh ~/life-manager-symetric.key
+scripts/setup-git-crypt.sh ~/lifemancloud-symmetric.key
 ```
 NOTE: key is stored in my password manager
 
@@ -50,9 +50,9 @@ Root-level **`docker-compose.yml`** groups services under Compose **profiles** (
 
 | Profile | Compose services | Typical host ports (see env / Compose defaults) |
 |---------|------------------|--------------------------------------------------|
-| **prod** | `life-manager`, `frontend`, `gateway`, `alloy` | **`NGINX_PORT`** → **`gateway`** (default **80**); **`APP_PORT`** → API container (default **3000**); **`FRONTEND_PORT`** → static **`frontend`** container (default **8080**) |
+| **prod** | `lifemancloud`, `frontend`, `gateway`, `alloy` | **`NGINX_PORT`** → **`gateway`** (default **80**); **`APP_PORT`** → API container (default **3000**); **`FRONTEND_PORT`** → static **`frontend`** container (default **8080**) |
 | **dev** | *(none via `build_and_start_app.sh`)* | Backend on host **`APP_PORT`** via **`cargo run`**; host Expo on **`FRONTEND_PORT`**. Defaults **3000** / **8080**. Parallel worktrees: **`scripts/allocate-dev-ports.sh`** writes **`.env.tilt.ports`** (`3000+N` / `8080+N`) so stacks do not collide. |
-| **docker-dev** | `life_manager_dev`, `frontend_dev`, `alloy` | **`APP_PORT`** → **`life_manager_dev`** (default **3000**); **`FRONTEND_PORT`** → **`frontend_dev`** / Expo (default **8080**) |
+| **docker-dev** | `lifemancloud_dev`, `frontend_dev`, `alloy` | **`APP_PORT`** → **`lifemancloud_dev`** (default **3000**); **`FRONTEND_PORT`** → **`frontend_dev`** / Expo (default **8080**) |
 | **test** | *(none)* | **`start_backend.sh`** skips **`docker compose`** for this profile |
 
 Orchestration summary: see **[`README.md`](../README.md)** (`build_and_start_app.sh`, containers vs host processes, and **prod** gateway entry). Grafana Cloud log shipping (**`alloy`**): **[`README.md` — Grafana Cloud logs](../README.md#grafana-cloud-logs-prod-and-docker-dev)**. Architecture diagrams: **[`architecture.md`](architecture.md)**.
@@ -63,7 +63,9 @@ The backend listens on plain HTTP (see **`APP_PORT`**, default **`3000`**). For 
 
 ### Parallel worktrees (manual-test)
 
-At most **2** concurrent host **`dev`** full stacks may run on one machine. `scripts/allocate-dev-ports.sh` enforces this (default **`LIFE_MANAGER_MAX_PARALLEL_DEV_STACKS=2`**). A third new stack fails until you remove a worktree or its claim file. Restart of a stack that already owns a claim is allowed. Raise the env only for a rare local need; keep the default at 2. Agent policy: [`.cursor/rules/dev-stack-limits.mdc`](../.cursor/rules/dev-stack-limits.mdc).
+Before you pull the rename to Lifemancloud, stop your dev stacks. The claim folder and the port env variables have new names, so new code does not see the claims of old code.
+
+At most **2** concurrent host **`dev`** full stacks may run on one machine. `scripts/allocate-dev-ports.sh` enforces this (default **`LIFEMANCLOUD_MAX_PARALLEL_DEV_STACKS=2`**). A third new stack fails until you remove a worktree or its claim file. Restart of a stack that already owns a claim is allowed. Raise the env only for a rare local need; keep the default at 2. Agent policy: [`.cursor/rules/dev-stack-limits.mdc`](../.cursor/rules/dev-stack-limits.mdc).
 
 Two **`dev`** stacks need different host ports. From each worktree root:
 
@@ -73,7 +75,7 @@ Two **`dev`** stacks need different host ports. From each worktree root:
 grep -E '^(APP_PORT|FRONTEND_PORT)=' .env.tilt.ports
 ```
 
-Re-run with **`--force`** only when you need a new slot for the **same** worktree. **`--force`** does not bypass the parallel cap. Do not commit **`.env.tilt.ports`**. Slot claims live under **`$XDG_CACHE_HOME/life-manager/dev-port-claims`** (or **`~/.cache/...`**) so two worktrees do not take the same free ports during a long **`cargo build`**. A foreign claim is held while the claiming worktree directory exists. Remove the worktree (or the claim file) to free the slot. Host **`dev`** start scripts load **`.env.tilt.ports`**; Compose profiles do not.
+Re-run with **`--force`** only when you need a new slot for the **same** worktree. **`--force`** does not bypass the parallel cap. Do not commit **`.env.tilt.ports`**. Slot claims live under **`$XDG_CACHE_HOME/lifemancloud/dev-port-claims`** (or **`~/.cache/...`**) so two worktrees do not take the same free ports during a long **`cargo build`**. A foreign claim is held while the claiming worktree directory exists. Remove the worktree (or the claim file) to free the slot. Host **`dev`** start scripts load **`.env.tilt.ports`**; Compose profiles do not.
 
 - **Android Emulator:** reverse the **slot** API port from **`.env.tilt.ports`** (not always 3000):
 
@@ -93,7 +95,7 @@ set -a && . .env.tilt.ports && set +a   # after allocate / build_and_start_app.s
 curl -v --max-time 8 "http://localhost:${APP_PORT}/api/health"
 
 # v1 API (dev: direct to backend; prod: use gateway origin + same path)
-curl -v --max-time 8 "http://localhost:${APP_PORT}/life-manager/api/v1/documents"
+curl -v --max-time 8 "http://localhost:${APP_PORT}/lifemancloud/api/v1/documents"
 ```
 
 ### Frontend base URL
@@ -106,15 +108,15 @@ The web bundle resolves the active tenant at runtime. Production uses the page h
 
 **Localhost options (use any or combine):**
 
-1. **Default tenant (simplest):** no extra setup — plain `http://localhost:8080` resolves to `life-manager`.
-2. **Env override:** `EXPO_PUBLIC_DEFAULT_TENANT=life-manager` (web localhost / `127.0.0.1`) or `EXPO_PUBLIC_TENANT=life-manager` (native).
-3. **Query param (web):** `http://localhost:8080?tenant=life-manager` or `?tenant=test-tenant`
+1. **Default tenant (simplest):** no extra setup — plain `http://localhost:8080` resolves to `lifemancloud`.
+2. **Env override:** `EXPO_PUBLIC_DEFAULT_TENANT=lifemancloud` (web localhost / `127.0.0.1`) or `EXPO_PUBLIC_TENANT=lifemancloud` (native).
+3. **Query param (web):** `http://localhost:8080?tenant=lifemancloud` or `?tenant=test-tenant`
 4. **Fake subdomain:** add to `/etc/hosts` then browse the subdomain:
    ```text
-   127.0.0.1 life-manager.localhost
+   127.0.0.1 lifemancloud.localhost
    127.0.0.1 test-tenant.localhost
    ```
-   `life-manager.localhost` and `test-tenant.localhost` are registered in `frontend/lib/tenant/registry.ts`.
+   `lifemancloud.localhost` and `test-tenant.localhost` are registered in `frontend/lib/tenant/registry.ts`.
 
 Prod TLS uses **separate Let's Encrypt certs per tenant hostname** (see `nginx/tenants.prod.json`). After adding a tenant:
 
@@ -128,7 +130,7 @@ Example with host Expo + direct backend:
 
 ```bash
 cd frontend
-EXPO_PUBLIC_DEFAULT_TENANT=life-manager EXPO_PUBLIC_API_BASE_URL=http://localhost:3000 npm run web
+EXPO_PUBLIC_DEFAULT_TENANT=lifemancloud EXPO_PUBLIC_API_BASE_URL=http://localhost:3000 npm run web
 # test-tenant pilot:
 EXPO_PUBLIC_DEFAULT_TENANT=test-tenant EXPO_PUBLIC_API_BASE_URL=http://localhost:3000 npm run web
 # or: http://localhost:8080?tenant=test-tenant
@@ -156,7 +158,7 @@ The script points Metro and the API at your LAN IP address. The browser on `loca
 
 ## Build an Android APK (production)
 
-Build a standalone APK. It uses the prod backend `https://lifemancloud.com` and tenant `life-manager`. It needs no Expo Go and no dev server.
+Build a standalone APK. It uses the prod backend `https://lifemancloud.com` and tenant `lifemancloud`. It needs no Expo Go and no dev server.
 
 Config:
 
@@ -182,6 +184,13 @@ EAS stores the keystore. Updates must use the same key, so keep a backup: `npx e
 
 The EAS project id is in `expo.extra.eas.projectId` in `frontend/app.json`. If you use a different Expo account, replace it.
 
+`expo.slug` is `lifemancloud`. The EAS project of that project id still has the slug `life-manager`, so `eas build` can fail until the two match. The owner must do one of these:
+
+- Rename the slug of the EAS project on expo.dev, if expo.dev permits it.
+- Make a new EAS project with `eas init`, and replace `projectId`. A new project gets new Android credentials, unless you copy the keystore from the old project.
+
+Neither option is tested.
+
 ### Install on a phone
 
 1. Download the APK on the phone, or copy it to the phone.
@@ -193,7 +202,7 @@ The EAS project id is in `expo.extra.eas.projectId` in `frontend/app.json`. If y
 ### Checks
 
 - Log in against prod.
-- Confirm that the tenant is `life-manager`.
+- Confirm that the tenant is `lifemancloud`.
 - Scan a document with the camera. The permission text comes from the `expo-image-picker` plugin.
 - Confirm that requests succeed. Native requests send no browser `Origin`, so CORS does not apply.
 
@@ -231,8 +240,8 @@ Set these in git-crypt `.<profile>.env` (for example `.dev.env`, `.prod.env`). D
 | `EMAIL_PROVIDER` | `log` (default; prints mail to logs, body redacted), `capture` / `file` (full body to `EMAIL_CAPTURE_DIR` for e2e), or `resend` (HTTPS send). Prod uses `resend`. |
 | `EMAIL_CAPTURE_DIR` | Required when `EMAIL_PROVIDER` is `capture` or `file`. Adapter creates the directory if missing. Do not commit captured files. |
 | `RESEND_API_KEY` | Resend secret. Required when `EMAIL_PROVIDER=resend`. Never log it. |
-| `EMAIL_FROM` | From address that Resend accepts for the verified domain (for example `noreply@life-manager.jeszenka.com`). |
-| `APP_PUBLIC_BASE_URL` | Public app origin for links in mail. **Required for signup** even with `EMAIL_PROVIDER=log` (unset → signup `503`). Prod: `https://life-manager.jeszenka.com`. E2e / deep-link tests use the frontend origin. |
+| `EMAIL_FROM` | From address that Resend accepts for the verified domain (for example `noreply@lifemancloud.com`). |
+| `APP_PUBLIC_BASE_URL` | Public app origin for links in mail. **Required for signup** even with `EMAIL_PROVIDER=log` (unset → signup `503`). Prod: `https://lifemancloud.com`. E2e / deep-link tests use the frontend origin. |
 
 Local stacks can keep `EMAIL_PROVIDER=log` so mail is written to logs instead of Resend. You must still set `APP_PUBLIC_BASE_URL`; signup builds the verify link from it before send. E2e uses `capture` so Playwright can read verify/reset links.
 
@@ -241,10 +250,10 @@ Local stacks can keep `EMAIL_PROVIDER=log` so mail is written to logs instead of
 Agents do not create Resend accounts or change DNS. A human does these steps before prod mail is reliable:
 
 1. Create a Resend free account.
-2. Add domain `life-manager.jeszenka.com` in Resend and publish the SPF/DKIM (and related) DNS records Resend shows.
-3. **Verify DNS in Resend** after propagation. **Status (2026-11-10):** Resend marks `life-manager.jeszenka.com` as verified. Re-check in Resend if you change DNS later.
-4. Set `EMAIL_FROM` (address on that domain), `RESEND_API_KEY`, and `EMAIL_PROVIDER=resend` in git-crypt `.prod.env` (and `.dev.env` when you want real sends from a local stack). Human already set encrypted env for this delivery.
-5. Set `APP_PUBLIC_BASE_URL=https://life-manager.jeszenka.com` for prod so verify and reset links hit the public app.
+2. Add the domain `lifemancloud.com` in Resend. Publish the SPF, DKIM, and related DNS records that Resend shows. Add these records in Cloudflare.
+3. **Verify DNS in Resend** after propagation. The owner must confirm in Resend that the status of `lifemancloud.com` is verified. Check the status again after each DNS change.
+4. Set `EMAIL_FROM` (address on that domain), `RESEND_API_KEY`, and `EMAIL_PROVIDER=resend` in git-crypt `.prod.env` (and `.dev.env` when you want real sends from a local stack).
+5. Set `APP_PUBLIC_BASE_URL=https://lifemancloud.com` for prod so verify and reset links hit the public app.
 6. After pull, apply both migration sets when you use the Diesel CLI. Agents regenerate `schema.rs` only from a throwaway DB; the human applies migrations to real databases. From `backend/`: `diesel migration run`, then `cd libs/auth && diesel migration run --config-file diesel.toml`. See [README.md](../README.md). The server also applies both sets on startup for each tenant pool, so a restart after deploy is enough for Resend readiness when you do not run Diesel by hand.
 
 ### Ops escape hatch (SQLite activation)
@@ -267,21 +276,21 @@ See `frontend/AGENTS.md` for layout conventions (`tenants/<id>/` vs shared code)
 
 ## Terms of Service
 
-The life-manager tenant has Terms of Service. The test-tenant has no Terms. Each user accepts the current Terms version at signup and at login. API detail: [agents/api.md](./agents/api.md#auth).
+The lifemancloud tenant has Terms of Service. The test-tenant has no Terms. Each user accepts the current Terms version at signup and at login. API detail: [agents/api.md](./agents/api.md#auth).
 
 Change the Terms if a change adds a feature, a new third-party service (for example AI, OCR, storage, email), new collection or use of personal data, or a significant change to liability. Small fixes, refactors, and test-only changes do not need a Terms change.
 
 ### How to change the Terms and bump the version
 
-1. Edit the life-manager Terms text in `frontend/tenants/life-manager/terms.ts`.
+1. Edit the lifemancloud Terms text in `frontend/tenants/lifemancloud/terms.ts`.
 2. Set a new `version` string in that module.
-3. Set the same string in the backend constant `LIFE_MANAGER_TERMS_VERSION` (`backend/libs/life-manager/src/life_manager_terms.rs`).
+3. Set the same string in the backend constant `LIFEMANCLOUD_TERMS_VERSION` (`backend/libs/lifemancloud/src/lifemancloud_terms.rs`).
 4. Set the same string in `e2e/helpers/terms.ts`.
 5. Set `lastUpdated` in the module to the date of the change.
 6. Keep `draft: true` until the owner reviews the text. Set `draft: false` only after the owner review.
 7. Deploy. All users must accept the new Terms at the next login. A JWT from before the change works until it expires (1 hour).
 
-The owner reviewed and approved the current text. For each new text change, set `draft: true` again until the owner review.
+The owner reviewed the 2026-12-29 text. It has `draft: false`. For each new text change, set `draft: true` again until the owner review.
 
 To see who accepted which version, read `auth_users.terms_version` and `auth_users.terms_accepted_at`. Use `SELECT` only:
 
@@ -333,7 +342,7 @@ sequenceDiagram
   participant Form as DocumentCreateForm
   participant Camera as Device camera
   participant Device as Device storage
-  participant Backend as life-manager API
+  participant Backend as Lifemancloud API
   participant DB as SQLite
   participant CF as Cloudflare Workers AI
 
@@ -396,12 +405,12 @@ The daily units, the file size limit, and the PDF page limit are in the database
 
 ## Proton Drive (experimental, web only)
 
-life-manager can upload document files **directly to Proton Drive** from the **Expo web** build (desktop or mobile browser). The native Expo app still uses the backend multipart upload path without Proton.
+Lifemancloud can upload document files **directly to Proton Drive** from the **Expo web** build (desktop or mobile browser). The native Expo app still uses the backend multipart upload path without Proton.
 
-- **Connect:** Document Manager (**Documents** menu or Home hub tile) → **Proton Drive (experimental)** panel. You log in to Proton in the browser; credentials stay client-side only (never sent to the life-manager backend).
-- **Upload flow:** Connect Proton → create a document with title/content → attach a file → submit. The file is encrypted and uploaded via `@protontech/drive-sdk`; metadata (Proton node IDs) is saved via `POST /life-manager/api/v1/documents/json`.
-- **Preview / download:** Open a Proton-backed document in the list modal (web). Preview tries an SDK thumbnail first; if none exists, it downloads and decrypts the file in the browser (images/PDF inline; other types show a file card). **Download** saves the decrypted file via the same Drive SDK path. There is **no** life-manager backend download endpoint — bytes stay client ↔ Proton.
-- **Delete:** Document modal → **Delete** → confirm. If the document has a Proton `storage` ref, trash the Drive file first (requires Proton connected on web), then `DELETE /life-manager/api/v1/documents/{id}`. Documents without storage are DB-only deletes. See [delete workflow](#delete-workflow).
+- **Connect:** Document Manager (**Documents** menu or Home hub tile) → **Proton Drive (experimental)** panel. You log in to Proton in the browser; credentials stay client-side only (never sent to the Lifemancloud backend).
+- **Upload flow:** Connect Proton → create a document with title/content → attach a file → submit. The file is encrypted and uploaded via `@protontech/drive-sdk`; metadata (Proton node IDs) is saved via `POST /lifemancloud/api/v1/documents/json`.
+- **Preview / download:** Open a Proton-backed document in the list modal (web). Preview tries an SDK thumbnail first; if none exists, it downloads and decrypts the file in the browser (images/PDF inline; other types show a file card). **Download** saves the decrypted file via the same Drive SDK path. There is **no** Lifemancloud backend download endpoint — bytes stay client ↔ Proton.
+- **Delete:** Document modal → **Delete** → confirm. If the document has a Proton `storage` ref, trash the Drive file first (requires Proton connected on web), then `DELETE /lifemancloud/api/v1/documents/{id}`. Documents without storage are DB-only deletes. See [delete workflow](#delete-workflow).
 - **OCR:** Skipped for Proton-backed uploads in v1 — enter title and content manually.
 - **Dependencies:** `@protontech/drive-sdk`, `@protontech/crypto` (see `frontend/lib/proton-drive/`).
 - **Status:** Proton’s SDK is preview-only; a breaking crypto migration is expected late 2026 / early 2027. Personal/non-commercial use only per Proton’s SDK terms.
@@ -409,7 +418,11 @@ life-manager can upload document files **directly to Proton Drive** from the **E
 
 ### Upload workflow
 
-The file **never reaches the life-manager backend**; only Proton node IDs and document metadata are saved in SQLite. Encrypted file bytes go straight to Proton Drive from the browser.
+The file **never reaches the Lifemancloud backend**; only Proton node IDs and document metadata are saved in SQLite. Encrypted file bytes go straight to Proton Drive from the browser.
+
+Uploads go to the `lifemancloud` folder in **My files**. If only the old `life-manager` folder exists, the next upload renames it. Stored file links do not change. If the rename fails, the upload fails and the app creates no folder. If both folders exist, the app uses `lifemancloud` and does not change the old folder.
+
+The session storage key also changed. The app removes the old Proton tokens, so you must connect Proton again.
 
 #### Sequence (web, Proton connected)
 
@@ -420,14 +433,14 @@ sequenceDiagram
   participant ProtonLib as proton-drive
   participant SDK as ProtonDriveSDK
   participant DriveAPI as drive-api.proton.me
-  participant Backend as life-manager API
+  participant Backend as Lifemancloud API
   participant DB as SQLite
 
   User->>Form: Submit title, content, file
   Form->>Form: assetToFile(pickedFile)
   Note over Form,DriveAPI: File bytes stay in browser. Encrypted upload goes to Proton only
-  Form->>ProtonLib: uploadToLifeManagerFolder(file)
-  ProtonLib->>SDK: getMyFilesRootFolder / ensure life-manager folder
+  Form->>ProtonLib: uploadToLifemancloudFolder(file)
+  ProtonLib->>SDK: getMyFilesRootFolder / ensure lifemancloud folder
   SDK->>DriveAPI: volume and folder metadata
   ProtonLib->>SDK: getFileUploader + uploadFromFile
   SDK->>DriveAPI: encrypted file blocks
@@ -453,7 +466,7 @@ flowchart TB
     AccountAPI["account.proton.me"]
     DriveAPI["drive-api.proton.me\nstores encrypted file"]
   end
-  subgraph lm ["life-manager backend"]
+  subgraph lm ["Lifemancloud backend"]
     API["create_document_json"]
     DB["SQLite documents\nstorage ref columns only"]
   end
@@ -466,9 +479,9 @@ flowchart TB
 
 ### Preview and download workflow
 
-Opening a Proton-backed document in the list modal (web, Proton session required) loads a preview and offers Download. File bytes never hit the life-manager API.
+Opening a Proton-backed document in the list modal (web, Proton session required) loads a preview and offers Download. File bytes never hit the Lifemancloud API.
 
-If Proton’s SDK reports a post-download **signature/manifest verification** issue (`IntegrityError` with `isDownloadCompleteWithSignatureIssues()`), life-manager still uses the decrypted bytes for preview/download and logs a console warning. Block decryption already succeeded in that case; the SDK documents this as a client-handled path.
+If Proton’s SDK reports a post-download **signature/manifest verification** issue (`IntegrityError` with `isDownloadCompleteWithSignatureIssues()`), Lifemancloud still uses the decrypted bytes for preview/download and logs a console warning. Block decryption already succeeded in that case; the SDK documents this as a client-handled path.
 
 #### Sequence (web, Proton connected)
 
@@ -499,9 +512,9 @@ sequenceDiagram
 
 ### Delete workflow
 
-Deleting a document is owner-only (same as get/update). Life Manager hard-deletes the SQLite row (`document_tags` cascade). Proton file removal is client-side only.
+Deleting a document is owner-only (same as get/update). Lifemancloud hard-deletes the SQLite row (`document_tags` cascade). Proton file removal is client-side only.
 
-- **With Proton `storage`:** Confirm → require Proton session (web) → `trashNodes` (Drive trash; missing/already-trashed counts as success) → `DELETE .../documents/{id}` (204). If Proton trash fails for another reason, the Life Manager row is left intact.
+- **With Proton `storage`:** Confirm → require Proton session (web) → `trashNodes` (Drive trash; missing/already-trashed counts as success) → `DELETE .../documents/{id}` (204). If Proton trash fails for another reason, the Lifemancloud row is left intact.
 - **Without storage:** Confirm → `DELETE` only (works on native).
 - **Blocked:** Proton-backed delete when Proton is not connected, or on native (use web + Proton).
 
@@ -514,7 +527,7 @@ sequenceDiagram
   participant Confirm as ConfirmDialog
   participant ProtonLib as proton-drive
   participant SDK as ProtonDriveSDK
-  participant API as life-manager API
+  participant API as Lifemancloud API
   participant DB as SQLite
 
   User->>Modal: Delete
@@ -537,4 +550,18 @@ sequenceDiagram
 
 HTTPS is not terminated inside the Rust server. Put Nginx, Caddy, or another reverse proxy in front if you need TLS; point the frontend’s API URL at the HTTPS origin clients use.
 
+## Old name exceptions
 
+The old names of the product are `life-manager`, `life_manager`, `LifeManager`, `Life Manager`, and `lifemanager`. They stay only in these places. Each one is a stored value, an external value, or history. Do not add a place for a different reason.
+
+| Where | Why | When to remove |
+|---|---|---|
+| Auth migration `2026-12-29-000000_rename_tenant_to_lifemancloud`, its test in `backend/libs/auth/src/infrastructure/db.rs`, and `backend/tests/legacy_tenant_tests.rs` | History and its tests | Never |
+| `nginx/tenants.prod.json` and `nginx/generated/tenant-servers.conf.template` | The old hostname redirects to the new one | When the owner stops the old domain |
+| The Expo slug note in this file | The EAS project still has the old slug | After the EAS project and `expo.slug` match |
+| `frontend/lib/proton-drive/constants.ts` | Old Proton Drive folder, old session storage key, and the Proton app version name | Folder and storage key: after all users upload one time. App version: after a live test |
+| `.dev.env`, `.prod.env` | The files are encrypted. Only the owner edits them | When the owner removes the unused lines |
+| `docs/runbooks/rename-prod-to-lifemancloud.md` | The steps name the old server values | After the move is complete |
+| This file | This section and the [Proton Drive](#proton-drive-experimental-web-only) folder note name the old values | When the other exceptions are gone |
+
+Local worktree folders, agent memory, and old run records also keep the old path. They are not in the repo.

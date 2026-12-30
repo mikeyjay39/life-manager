@@ -6,7 +6,7 @@ export {
   connectProton,
   disconnectProton,
   getProtonSession,
-  uploadToLifeManagerFolder,
+  uploadToLifemancloudFolder,
   fetchProtonThumbnail,
   downloadProtonFile,
   resolveProtonPreview,

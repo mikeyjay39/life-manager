@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-/// The tenant of a mount (for example `life-manager`). A newtype, so the compiler stops a
+/// The tenant of a mount (for example `lifemancloud`). A newtype, so the compiler stops a
 /// username or other string from being passed as a tenant.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -28,15 +28,15 @@ mod tests {
 
     #[test]
     fn given_tenant_when_serializing_then_json_is_plain_string() {
-        let json = serde_json::to_string(&Tenant::new("life-manager")).unwrap();
+        let json = serde_json::to_string(&Tenant::new("lifemancloud")).unwrap();
 
-        assert_eq!(json, "\"life-manager\"");
+        assert_eq!(json, "\"lifemancloud\"");
     }
 
     #[test]
     fn given_json_string_when_deserializing_then_tenant_has_that_name() {
-        let tenant: Tenant = serde_json::from_str("\"life-manager\"").unwrap();
+        let tenant: Tenant = serde_json::from_str("\"lifemancloud\"").unwrap();
 
-        assert_eq!(tenant, Tenant::new("life-manager"));
+        assert_eq!(tenant, Tenant::new("lifemancloud"));
     }
 }

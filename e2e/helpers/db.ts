@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-import { execInLifeManagerDev } from './docker';
+import { execInLifemancloudDev } from './docker';
 import { e2eDbPath, e2eDbPathContainer } from './env';
 
 const EXTRACTION_USAGE_FOR_DOCUMENT_OWNER_SQL = `
@@ -22,7 +22,7 @@ const EXTRACTION_USAGE_FOR_DOCUMENT_OWNER_SQL = `
  * ```
  * Harness -> host E2E_DB_PATH : open read-only + SELECT
  * alt host file missing (docker-from-dev-container)
- *   Harness -> docker exec life_manager_dev : cat container DB
+ *   Harness -> docker exec lifemancloud_dev : cat container DB
  *   Harness -> temp copy : open read-only + SELECT ; delete copy
  * end
  * alt both paths fail
@@ -66,11 +66,11 @@ function countUsageInContainerDb(documentId: string, hostPath: string): number {
   const containerPath = e2eDbPathContainer();
   let dbBytes: Buffer;
   try {
-    dbBytes = execInLifeManagerDev(['cat', containerPath]);
+    dbBytes = execInLifemancloudDev(['cat', containerPath]);
   } catch (error) {
     throw new Error(
       `Cannot read the e2e DB: no file at host E2E_DB_PATH ${hostPath}, ` +
-        `and docker exec life_manager_dev cat ${containerPath} failed: ${String(error)}`
+        `and docker exec lifemancloud_dev cat ${containerPath} failed: ${String(error)}`
     );
   }
   const copyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-db-'));

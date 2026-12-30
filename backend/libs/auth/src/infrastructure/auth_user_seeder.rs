@@ -124,14 +124,14 @@ mod tests {
         run_migrations(pool.as_ref()).await.expect("run migrations");
 
         // When
-        ensure_default_admin_user(&pool, &Tenant::new("life-manager"))
+        ensure_default_admin_user(&pool, &Tenant::new("lifemancloud"))
             .await
             .expect("seed admin");
 
         // Then
         let user = find_user_by_username(&pool, "admin").await;
         assert_eq!(user.id, admin_user_uuid().to_string());
-        assert_eq!(user.tenant, "life-manager");
+        assert_eq!(user.tenant, "lifemancloud");
         assert!(user.active);
         assert!(ArgonPasswordHasher.verify_password("password", &user.password_hash));
     }
@@ -142,12 +142,12 @@ mod tests {
         // Given
         let pool = fresh_test_pool();
         run_migrations(pool.as_ref()).await.expect("run migrations");
-        ensure_default_admin_user(&pool, &Tenant::new("life-manager"))
+        ensure_default_admin_user(&pool, &Tenant::new("lifemancloud"))
             .await
             .expect("seed admin");
 
         // When
-        ensure_default_admin_user(&pool, &Tenant::new("life-manager"))
+        ensure_default_admin_user(&pool, &Tenant::new("lifemancloud"))
             .await
             .expect("seed admin");
 

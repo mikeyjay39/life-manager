@@ -10,6 +10,6 @@ On one machine, run at most **2** concurrent host **`dev`** full stacks (`./buil
 
 - Do not start a third stack.
 - Free a port claim or remove a worktree first.
-- `scripts/allocate-dev-ports.sh` enforces this (default `LIFE_MANAGER_MAX_PARALLEL_DEV_STACKS=2`).
+- `scripts/allocate-dev-ports.sh` enforces this (default `LIFEMANCLOUD_MAX_PARALLEL_DEV_STACKS=2`).
 - Restart of a stack that already owns a claim is allowed.
 - Details: [docs/development_faq.md](../docs/development_faq.md#parallel-worktrees-manual-test).

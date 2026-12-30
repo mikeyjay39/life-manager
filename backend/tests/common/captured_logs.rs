@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use tracing::subscriber::DefaultGuard;
 
 /// Shared buffer for log lines from every crate. `traced_test` keeps only
-/// the test crate's logs, and handler logs come from `life_manager`.
+/// the test crate's logs, and handler logs come from `lifemancloud`.
 #[derive(Clone, Default)]
 pub struct CapturedLogs(Arc<Mutex<Vec<u8>>>);
 

@@ -6,7 +6,7 @@ use axum::{
     http::{Method, Request, header},
     routing::get,
 };
-use life_manager::{LifeManagerState, LifeManagerTenant};
+use lifemancloud::{LifemancloudState, LifemancloudTenant};
 use server_host::{AppBootstrap, TenantMount};
 use std::env;
 use std::net::SocketAddr;
@@ -50,9 +50,9 @@ pub async fn build_app() -> anyhow::Result<Router> {
 
 /// TODO: This is only used for int tests. Could we remove this and use build_app_with_bootstrap
 /// with a test-specific bootstrap instead?
-pub async fn build_app_with_life_manager_state(state: LifeManagerState) -> Router {
-    let life_manager = LifeManagerTenant::mount_with_state(state);
-    build_app_with_tenants(Some(life_manager), None).await
+pub async fn build_app_with_lifemancloud_state(state: LifemancloudState) -> Router {
+    let lifemancloud = LifemancloudTenant::mount_with_state(state);
+    build_app_with_tenants(Some(lifemancloud), None).await
 }
 
 pub async fn build_app_with_test_tenant_state(state: TestTenantState) -> Router {
@@ -61,26 +61,26 @@ pub async fn build_app_with_test_tenant_state(state: TestTenantState) -> Router 
 }
 
 pub async fn build_app_with_tenant_states(
-    life_manager_state: LifeManagerState,
+    lifemancloud_state: LifemancloudState,
     test_tenant_state: TestTenantState,
 ) -> Router {
-    let life_manager = LifeManagerTenant::mount_with_state(life_manager_state);
+    let lifemancloud = LifemancloudTenant::mount_with_state(lifemancloud_state);
     let test_tenant = TestTenant::mount_with_state(test_tenant_state);
-    build_app_with_tenants(Some(life_manager), Some(test_tenant)).await
+    build_app_with_tenants(Some(lifemancloud), Some(test_tenant)).await
 }
 
 async fn build_app_with_bootstrap(bootstrap: AppBootstrap) -> anyhow::Result<Router> {
-    let life_manager = LifeManagerTenant::mount(&bootstrap)
+    let lifemancloud = LifemancloudTenant::mount(&bootstrap)
         .await
         .map_err(|err| anyhow::anyhow!("{err}"))?;
     let test_tenant = TestTenant::mount(&bootstrap)
         .await
         .map_err(|err| anyhow::anyhow!("{err}"))?;
-    Ok(build_app_with_tenants(Some(life_manager), Some(test_tenant)).await)
+    Ok(build_app_with_tenants(Some(lifemancloud), Some(test_tenant)).await)
 }
 
 async fn build_app_with_tenants(
-    life_manager: Option<Router>,
+    lifemancloud: Option<Router>,
     test_tenant: Option<Router>,
 ) -> Router {
     tracing::info!("Building application...");
@@ -100,8 +100,8 @@ async fn build_app_with_tenants(
         .route("/api/health", get(|| async { "up" }))
         .route("/api/version", get(|| async { build_info::git_commit() }));
 
-    if let Some(life_manager) = life_manager {
-        app = app.nest(LifeManagerTenant::MOUNT_PATH, life_manager);
+    if let Some(lifemancloud) = lifemancloud {
+        app = app.nest(LifemancloudTenant::MOUNT_PATH, lifemancloud);
     }
     if let Some(test_tenant) = test_tenant {
         app = app.nest(TestTenant::MOUNT_PATH, test_tenant);

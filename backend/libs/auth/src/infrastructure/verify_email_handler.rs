@@ -64,7 +64,7 @@ mod tests {
         init_test_env();
         // Given
         let auth_state = AuthStateBuilder::new()
-            .build(Tenant::new("life-manager"), test_pool())
+            .build(Tenant::new("lifemancloud"), test_pool())
             .await
             .expect("build auth state");
         let req = VerifyEmailRequestDto {

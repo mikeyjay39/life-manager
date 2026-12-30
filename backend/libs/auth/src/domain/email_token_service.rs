@@ -245,7 +245,7 @@ mod tests {
         let raw = service
             .issue(
                 user_id,
-                &Tenant::new("life-manager"),
+                &Tenant::new("lifemancloud"),
                 EmailTokenPurpose::SignupVerify,
             )
             .await
@@ -273,7 +273,7 @@ mod tests {
         let raw = service
             .issue(
                 user_id,
-                &Tenant::new("life-manager"),
+                &Tenant::new("lifemancloud"),
                 EmailTokenPurpose::SignupVerify,
             )
             .await
@@ -297,7 +297,7 @@ mod tests {
         repo.rows.lock().unwrap().push(EmailTokenRecord {
             id: Uuid::new_v4(),
             user_id,
-            tenant: Tenant::new("life-manager"),
+            tenant: Tenant::new("lifemancloud"),
             purpose: EmailTokenPurpose::SignupVerify,
             token_hash: "hash:expired-token".to_string(),
             expires_at: now - Duration::seconds(1),
@@ -322,7 +322,7 @@ mod tests {
         let raw = service
             .issue(
                 user_id,
-                &Tenant::new("life-manager"),
+                &Tenant::new("lifemancloud"),
                 EmailTokenPurpose::PasswordReset,
             )
             .await
@@ -343,7 +343,7 @@ mod tests {
         let first = service
             .issue(
                 user_id,
-                &Tenant::new("life-manager"),
+                &Tenant::new("lifemancloud"),
                 EmailTokenPurpose::SignupVerify,
             )
             .await
@@ -361,7 +361,7 @@ mod tests {
         let second = service
             .issue(
                 user_id,
-                &Tenant::new("life-manager"),
+                &Tenant::new("lifemancloud"),
                 EmailTokenPurpose::SignupVerify,
             )
             .await

@@ -227,7 +227,7 @@ mod tests {
 
     fn given_user() -> TestPrincipal {
         init_test_env();
-        TestPrincipal::new("life-manager")
+        TestPrincipal::new("lifemancloud")
     }
 
     #[tokio::test]

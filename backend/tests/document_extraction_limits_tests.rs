@@ -7,7 +7,7 @@ use std::sync::{Arc, OnceLock};
 use axum_test::TestServer;
 use deadpool_diesel::sqlite::Pool;
 use diesel::RunQueryDsl;
-use life_manager::infrastructure::document::document_extraction_api_types::ExtractionLimitsDto;
+use lifemancloud::infrastructure::document::document_extraction_api_types::ExtractionLimitsDto;
 use reqwest::StatusCode;
 use serial_test::serial;
 use tracing_test::traced_test;
@@ -17,7 +17,7 @@ use crate::common::setup::{
     build_auth_header, run_test_with_test_profile, run_test_with_test_profile_and_db_setup,
 };
 
-const LIMITS_URL: &str = "/life-manager/api/v1/documents/extract/limits";
+const LIMITS_URL: &str = "/lifemancloud/api/v1/documents/extract/limits";
 
 async fn get_limits(server: &TestServer, auth_header: Option<&str>) -> reqwest::Response {
     let url = server

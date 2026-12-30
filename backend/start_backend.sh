@@ -107,13 +107,13 @@ fi
 if [[ "$PROFILE" == "prod" && "$BUILD_IMAGE" -eq 1 ]]; then
   echo "Building Docker images for production..."
   "$BACKEND_DIR/scripts/write_rev.sh"
-  docker compose -f "$COMPOSE_FILE" --env-file "$ENV_PATH" --profile prod build --no-cache life-manager gateway frontend
+  docker compose -f "$COMPOSE_FILE" --env-file "$ENV_PATH" --profile prod build --no-cache lifemancloud gateway frontend
 fi
 
 # --- Build docker-dev images (always — source is baked in, not bind-mounted)
 if [[ "$PROFILE" == "docker-dev" ]]; then
   echo "Building Docker images for docker-dev..."
-  docker compose -f "$COMPOSE_FILE" --env-file "$ENV_PATH" --profile docker-dev build life_manager_dev frontend_dev
+  docker compose -f "$COMPOSE_FILE" --env-file "$ENV_PATH" --profile docker-dev build lifemancloud_dev frontend_dev alloy
 fi
 
 # ---- Docker Compose from repo root (compose file lives at root) ----

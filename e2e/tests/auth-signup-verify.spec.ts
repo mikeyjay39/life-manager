@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { assertEmailProviderIsCapture, frontendUrl } from '../helpers/env';
 import { extractAuthLink, waitForCapturedMail } from '../helpers/mail';
-import { LIFE_MANAGER_TERMS_VERSION } from '../helpers/terms';
+import { LIFEMANCLOUD_TERMS_VERSION } from '../helpers/terms';
 import { visibleLabel } from '../helpers/ui';
 
 const TERMS_REQUIRED_MESSAGE = 'You must accept the Terms of Service.';
@@ -92,7 +92,7 @@ test.describe('auth signup and verify', () => {
     const signupRequest = page.waitForRequest(isSignupPost);
     await page.getByLabel('Create account button', { exact: true }).click();
     expect((await signupRequest).postDataJSON()).toMatchObject({
-      accepted_terms_version: LIFE_MANAGER_TERMS_VERSION,
+      accepted_terms_version: LIFEMANCLOUD_TERMS_VERSION,
     });
     await expect(
       page.getByText('Check your email').locator('visible=true').first()
@@ -102,6 +102,8 @@ test.describe('auth signup and verify', () => {
       to: email,
       subjectIncludes: 'Verify',
     });
+    expect(mail.subject).toContain('Lifemancloud');
+    expect(mail.body).toContain('Lifemancloud');
     const verifyUrl = extractAuthLink(mail.body, 'verify-email');
     await page.goto(verifyUrl, { waitUntil: 'networkidle' });
     // Require success copy — "Go to sign in" also appears on verify errors.

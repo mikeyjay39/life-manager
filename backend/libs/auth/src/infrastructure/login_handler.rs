@@ -113,7 +113,7 @@ mod tests {
     async fn given_valid_login_when_issuing_token_then_tenant_matches_auth_state() {
         init_test_env();
         // Given
-        let auth_state = given_auth_state("life-manager").await;
+        let auth_state = given_auth_state("lifemancloud").await;
         let req = LoginRequestDto {
             username: "admin".into(),
             password: "password".into(),
@@ -137,7 +137,7 @@ mod tests {
     async fn given_invalid_password_when_issuing_token_then_returns_unauthorized() {
         init_test_env();
         // Given
-        let auth_state = given_auth_state("life-manager").await;
+        let auth_state = given_auth_state("lifemancloud").await;
         let req = LoginRequestDto {
             username: "admin".into(),
             password: "wrong-password".into(),
@@ -163,7 +163,7 @@ mod tests {
             .await
             .expect("insert user");
         let auth_state = AuthStateBuilder::new()
-            .build(Tenant::new("life-manager"), pool)
+            .build(Tenant::new("lifemancloud"), pool)
             .await
             .expect("build auth state");
         let req = LoginRequestDto {
@@ -184,7 +184,7 @@ mod tests {
     async fn given_pool_with_user(username: &str, password: &str) -> Arc<Pool> {
         let pool = fresh_test_pool();
         run_migrations(pool.as_ref()).await.expect("run migrations");
-        insert_auth_user(&pool, username, password, "life-manager", true)
+        insert_auth_user(&pool, username, password, "lifemancloud", true)
             .await
             .expect("insert user");
         pool
@@ -193,7 +193,7 @@ mod tests {
     async fn given_terms_auth_state(pool: Arc<Pool>, version: &str) -> AuthState {
         AuthStateBuilder::new()
             .with_terms_policy(TermsPolicy::new(version))
-            .build(Tenant::new("life-manager"), pool)
+            .build(Tenant::new("lifemancloud"), pool)
             .await
             .expect("build auth state")
     }
@@ -231,7 +231,7 @@ mod tests {
         let claims = UnverifiedToken::new(terms_token.into_string())
             .verify_terms_acceptance()
             .expect("Terms token should verify");
-        assert_eq!(claims.tenant, Tenant::new("life-manager"));
+        assert_eq!(claims.tenant, Tenant::new("lifemancloud"));
     }
 
     #[tokio::test]
@@ -326,7 +326,7 @@ mod tests {
         // Given
         let pool = given_pool_with_user("user@example.com", "password123").await;
         let auth_state = AuthStateBuilder::new()
-            .build(Tenant::new("life-manager"), pool)
+            .build(Tenant::new("lifemancloud"), pool)
             .await
             .expect("build auth state");
 

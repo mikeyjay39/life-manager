@@ -1,6 +1,6 @@
 import appJson from './app.json';
 import easJson from './eas.json';
-import { lifeManagerTenantMeta } from '@/tenants/life-manager/meta';
+import { lifemancloudTenantMeta } from '@/tenants/lifemancloud/meta';
 
 const productionApk = easJson.build['production-apk'];
 
@@ -25,11 +25,48 @@ describe('eas.json production-apk profile', () => {
     expect(url.endsWith('/')).toBe(false);
   });
 
-  it('uses the life-manager tenant id', () => {
+  it('uses the lifemancloud tenant id', () => {
     // Given the production-apk env
     // When the tenant is read
     // Then it equals the tenant meta id
-    expect(productionApk.env.EXPO_PUBLIC_TENANT).toBe(lifeManagerTenantMeta.id);
+    expect(productionApk.env.EXPO_PUBLIC_TENANT).toBe(lifemancloudTenantMeta.id);
+  });
+});
+
+describe('app.json names', () => {
+  it('shows the product name and uses the matching scheme', () => {
+    // Given app.json
+    // When the app name and the URL scheme are read
+    // Then they use Lifemancloud
+    expect(appJson.expo.name).toBe('Lifemancloud');
+    expect(appJson.expo.scheme).toBe('lifemancloud');
+  });
+
+  it('names Lifemancloud in the camera permission prompt', () => {
+    // Given app.json
+    // When the image picker options are read
+    const imagePicker = appJson.expo.plugins.find(
+      (plugin) => Array.isArray(plugin) && plugin[0] === 'expo-image-picker'
+    );
+
+    // Then the prompt uses Lifemancloud
+    expect(imagePicker?.[1]).toMatchObject({
+      cameraPermission: 'Allow Lifemancloud to use the camera to scan documents.',
+    });
+  });
+
+  it('shows Lifemancloud as the tenant name', () => {
+    // Given the tenant meta
+    // When the display name is read
+    // Then it is the product name
+    expect(lifemancloudTenantMeta.displayName).toBe('Lifemancloud');
+  });
+
+  it('uses the lifemancloud slug', () => {
+    // Given app.json
+    // When the slug is read
+    // Then it uses the product name
+    expect(appJson.expo.slug).toBe('lifemancloud');
   });
 });
 

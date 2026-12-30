@@ -15,7 +15,7 @@ Prod TLS is terminated at the **gateway** with **separate certs per tenant hostn
 - Registry: `nginx/tenants.prod.json`
 - Generate locally: `./scripts/generate-nginx-tenant-servers.sh` → commit `nginx/generated/tenant-servers.conf.template`
 - Issue certs on server at deploy: `scripts/provision-tenant-tls.sh`
-- Renewal: host cron + `docker exec life_manager_gateway nginx -s reload`
+- Renewal: host cron + `docker exec lifemancloud_gateway nginx -s reload`
 
 ## Local setup: nginx TLS termination with self-signed localhost certs
 

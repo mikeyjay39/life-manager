@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { e2eEnvFilePath, execInLifeManagerDev } from './docker';
+import { e2eEnvFilePath, execInLifemancloudDev } from './docker';
 import {
   emailCaptureDirContainer,
   emailCaptureDirHost,
@@ -56,7 +56,7 @@ function listCapturedMailsFromHost(dir: string): CapturedMail[] {
 }
 
 /**
- * Read capture files inside life_manager_dev.
+ * Read capture files inside lifemancloud_dev.
  * Needed when host bind mounts diverge (docker-from-dev-container).
  */
 function listCapturedMailsFromDocker(containerDir: string): CapturedMail[] {
@@ -66,7 +66,7 @@ function listCapturedMailsFromDocker(containerDir: string): CapturedMail[] {
 
   let listing = '';
   try {
-    listing = execInLifeManagerDev([
+    listing = execInLifemancloudDev([
       'sh',
       '-c',
       `ls -1 "${containerDir}"/*.eml 2>/dev/null || true`,
@@ -83,7 +83,7 @@ function listCapturedMailsFromDocker(containerDir: string): CapturedMail[] {
   const out: CapturedMail[] = [];
   for (const filePath of files) {
     try {
-      const text = execInLifeManagerDev(['cat', filePath]).toString('utf8');
+      const text = execInLifemancloudDev(['cat', filePath]).toString('utf8');
       // Prefer filename millis prefix when present; else Date.now order.
       const base = path.basename(filePath);
       const millis = Number.parseInt(base.split('-')[0] || '', 10);
@@ -111,7 +111,7 @@ function listCapturedMails(): CapturedMail[] {
  * ```
  * Harness -> host EMAIL_CAPTURE_DIR_HOST : poll *.eml
  * alt empty (docker-from-dev-container)
- *   Harness -> docker exec life_manager_dev : ls/cat EMAIL_CAPTURE_DIR
+ *   Harness -> docker exec lifemancloud_dev : ls/cat EMAIL_CAPTURE_DIR
  * end
  * Harness -> pick newest To/Subject match
  * ```

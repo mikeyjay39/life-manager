@@ -24,6 +24,6 @@ docker run -it \
   -v "${HOME_VOLUME}:/home/$USERNAME" \
   --network host \
   -v /var/run/docker.sock:/var/run/docker.sock \
-  -w "/home/$USERNAME/life-manager" \
+  -w "/home/$USERNAME/lifemancloud" \
   rust-nvim \
   zsh

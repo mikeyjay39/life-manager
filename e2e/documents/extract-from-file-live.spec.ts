@@ -30,7 +30,7 @@ import { attachNoResendNoProtonGuard, openDocumentManager } from './ui';
  * Harness -> API : GET /documents/{id} : dates + title
  * Harness -> SQLite (read-only) : SELECT usage count = 1
  * alt host DB file missing (docker-from-dev-container)
- *   Harness -> docker exec life_manager_dev : copy DB, SELECT on copy
+ *   Harness -> docker exec lifemancloud_dev : copy DB, SELECT on copy
  * end
  * ```
  */
@@ -53,7 +53,7 @@ const EXPECTED = {
 const FIXTURE_PATH = path.join(__dirname, '..', 'fixtures', EXPECTED.fileName);
 const EXTRACT_PATH_SUFFIX = '/documents/extract';
 const EXTRACT_LIMITS_PATH_SUFFIX = '/documents/extract/limits';
-const CREATE_DOCUMENT_PATH_SUFFIX = '/life-manager/api/v1/documents';
+const CREATE_DOCUMENT_PATH_SUFFIX = '/lifemancloud/api/v1/documents';
 
 /** The `limits` part of ExtractDocumentResponseDto (POST /documents/extract). */
 type ExtractionLimits = {
@@ -194,7 +194,7 @@ async function submitAndReadDocumentId(page: Page): Promise<string> {
 
 async function fetchDocument(token: string, id: string): Promise<ApiDocument> {
   const response = await fetch(
-    `${apiBaseUrl()}/life-manager/api/v1/documents/${id}`,
+    `${apiBaseUrl()}/lifemancloud/api/v1/documents/${id}`,
     { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } }
   );
   if (!response.ok) {

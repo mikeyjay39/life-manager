@@ -56,7 +56,7 @@ Human: high-level feature (text and/or existing issue URL)
 |-------|---------|-------|
 | Feature summary | — | Short product goal from the human |
 | Existing issue | none | Optional URL or number to use as the epic parent |
-| Repo | current `gh` remote | Usually `mikeyjay39/life-manager` |
+| Repo | current `gh` remote | Usually `mikeyjay39/lifemancloud` |
 
 ## Checklist
 
@@ -89,7 +89,7 @@ From the repo root, read at least:
 - [README.md](../../../README.md) — planned features and aggregate diagram
 - [docs/agents/api.md](../../../docs/agents/api.md) — existing routes and auth
 - Nearest existing domain (for example Document under
-  `backend/libs/life-manager/` and `frontend/tenants/life-manager/`)
+  `backend/libs/lifemancloud/` and `frontend/tenants/lifemancloud/`)
 
 Note ownership patterns, layer rules, and UI placement so stories fit this
 codebase.

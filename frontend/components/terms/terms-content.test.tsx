@@ -5,7 +5,7 @@ import { TermsContent } from '@/components/terms/terms-content';
 import { TenantThemeTestProvider } from '@/lib/tenant/TenantThemeContext';
 import { defaultResolvedTheme } from '@/lib/tenant/theme/defaults';
 import type { TenantTerms } from '@/lib/tenant/types';
-import { lifeManagerTerms } from '@/tenants/life-manager/terms';
+import { lifemancloudTerms } from '@/tenants/lifemancloud/terms';
 
 const DRAFT_BANNER = 'Draft — owner review required before production';
 
@@ -19,17 +19,17 @@ function renderTermsContent(terms: TenantTerms) {
 
 describe('TermsContent', () => {
   it('shows the title, version, and last-updated date', () => {
-    renderTermsContent(lifeManagerTerms);
+    renderTermsContent(lifemancloudTerms);
 
     expect(screen.getByText('Terms of Service')).toBeTruthy();
-    expect(screen.getByText('Version 2026-12-27')).toBeTruthy();
-    expect(screen.getByText('Last updated 2026-12-27')).toBeTruthy();
+    expect(screen.getByText('Version 2026-12-29')).toBeTruthy();
+    expect(screen.getByText('Last updated 2026-12-29')).toBeTruthy();
   });
 
   it('shows every section heading and body', () => {
-    renderTermsContent(lifeManagerTerms);
+    renderTermsContent(lifemancloudTerms);
 
-    for (const section of lifeManagerTerms.sections) {
+    for (const section of lifemancloudTerms.sections) {
       expect(screen.getByText(section.heading)).toBeTruthy();
       expect(screen.getByText(section.body)).toBeTruthy();
     }
@@ -38,13 +38,13 @@ describe('TermsContent', () => {
   });
 
   it('shows the draft banner when the terms are a draft', () => {
-    renderTermsContent({ ...lifeManagerTerms, draft: true });
+    renderTermsContent({ ...lifemancloudTerms, draft: true });
 
     expect(screen.getByText(DRAFT_BANNER)).toBeTruthy();
   });
 
   it('shows no draft banner when the terms are final', () => {
-    renderTermsContent({ ...lifeManagerTerms, draft: false });
+    renderTermsContent({ ...lifemancloudTerms, draft: false });
 
     expect(screen.queryByText(DRAFT_BANNER)).toBeNull();
   });

@@ -1,6 +1,6 @@
 import { apiBaseUrl, assertEmailProviderIsCapture } from './env';
 import { extractAuthLink, waitForCapturedMail } from './mail';
-import { LIFE_MANAGER_TERMS_VERSION } from './terms';
+import { LIFEMANCLOUD_TERMS_VERSION } from './terms';
 
 export type EphemeralUser = {
   email: string;
@@ -30,10 +30,10 @@ export async function createEphemeralUser(): Promise<EphemeralUser> {
   const email = `e2e-${stamp}@example.com`;
   const password = `E2ePass-${stamp}!`;
 
-  const response = await fetch(`${apiBaseUrl()}/life-manager/api/v1/auth/signup`, {
+  const response = await fetch(`${apiBaseUrl()}/lifemancloud/api/v1/auth/signup`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ email, password, accepted_terms_version: LIFE_MANAGER_TERMS_VERSION }),
+    body: JSON.stringify({ email, password, accepted_terms_version: LIFEMANCLOUD_TERMS_VERSION }),
   });
 
   if (!response.ok) {
@@ -52,7 +52,7 @@ export async function createEphemeralUser(): Promise<EphemeralUser> {
   }
 
   const verify = await fetch(
-    `${apiBaseUrl()}/life-manager/api/v1/auth/verify-email`,
+    `${apiBaseUrl()}/lifemancloud/api/v1/auth/verify-email`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
