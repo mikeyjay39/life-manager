@@ -113,7 +113,7 @@ fi
 # --- Build docker-dev images (always — source is baked in, not bind-mounted)
 if [[ "$PROFILE" == "docker-dev" ]]; then
   echo "Building Docker images for docker-dev..."
-  docker compose -f "$COMPOSE_FILE" --env-file "$ENV_PATH" --profile docker-dev build lifemancloud_dev frontend_dev
+  docker compose -f "$COMPOSE_FILE" --env-file "$ENV_PATH" --profile docker-dev build lifemancloud_dev frontend_dev alloy
 fi
 
 # ---- Docker Compose from repo root (compose file lives at root) ----

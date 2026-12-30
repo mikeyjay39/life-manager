@@ -10,7 +10,7 @@ Prod vhosts are **generated** from [`tenants.prod.json`](tenants.prod.json) and 
 |-------|--------------------------|---------|
 | `id` | Indirectly (validates `mountPath`) | Tenant identifier; must equal the `id` in exactly one frontend `tenants/*/meta.ts` |
 | `hostname` | Yes | `server_name`, TLS cert path |
-| `redirectHostnames` | Yes | Optional old hostnames. Each one sends a `301` to `hostname` with the same path and query. Each one keeps its TLS cert and ACME path. Do not list them in the frontend `meta.ts` |
+| `redirectHostnames` | Yes | Optional old hostnames. Each one sends a `301` to `hostname` with the same path and query. Each one keeps its TLS cert and ACME path. The HTTPS redirect also sends `Clear-Site-Data: "storage"`, so the browser removes what it stored for the old hostname. Do not list them in the frontend `meta.ts` |
 | `mountPath` | Yes | `location <mountPath>/api` proxy block |
 | `default` | Yes | Exactly one tenant; its cert is used on the catch-all `default_server` (unknown Host / IP-only) |
 | `scope` | **No** | Documentation for add-tenant workflow (`auth-only` \| `full`); does not change generated vhosts |

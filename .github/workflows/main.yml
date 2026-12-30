@@ -67,6 +67,7 @@ jobs:
       backend_unit: ${{ steps.filter.outputs.backend_unit }}
       integration: ${{ steps.filter.outputs.integration }}
       backup: ${{ steps.filter.outputs.backup }}
+      gateway: ${{ steps.filter.outputs.gateway }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -88,6 +89,12 @@ jobs:
               - '.github/workflows/main.yml'
             backup:
               - 'tools/backup/**'
+              - '.github/workflows/main.yml'
+            gateway:
+              - 'nginx/**'
+              - 'scripts/generate-nginx-tenant-servers.sh'
+              - 'scripts/tests/**'
+              - 'frontend/tenants/*/meta.ts'
               - '.github/workflows/main.yml'
 
   frontend-unit-tests:
@@ -229,6 +236,26 @@ jobs:
       - name: Run backup tests
         run: docker build --target test tools/backup
 
+  gateway-tests:
+    needs: path-filter
+    if: >
+      always() && !cancelled() &&
+      (
+        github.event_name == 'push' ||
+        (
+          needs.path-filter.result == 'success' &&
+          needs.path-filter.outputs.gateway == 'true'
+        )
+      )
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run gateway redirect test
+        run: scripts/tests/nginx-redirect.test.sh
+
   # Headless Playwright against local docker-dev builds (no ECR, no Resend, Alloy optional/skipped).
   e2e-tests:
     if: >
@@ -312,8 +339,9 @@ jobs:
       needs.backend-unit-tests.result == 'success' &&
       needs.integration-tests.result == 'success' &&
       needs.e2e-tests.result == 'success' &&
-      needs.backup-tests.result == 'success'
-    needs: [frontend-unit-tests, backend-unit-tests, integration-tests, e2e-tests, backup-tests]
+      needs.backup-tests.result == 'success' &&
+      needs.gateway-tests.result == 'success'
+    needs: [frontend-unit-tests, backend-unit-tests, integration-tests, e2e-tests, backup-tests, gateway-tests]
     runs-on: ubuntu-latest
     env:
       AWS_REGION: us-west-2

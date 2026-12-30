@@ -63,6 +63,8 @@ The backend listens on plain HTTP (see **`APP_PORT`**, default **`3000`**). For 
 
 ### Parallel worktrees (manual-test)
 
+Before you pull the rename to Lifemancloud, stop your dev stacks. The claim folder and the port env variables have new names, so new code does not see the claims of old code.
+
 At most **2** concurrent host **`dev`** full stacks may run on one machine. `scripts/allocate-dev-ports.sh` enforces this (default **`LIFEMANCLOUD_MAX_PARALLEL_DEV_STACKS=2`**). A third new stack fails until you remove a worktree or its claim file. Restart of a stack that already owns a claim is allowed. Raise the env only for a rare local need; keep the default at 2. Agent policy: [`.cursor/rules/dev-stack-limits.mdc`](../.cursor/rules/dev-stack-limits.mdc).
 
 Two **`dev`** stacks need different host ports. From each worktree root:

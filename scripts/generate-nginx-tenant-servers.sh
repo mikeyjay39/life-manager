@@ -226,10 +226,16 @@ BLOCK
 }
 
 # Closes a server head: send every other path to the new hostname.
+# Extra arguments are more lines for the location.
 emit_redirect_location() {
   local hostname="$1"
+  shift
+  echo "    location / {"
+  local line
+  for line in "$@"; do
+    echo "        ${line}"
+  done
   cat <<BLOCK
-    location / {
         return 301 https://${hostname}\$request_uri;
     }
 }
@@ -246,7 +252,9 @@ emit_redirect_servers() {
   emit_http_server_head "${old_hostname}"
   emit_redirect_location "${hostname}"
   emit_https_server_head "${old_hostname}"
-  emit_redirect_location "${hostname}"
+  # The old origin only redirects, so its scripts cannot remove the tokens that the
+  # browser still holds for it. Browsers obey this header on HTTPS only.
+  emit_redirect_location "${hostname}" "add_header Clear-Site-Data '\"storage\"' always;"
 }
 
 {

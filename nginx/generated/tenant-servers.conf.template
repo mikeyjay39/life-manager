@@ -117,6 +117,7 @@ server {
     include /etc/nginx/snippets/drop-junk-locations.conf;
 
     location / {
+        add_header Clear-Site-Data '"storage"' always;
         return 301 https://lifemancloud.com$request_uri;
     }
 }

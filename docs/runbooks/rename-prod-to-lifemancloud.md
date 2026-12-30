@@ -92,7 +92,7 @@ Run the server commands as `ec2-user`.
    docker compose -p life-manager -f docker-compose.yml --env-file .prod.env --profile prod down
    ```
 
-4. The database does not change now. Do step 5 of [Before the merge](#before-the-merge) again, and keep these row counts for the checks. Then do step 8 again, to back up the last changes.
+4. The database does not change now. Do step 5 of [Before the merge](#before-the-merge) again, and keep these row counts for the checks. Then do step 8 again, to back up the last changes. Write down the object name of this backup, because a rollback can need it. The name is the `folder` value, `/`, and the `file` value of the `backup_upload` line, for example `daily/lifemancloud-<time>.db.gz.age`.
 5. Move the folder. The move keeps `backend/data`, `nginx/certbot`, `nginx/certs`, and the unlocked git-crypt state.
 
    ```bash
@@ -207,7 +207,12 @@ The old ECR repositories and the old images on the server stay, so the old versi
      "DELETE FROM __diesel_schema_migrations WHERE version = '20261229000000';"
    ```
 
-   As an alternative, restore the last backup with [`tools/backup/RESTORE.md`](../../tools/backup/RESTORE.md). You then lose all changes after that backup.
+   As an alternative, restore the backup from step 4 of [During the deploy](#during-the-deploy). You then lose all changes after that backup.
+
+   - Use the object name that you wrote down. Do not use the newest backup. A backup that was made after the migration has the new tenant id, and the old version cannot sign in any user with it.
+   - Follow [`tools/backup/RESTORE.md`](../../tools/backup/RESTORE.md): **Restore to a file** with `--object`, then **Copy to the server**, then **Install**.
+   - In **Install**, skip `docker stop`, `docker start`, and `docker restart`. Step 2 removed the containers, and step 7 starts the old ones.
+   - Skip **Verify** and **Finish**.
 
 5. Move the folder back, and check out the commit:
 
@@ -233,8 +238,9 @@ The old ECR repositories and the old images on the server stay, so the old versi
    sudo tools/backup/install.sh
    ```
 
-8. Revert the merge on `main`. If you do not, the next push deploys the new version.
-9. After the deploy of the revert passes, put the server on `main` again:
+8. The new version renames the Proton Drive folder at the first upload. The old version does not find the renamed folder, and it makes a second one. Tell each user who has a `lifemancloud` folder in Proton Drive to rename it to `life-manager` before the next upload.
+9. Revert the merge on `main`. If you do not, the next push deploys the new version.
+10. After the deploy of the revert passes, put the server on `main` again:
 
    ```bash
    git checkout main && git pull origin main
