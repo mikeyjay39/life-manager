@@ -45,8 +45,11 @@ fn parse_terms(json: &str) -> anyhow::Result<TermsDocument> {
 /// A new `version` makes every user accept again at next login. Until #419, keep it equal to
 /// `frontend/tenants/lifemancloud/terms.ts` and `e2e/helpers/terms.ts`.
 pub fn lifemancloud_terms() -> anyhow::Result<TermsDocument> {
-    parse_terms(include_str!("lifemancloud_terms.json"))
-        .context("Could not read lifemancloud_terms.json")
+    load_terms(include_str!("lifemancloud_terms.json"))
+}
+
+fn load_terms(json: &str) -> anyhow::Result<TermsDocument> {
+    parse_terms(json).context("Invalid content in lifemancloud_terms.json")
 }
 
 #[cfg(test)]
@@ -94,6 +97,28 @@ mod tests {
     #[test]
     fn given_no_sections_when_parsing_then_error() {
         assert!(parse_terms(&given_json("2026-12-01", "[]")).is_err());
+    }
+
+    #[test]
+    fn given_invalid_json_when_loading_then_error_shows_content_problem_and_cause() {
+        let cases = [
+            (given_json(" ", ONE_SECTION), "the version is blank"),
+            ("{".to_string(), "line 1 column 1"),
+        ];
+
+        for (json, cause) in cases {
+            // When
+            let Err(err) = load_terms(&json) else {
+                panic!("expected an error for {json}");
+            };
+
+            // Then
+            assert_eq!(
+                err.to_string(),
+                "Invalid content in lifemancloud_terms.json"
+            );
+            assert!(format!("{err:?}").contains(cause), "{err:?}");
+        }
     }
 
     #[test]
