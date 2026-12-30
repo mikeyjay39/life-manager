@@ -133,6 +133,7 @@ flowchart LR
 | Public path | Handler |
 |-------------|---------|
 | `/lifemancloud/api/v1/auth/login` | `auth` crate — login |
+| `/lifemancloud/api/v1/auth/terms` | `auth` crate — public: the current Terms |
 | `/lifemancloud/api/v1/auth/terms/accept` | `auth` crate — accept the current Terms and get a JWT |
 | `/lifemancloud/api/v1/documents` | `lifemancloud` — list / create documents |
 | `/lifemancloud/api/v1/documents/{id}` | `lifemancloud` — get document by UUID |

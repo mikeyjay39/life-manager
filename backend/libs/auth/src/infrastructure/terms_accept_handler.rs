@@ -8,8 +8,8 @@ use crate::domain::{
     terms_acceptance_service::TermsAcceptanceError,
 };
 use crate::infrastructure::{
-    auth_user::bearer_token, login_api_types::LoginResponseDto,
-    terms_api_types::AcceptTermsRequestDto,
+    accepted_terms_error::AcceptedTermsError, auth_user::bearer_token,
+    login_api_types::LoginResponseDto, terms_api_types::AcceptTermsRequestDto,
 };
 
 /// Records acceptance of the current Terms and issues the same JWT as login.
@@ -34,7 +34,7 @@ use crate::infrastructure::{
 ///   |                     |--------------------------------------------->| active user?     |
 ///   |                     |                      |                       | fingerprint ok?  |
 ///   | 401                 |<-- NotAuthorized ----------------------------| current version? |
-///   | 400 reload Terms    |<-- Outdated (no write) ----------------------| record           |
+///   | 400 terms_outdated  |<-- Outdated (no write) ----------------------| record           |
 ///   |<--------------------|<-- Ok ---------------------------------------|                  |
 ///   |                     |----------------------------------------------------------- issue ->|
 ///   | 200 { token }       |<---------------------------------------------------------- Jwt ----|
@@ -44,9 +44,9 @@ pub async fn accept_terms(
     State(auth_state): State<AuthState>,
     headers: HeaderMap,
     Json(req): Json<AcceptTermsRequestDto>,
-) -> ApiResult<LoginResponseDto> {
+) -> ApiResult<LoginResponseDto, AcceptedTermsError> {
     let Some(terms_service) = auth_state.use_cases.terms_acceptance_service.clone() else {
-        return Err(AppError::NotFound);
+        return Err(AppError::NotFound.into());
     };
 
     let token = bearer_token(&headers).ok_or(AppError::Unauthorized)?;
@@ -63,7 +63,7 @@ pub async fn accept_terms(
             auth_state.use_cases.tenant,
             claims.sub
         );
-        return Err(AppError::Unauthorized);
+        return Err(AppError::Unauthorized.into());
     }
     tracing::info!("Terms accept attempt for user_id: {}", claims.sub);
 
@@ -71,17 +71,17 @@ pub async fn accept_terms(
         .accept(&claims, &req.version)
         .await
         .map_err(|err| match err {
-            TermsAcceptanceError::NotAuthorized => AppError::Unauthorized,
-            TermsAcceptanceError::Outdated(message) => AppError::Validation(message),
+            TermsAcceptanceError::NotAuthorized => AppError::Unauthorized.into(),
+            TermsAcceptanceError::Outdated(message) => AcceptedTermsError::Outdated(message),
             TermsAcceptanceError::Database => {
-                AppError::internal_err_from_msg("Could not record terms acceptance")
+                AppError::internal_err_from_msg("Could not record terms acceptance").into()
             }
         })?;
 
     let token = Jwt::issue(claims.sub, claims.tenant)?;
-    AppResponse::ok(LoginResponseDto {
+    Ok(AppResponse::ok(LoginResponseDto {
         token: token.into_string(),
-    })
+    })?)
 }
 
 #[cfg(test)]
@@ -99,7 +99,8 @@ mod tests {
         AuthStateBuilder,
         domain::{
             principal::{PrincipalRepository, TestPrincipal},
-            terms_policy::{TERMS_OUTDATED_MESSAGE, TermsPolicy},
+            terms_document::tests::given_terms_document,
+            terms_policy::TERMS_OUTDATED_MESSAGE,
         },
         infrastructure::{
             db::{fresh_test_pool, run_migrations},
@@ -132,7 +133,7 @@ mod tests {
 
     async fn given_terms_auth_state(pool: Arc<Pool>) -> AuthState {
         AuthStateBuilder::new()
-            .with_terms_policy(TermsPolicy::new(CURRENT_TERMS_VERSION))
+            .with_terms(given_terms_document(CURRENT_TERMS_VERSION))
             .build(Tenant::new("lifemancloud"), pool)
             .await
             .expect("build auth state")
@@ -226,7 +227,10 @@ mod tests {
         .await;
 
         // Then
-        assert!(matches!(result, Err(AppError::Unauthorized)));
+        assert!(matches!(
+            result,
+            Err(AcceptedTermsError::App(AppError::Unauthorized))
+        ));
         assert_eq!(stored_terms(&pool).await, None);
     }
 
@@ -249,7 +253,10 @@ mod tests {
         .await;
 
         // Then
-        assert!(matches!(result, Err(AppError::Unauthorized)));
+        assert!(matches!(
+            result,
+            Err(AcceptedTermsError::App(AppError::Unauthorized))
+        ));
         assert_eq!(stored_terms(&pool).await, None);
     }
 
@@ -274,7 +281,10 @@ mod tests {
         .await;
 
         // Then
-        assert!(matches!(result, Err(AppError::Unauthorized)));
+        assert!(matches!(
+            result,
+            Err(AcceptedTermsError::App(AppError::Unauthorized))
+        ));
         assert_eq!(stored_terms(&pool).await, None);
     }
 
@@ -298,7 +308,10 @@ mod tests {
         .await;
 
         // Then
-        assert!(matches!(result, Err(AppError::Unauthorized)));
+        assert!(matches!(
+            result,
+            Err(AcceptedTermsError::App(AppError::Unauthorized))
+        ));
         assert_eq!(stored_terms(&pool).await, None);
     }
 
@@ -319,7 +332,10 @@ mod tests {
         .await;
 
         // Then
-        assert!(matches!(result, Err(AppError::Unauthorized)));
+        assert!(matches!(
+            result,
+            Err(AcceptedTermsError::App(AppError::Unauthorized))
+        ));
     }
 
     #[tokio::test]
@@ -344,12 +360,15 @@ mod tests {
         .await;
 
         // Then
-        assert!(matches!(result, Err(AppError::Unauthorized)));
+        assert!(matches!(
+            result,
+            Err(AcceptedTermsError::App(AppError::Unauthorized))
+        ));
         assert_eq!(stored_terms(&pool).await, None);
     }
 
     #[tokio::test]
-    async fn given_old_version_when_accepting_then_validation_error_and_terms_unchanged() {
+    async fn given_old_version_when_accepting_then_terms_outdated_and_terms_unchanged() {
         init_test_env();
         // Given
         let (pool, user_id) = given_pool_with_user("lifemancloud", true).await;
@@ -362,7 +381,7 @@ mod tests {
         // Then
         assert!(matches!(
             result,
-            Err(AppError::Validation(message)) if message == TERMS_OUTDATED_MESSAGE
+            Err(AcceptedTermsError::Outdated(message)) if message == TERMS_OUTDATED_MESSAGE
         ));
         assert_eq!(stored_terms(&pool).await, None);
     }
@@ -391,7 +410,10 @@ mod tests {
         .await;
 
         // Then
-        assert!(matches!(result, Err(AppError::Unauthorized)));
+        assert!(matches!(
+            result,
+            Err(AcceptedTermsError::App(AppError::Unauthorized))
+        ));
         assert_eq!(
             stored_terms(&pool).await.as_deref(),
             Some(CURRENT_TERMS_VERSION)
@@ -418,7 +440,10 @@ mod tests {
         .await;
 
         // Then
-        assert!(matches!(result, Err(AppError::NotFound)));
+        assert!(matches!(
+            result,
+            Err(AcceptedTermsError::App(AppError::NotFound))
+        ));
         assert_eq!(stored_terms(&pool).await, None);
     }
 }

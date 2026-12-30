@@ -5,11 +5,11 @@ mod common;
 use std::sync::{Arc, Mutex};
 
 use crate::common::setup::{
-    LoginRequest, run_test_with_test_profile, run_test_with_test_profile_and_db_setup,
+    LoginRequest, current_terms_version, run_test_with_test_profile,
+    run_test_with_test_profile_and_db_setup,
 };
 use auth::test_support;
 use axum_test::TestServer;
-use lifemancloud::LIFEMANCLOUD_TERMS_VERSION;
 use reqwest::{ClientBuilder, Error, Response, StatusCode};
 use serial_test::serial;
 use tracing_test::traced_test;
@@ -44,7 +44,7 @@ async fn given_valid_signup_when_creating_user_then_sends_verify_email_and_login
             *pool_holder_clone.lock().unwrap() = Some(pool);
         },
         move |server: TestServer| async move {
-            let signup_res = do_signup(&server, email, password, Some(LIFEMANCLOUD_TERMS_VERSION))
+            let signup_res = do_signup(&server, email, password, Some(&current_terms_version()))
                 .await
                 .expect("Failed to send signup request");
             assert_eq!(signup_res.status(), StatusCode::CREATED);
@@ -96,7 +96,7 @@ async fn given_signup_when_verifying_email_then_login_succeeds() {
             *pool_holder_clone.lock().unwrap() = Some(pool);
         },
         move |server: TestServer| async move {
-            let signup_res = do_signup(&server, email, password, Some(LIFEMANCLOUD_TERMS_VERSION))
+            let signup_res = do_signup(&server, email, password, Some(&current_terms_version()))
                 .await
                 .expect("Failed to send signup request");
             assert_eq!(signup_res.status(), StatusCode::CREATED);
@@ -166,7 +166,7 @@ async fn given_inactive_signup_when_activated_manually_then_login_succeeds() {
             *pool_holder_clone.lock().unwrap() = Some(pool);
         },
         move |server: TestServer| async move {
-            let signup_res = do_signup(&server, email, password, Some(LIFEMANCLOUD_TERMS_VERSION))
+            let signup_res = do_signup(&server, email, password, Some(&current_terms_version()))
                 .await
                 .expect("Failed to send signup request");
             assert_eq!(signup_res.status(), StatusCode::CREATED);
@@ -197,12 +197,12 @@ async fn given_duplicate_email_when_signing_up_then_returns_validation_error() {
         let email = "duplicate@example.com";
         let password = "password123";
 
-        let first = do_signup(&server, email, password, Some(LIFEMANCLOUD_TERMS_VERSION))
+        let first = do_signup(&server, email, password, Some(&current_terms_version()))
             .await
             .expect("Failed to send signup request");
         assert_eq!(first.status(), StatusCode::CREATED);
 
-        let second = do_signup(&server, email, password, Some(LIFEMANCLOUD_TERMS_VERSION))
+        let second = do_signup(&server, email, password, Some(&current_terms_version()))
             .await
             .expect("Failed to send signup request");
         assert_eq!(second.status(), StatusCode::BAD_REQUEST);
@@ -231,7 +231,7 @@ async fn given_current_terms_version_when_signing_up_then_stores_terms_acceptanc
                 &server,
                 email,
                 "password123",
-                Some(LIFEMANCLOUD_TERMS_VERSION),
+                Some(&current_terms_version()),
             )
             .await
             .expect("Failed to send signup request");
@@ -253,7 +253,7 @@ async fn given_current_terms_version_when_signing_up_then_stores_terms_acceptanc
             let (version, accepted_at) = test_support::get_terms_acceptance(&pool, email)
                 .await
                 .expect("read terms");
-            assert_eq!(version.as_deref(), Some(LIFEMANCLOUD_TERMS_VERSION));
+            assert_eq!(version, Some(current_terms_version()));
             assert!(accepted_at.is_some());
         },
     )
@@ -300,7 +300,7 @@ async fn given_missing_terms_version_when_signing_up_then_returns_validation_err
 #[tokio::test]
 #[serial]
 #[traced_test]
-async fn given_outdated_terms_version_when_signing_up_then_returns_reload_error() {
+async fn given_outdated_terms_version_when_signing_up_then_returns_terms_outdated() {
     let pool_holder: Arc<Mutex<Option<Arc<deadpool_diesel::sqlite::Pool>>>> =
         Arc::new(Mutex::new(None));
     let pool_holder_clone = pool_holder.clone();
@@ -317,11 +317,15 @@ async fn given_outdated_terms_version_when_signing_up_then_returns_reload_error(
                 .expect("Failed to send signup request");
 
             // Then
-            assert_validation_error(
-                res,
-                "The Terms of Service changed. Reload the page and accept the current version.",
-            )
-            .await;
+            assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+            let body: serde_json::Value = res.json().await.expect("error JSON");
+            assert_eq!(
+                body,
+                serde_json::json!({
+                    "error": "terms_outdated",
+                    "message": "The Terms of Service changed. Read and accept the current version.",
+                })
+            );
             let pool = pool_holder
                 .lock()
                 .unwrap()

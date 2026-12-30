@@ -14,7 +14,7 @@ use crate::domain::{
     principal::{CreateUserError, PrincipalRepository},
     signup_command::SignupCommand,
     signup_service::{SignupError, SignupService},
-    terms_policy::{TermsAcceptance, TermsPolicy},
+    terms_policy::{TermsAcceptance, TermsPolicy, TermsVersionError},
 };
 
 const MIN_PASSWORD_LEN: usize = 8;
@@ -144,7 +144,11 @@ impl PrincipalSignupService {
             .check_accepted_version(signup_req.accepted_terms_version.as_deref())
             .map_err(|err| {
                 tracing::error!("Terms acceptance check failed: {err}");
-                SignupError::Validation(err.message().to_string())
+                let message = err.message().to_string();
+                match err {
+                    TermsVersionError::Missing => SignupError::Validation(message),
+                    TermsVersionError::Outdated => SignupError::TermsOutdated(message),
+                }
             })?;
         Ok(Some(TermsAcceptance {
             version: policy.current_version().to_string(),
@@ -574,9 +578,8 @@ mod tests {
         // Then
         assert_eq!(
             result.err(),
-            Some(SignupError::Validation(
-                "The Terms of Service changed. Reload the page and accept the current version."
-                    .to_string()
+            Some(SignupError::TermsOutdated(
+                "The Terms of Service changed. Read and accept the current version.".to_string()
             ))
         );
         assert!(principals.created_ids.lock().unwrap().is_empty());
