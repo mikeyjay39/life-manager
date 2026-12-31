@@ -10,6 +10,8 @@ export type TenantScreens = {
   Health?: ComponentType;
   /** Optional. lifemancloud registers Car Manager; test-tenant omits it. */
   Car?: ComponentType;
+  /** Optional. lifemancloud registers the fired Alerts; test-tenant omits it. */
+  Alerts?: ComponentType;
 };
 
 export type TenantMeta = {

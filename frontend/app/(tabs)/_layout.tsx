@@ -8,6 +8,7 @@ export default function TabLayout() {
       <Stack.Screen name="documents" />
       <Stack.Screen name="health" />
       <Stack.Screen name="car" />
+      <Stack.Screen name="alerts" />
     </Stack>
   );
 }

@@ -16,9 +16,15 @@ import {
   MANAGER_MENU_ICON_SIZE,
 } from '@/tenants/lifemancloud/manager-nav-chrome';
 import { LIFEMANCLOUD_MANAGERS } from '@/tenants/lifemancloud/manager-registry';
+import { firedAlert } from '@/tenants/lifemancloud/alert-test-utils';
+import { useFiredAlerts } from '@/tenants/lifemancloud/fired-alerts-context';
 
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: vi.fn(),
+}));
+
+vi.mock('@/tenants/lifemancloud/fired-alerts-context', () => ({
+  useFiredAlerts: vi.fn(),
 }));
 
 vi.mock('@/components/ui/icon-symbol', () => ({
@@ -48,6 +54,7 @@ const tenantWithOptionalScreens: TenantModule = {
     Documents: () => null,
     Health: () => null,
     Car: () => null,
+    Alerts: () => null,
   },
   hasTerms: true,
 };
@@ -60,6 +67,12 @@ const tenantWithoutOptionalScreens: TenantModule = {
   },
   hasTerms: false,
 };
+
+function mockFiredAlertCount(count: number) {
+  vi.mocked(useFiredAlerts).mockReturnValue({
+    alerts: Array.from({ length: count }, (_, index) => firedAlert({ alert_id: `${index}` })),
+  } as unknown as ReturnType<typeof useFiredAlerts>);
+}
 
 function renderAppMenuBar(tenant: TenantModule = tenantWithOptionalScreens) {
   return render(
@@ -75,6 +88,7 @@ describe('AppMenuBar', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUsePathname.mockReturnValue('/');
+    mockFiredAlertCount(0);
     mockUseAuth.mockReturnValue({
       logout: vi.fn().mockResolvedValue(undefined),
       token: 'tok',
@@ -286,5 +300,38 @@ describe('AppMenuBar', () => {
     await waitFor(() => {
       expect(logout).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('given 2 fired alerts then the Alerts item shows 2', () => {
+    mockFiredAlertCount(2);
+    renderAppMenuBar();
+    expect(screen.getByLabelText('Alerts, 2 active')).toBeTruthy();
+    expect(screen.getByText('2')).toBeTruthy();
+  });
+
+  it('given no fired alerts then the Alerts item stays with no badge', () => {
+    renderAppMenuBar();
+    expect(screen.getByLabelText('Alerts')).toBeTruthy();
+    expect(screen.queryByTestId('menu-badge')).toBeNull();
+  });
+
+  it('given 100 fired alerts then the badge shows 99+', () => {
+    mockFiredAlertCount(100);
+    renderAppMenuBar();
+    expect(screen.getByText('99+')).toBeTruthy();
+    expect(screen.getByLabelText('Alerts, 100 active')).toBeTruthy();
+  });
+
+  it('given a tenant without the Alerts screen then shows no Alerts item', () => {
+    mockFiredAlertCount(2);
+    renderAppMenuBar(tenantWithoutOptionalScreens);
+    expect(screen.queryByText('Alerts')).toBeNull();
+    expect(screen.queryByTestId('menu-badge')).toBeNull();
+  });
+
+  it('given Home when Alerts is pressed then navigates to the Alerts route', () => {
+    renderAppMenuBar();
+    fireEvent.press(screen.getByLabelText('Alerts'));
+    expect(router.replace).toHaveBeenCalledWith('/(tabs)/alerts');
   });
 });

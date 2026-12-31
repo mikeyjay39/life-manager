@@ -1,5 +1,9 @@
 import { authenticatedFetch } from '@/lib/api/client';
-import type { DocumentAlertsDto } from '@/lib/api/types';
+import type {
+  DocumentAlertsDto,
+  FiredAlertDto,
+  SnoozeAlertCommand,
+} from '@/lib/api/types';
 
 export type AlertsSession = {
   token: string;
@@ -67,6 +71,39 @@ export async function removeAlertLeadDay(
   return readAlertSettings(response, failure);
 }
 
+export async function fetchFiredAlerts(session: AlertsSession): Promise<FiredAlertDto[]> {
+  const failure = 'Could not load alerts.';
+  const response = await send(session, '/alerts', { method: 'GET' }, failure);
+  const body = await readJson(response, failure);
+  if (!Array.isArray(body)) {
+    console.error('Unexpected alerts response', body);
+    throw new Error(failure);
+  }
+  return body as FiredAlertDto[];
+}
+
+export async function dismissFiredAlert(
+  session: AlertsSession,
+  alert: FiredAlertDto
+): Promise<void> {
+  const path = `${firedAlertPath(alert)}/dismiss`;
+  await send(session, path, { method: 'POST' }, 'Could not dismiss the alert.');
+}
+
+export async function snoozeFiredAlert(
+  session: AlertsSession,
+  alert: FiredAlertDto,
+  until: Date
+): Promise<void> {
+  const command: SnoozeAlertCommand = { snoozed_until: until.toISOString() };
+  const init = { method: 'POST', body: JSON.stringify(command) };
+  await send(session, `${firedAlertPath(alert)}/snooze`, init, 'Could not snooze the alert.');
+}
+
+function firedAlertPath(alert: FiredAlertDto): string {
+  return `/alerts/${alert.alert_id}/lead-days/${alert.lead_days}`;
+}
+
 function alertsPath(documentId: string): string {
   return `/documents/${documentId}/alerts`;
 }
@@ -104,14 +141,17 @@ async function readErrorMessage(response: Response, fallback: string): Promise<s
   }
 }
 
-async function readAlertSettings(response: Response, failure: string): Promise<AlertSettings> {
-  let body: unknown;
+async function readJson(response: Response, failure: string): Promise<unknown> {
   try {
-    body = await response.json();
+    return await response.json();
   } catch (error: unknown) {
     console.error(error);
     throw new Error(failure);
   }
+}
+
+async function readAlertSettings(response: Response, failure: string): Promise<AlertSettings> {
+  const body = await readJson(response, failure);
   if (!isDocumentAlertsDto(body)) {
     console.error('Unexpected document alerts response', body);
     throw new Error(failure);

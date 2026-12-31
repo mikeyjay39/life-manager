@@ -14,6 +14,7 @@ import {
   TenantThemeProvider,
   useNavigationTheme,
 } from '@/lib/tenant/TenantThemeContext';
+import { FiredAlertsProvider } from '@/tenants/lifemancloud/fired-alerts-context';
 
 export const unstable_settings = {
   anchor: '(tabs)',
@@ -70,7 +71,9 @@ export default function RootLayout() {
         <AuthProvider>
           <TermsProvider>
             <ProtonConnectProvider>
-              <RootLayoutNav />
+              <FiredAlertsProvider>
+                <RootLayoutNav />
+              </FiredAlertsProvider>
             </ProtonConnectProvider>
           </TermsProvider>
           <StatusBar style="auto" />

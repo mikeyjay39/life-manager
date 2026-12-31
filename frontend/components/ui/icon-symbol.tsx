@@ -18,6 +18,7 @@ const MAPPING = {
   'doc.fill': 'description',
   'heart.fill': 'favorite',
   'car.fill': 'directions-car',
+  'bell.fill': 'notifications',
   'paperplane.fill': 'send',
   'rectangle.portrait.and.arrow.right': 'logout',
   'chevron.left.forwardslash.chevron.right': 'code',

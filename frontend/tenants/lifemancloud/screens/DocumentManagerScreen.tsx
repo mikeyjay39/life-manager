@@ -1,3 +1,4 @@
+import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 
 import {
@@ -14,6 +15,7 @@ import type { DocumentDto } from '@/lib/api/types';
 import DocumentCreateForm from '@/tenants/lifemancloud/components/document-create-form';
 import DocumentList from '@/tenants/lifemancloud/components/document-list';
 import ProtonConnectPanel from '@/tenants/lifemancloud/components/proton-connect-panel';
+import { useFiredAlerts } from '@/tenants/lifemancloud/fired-alerts-context';
 
 /**
  * Document Manager: Proton setup, create on demand, and document list.
@@ -31,6 +33,12 @@ import ProtonConnectPanel from '@/tenants/lifemancloud/components/proton-connect
  * DocumentManagerScreen -> DocumentList : refreshKey; showToolbar false
  * DocumentList -> DocumentManagerScreen : onLoadingChange (disable Refresh)
  * DocumentList -> API : GET/PUT/DELETE /documents; Proton preview
+ * alt documentId parameter (from the Alerts screen)
+ *   DocumentManagerScreen -> DocumentList : openDocumentId
+ *   DocumentList -> DocumentManagerScreen : onOpenDocumentHandled; clear the parameter
+ * end
+ * DocumentList -> DocumentManagerScreen : onDocumentUpdated (save, delete, reminders)
+ * DocumentManagerScreen -> useFiredAlerts : refresh
  * ```
  */
 export default function DocumentManagerScreen() {
@@ -39,6 +47,12 @@ export default function DocumentManagerScreen() {
   const [createMode, setCreateMode] = useState<ManagerFormMode>('collapsed');
   const [createSubmitting, setCreateSubmitting] = useState(false);
   const { feedback, showSuccess, dismiss } = useManagerFeedback();
+  const { documentId } = useLocalSearchParams<{ documentId?: string }>();
+  const { refresh: refreshAlerts } = useFiredAlerts();
+
+  const clearDocumentIdParam = useCallback(() => {
+    router.setParams({ documentId: undefined });
+  }, []);
 
   const bumpDocumentsRefresh = useCallback(() => {
     setDocumentsRefreshKey((key) => key + 1);
@@ -114,6 +128,9 @@ export default function DocumentManagerScreen() {
           refreshKey={documentsRefreshKey}
           showToolbar={false}
           onLoadingChange={setListLoading}
+          openDocumentId={documentId}
+          onOpenDocumentHandled={clearDocumentIdParam}
+          onDocumentUpdated={() => void refreshAlerts()}
         />
       </ManagerSection>
     </ManagerScrollView>

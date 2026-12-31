@@ -82,6 +82,7 @@ Prefer these over copy-paste locals in new scenarios.
 | Health | `health/happy-path.spec.ts` | Member, reading, visit (#256) |
 | Documents | `documents/documents-happy-path.spec.ts` | Open + edit seeded doc (#255) |
 | Document reminders | `documents/document-alerts.spec.ts` | Alert switch on a seeded Document: five chips, remove one, clear the expiry date (Escape, then confirm), disabled switch with no date, phone width (gh-373) |
+| Alerts list | `documents/alert-list.spec.ts` | Due reminder for a seeded Document: restarts `lifemancloud_dev` (`restartLifemancloudDev()`, the alert job scans at startup), then badge, list row, reminder email, **Open Document**, **Dismiss**, empty state (gh-374) |
 | Car | `car/happy-path.spec.ts` | Create, maintenance, edit, deactivate, delete (#257) |
 | Car Document links | `car/document-links.spec.ts` | Create-from-Car insurance, registration and receipt; pick an existing Document (epic #298). Shared Car helpers: `car/ui.ts` |
 | Documents live extract | `documents/extract-from-file-live.spec.ts` | Real Cloudflare Workers AI, one request each run (#330, #316). Needs `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`; skipped locally without them, fails in CI without them. It also checks the extractions-left hint (20 → 19). The 19 comes from the POST body, with no extra provider request and no limits GET after the extract (#333). Fixture: [`fixtures/README.md`](fixtures/README.md) |

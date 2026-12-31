@@ -91,6 +91,10 @@ type DocumentListProps = {
   showToolbar?: boolean;
   /** Reports list load busy state so a parent section Refresh can disable. */
   onLoadingChange?: (loading: boolean) => void;
+  /** A Document to open, also when the list does not have it. */
+  openDocumentId?: string;
+  /** Called after the open attempt, so the caller can clear `openDocumentId`. */
+  onOpenDocumentHandled?: () => void;
 };
 
 const TITLE_SEARCH_DEBOUNCE_MS = 300;
@@ -100,6 +104,8 @@ export default function DocumentList({
   onDocumentUpdated,
   showToolbar = true,
   onLoadingChange,
+  openDocumentId,
+  onOpenDocumentHandled,
 }: DocumentListProps) {
   const { token, handleUnauthorized } = useAuth();
   const { session: protonSession, isSupported: protonSupported } = useProtonConnect();
@@ -471,6 +477,62 @@ export default function DocumentList({
     if (saving) return;
     closeModal();
   }, [saving, closeModal]);
+
+  /**
+   * Opens one Document by id. The list has 100 rows at most, so it does not search them.
+   *
+   * ```text
+   * AlertsScreen -> DocumentManagerScreen : ?documentId=
+   * DocumentManagerScreen -> DocumentList : openDocumentId
+   * DocumentList -> API : GET /documents/{id}
+   * alt success
+   *   DocumentList -> DocumentList : open the Document modal
+   * else 404 or other failure
+   *   DocumentList -> DocumentList : error banner
+   * end
+   * DocumentList -> DocumentManagerScreen : onOpenDocumentHandled (clear the parameter)
+   * ```
+   */
+  useEffect(() => {
+    if (!openDocumentId || !token) {
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await authenticatedFetch(
+          `/documents/${encodeURIComponent(openDocumentId)}`,
+          { method: 'GET', token, onUnauthorized: handleUnauthorized }
+        );
+        if (!response.ok) {
+          throw new Error(`Request failed with status ${response.status}`);
+        }
+        const document = parseDocumentDto(await response.json());
+        if (cancelled) {
+          return;
+        }
+        closeModal();
+        setSelected(document);
+      } catch (err: unknown) {
+        if (cancelled) {
+          return;
+        }
+        console.error(err);
+        showError('Could not open the document.');
+      }
+      onOpenDocumentHandled?.();
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    openDocumentId,
+    token,
+    handleUnauthorized,
+    closeModal,
+    showError,
+    onOpenDocumentHandled,
+  ]);
 
   // Skip while a dialog owns Escape.
   useWebEscapeClose(
@@ -1126,7 +1188,11 @@ export default function DocumentList({
                       key={selected.id}
                       alerts={alerts}
                       hasExpireDate={Boolean(selected.expire_date)}
-                      onSuccess={showSuccess}
+                      onSuccess={(message) => {
+                        showSuccess(message);
+                        // A removed reminder can remove a fired alert.
+                        onDocumentUpdated?.();
+                      }}
                       onError={showError}
                       onDialogVisibleChange={setAlertsDialogVisible}
                     />
