@@ -355,7 +355,7 @@ No new APK is necessary. An APK from before this change is the exception. It has
 
 An open app loads the Terms again when signup or accept returns `400 terms_outdated`. Then the user reads and accepts the new version.
 
-The owner reviewed the 2026-12-29 text. The 2026-12-31 text (scan of more pages and crop) has `draft: true`, because the owner did not review it yet. For each new text change, set `draft: true` again until the owner review.
+The owner reviewed the 2026-12-29 text. It has `draft: false`. For each new text change, set `draft: true` again until the owner review.
 
 To see who accepted which version, read `auth_users.terms_version` and `auth_users.terms_accepted_at`. Use `SELECT` only:
 
