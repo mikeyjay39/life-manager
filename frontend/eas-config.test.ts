@@ -49,16 +49,32 @@ describe('eas.json test-tenant-apk profile', () => {
       },
     });
   });
+});
 
-  it('gives the test tenant API v1 base', () => {
-    // Given the test-tenant-apk origin
-    const origin = testTenantApk.env.EXPO_PUBLIC_API_BASE_URL;
+describe('eas.json profile request URLs', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.doUnmock('expo-constants');
+    vi.resetModules();
+  });
 
-    // When the tenant API prefix is added
-    // Then it is the prod API v1 base of the test tenant
-    expect(`${origin}${testTenantMeta.apiV1Prefix}`).toBe(
-      'https://test-tenant.jeszenka.com/test-tenant/api/v1'
-    );
+  it.each([
+    ['production-apk', 'https://lifemancloud.com/lifemancloud/api/v1/auth/login'],
+    ['test-tenant-apk', 'https://test-tenant.jeszenka.com/test-tenant/api/v1/auth/login'],
+  ] as const)('sends the %s sign-in to %s', async (profile, expectedUrl) => {
+    // Given a native app that was built with the profile env
+    Object.entries(easJson.build[profile].env).forEach(([key, value]) => vi.stubEnv(key, value));
+    vi.resetModules();
+    vi.doMock('expo-constants', () => ({ default: { expoConfig: { extra: {} } } }));
+    const { resolveTenantFromRuntime } = await import('@/lib/tenant/resolve');
+    const { configureApiClient, resolveApiUrl } = await import('@/lib/api/client');
+
+    // When the app selects its tenant and builds the sign-in URL
+    const resolution = resolveTenantFromRuntime();
+    configureApiClient({ apiV1Prefix: getTenantMetaById(resolution!.tenantId)!.apiV1Prefix });
+
+    // Then the request goes to the backend mount of that tenant
+    expect(resolveApiUrl('/auth/login')).toBe(expectedUrl);
   });
 });
 

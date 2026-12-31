@@ -173,6 +173,7 @@ Config:
 - `frontend/app-variants.json` is the variant list. It has the app name, scheme, Android package id, icons, splash image, and camera text of each tenant.
 - `frontend/app.config.ts` selects the variant with `EXPO_PUBLIC_TENANT`. It ignores spaces around the value. An empty or missing value selects `lifemancloud`.
 - An unknown tenant id stops the config with an error. The error names the id and the known tenant ids.
+- A native build or run must set `EXPO_PUBLIC_TENANT`. `EXPO_PUBLIC_DEFAULT_TENANT` changes only the runtime tenant, not the app identity.
 - All tenants are in the bundle of each APK. The profile selects the active tenant.
 - All tenants use one EAS project and one Expo slug.
 - Do not change a package id after a release. Android installs a new package id as a different app.
@@ -191,12 +192,13 @@ The build runs on Expo servers. You do not need Java or the Android SDK.
 2. Go to the frontend folder: `cd frontend`.
 3. Install the dependencies: `npm ci`.
 4. Log in: `npx eas-cli login`.
-5. Start the build of one tenant: `npx eas-cli build --platform android --profile <profile>`.
+5. Check the upload list: `npx vitest run eas-upload.test.ts`. Do this on the machine and checkout that you build from. CI does not have your local secret files.
+6. Start the build of one tenant: `npx eas-cli build --platform android --profile <profile>`.
    - Lifemancloud: `npx eas-cli build --platform android --profile production-apk`.
    - Test Tenant: `npx eas-cli build --platform android --profile test-tenant-apk`.
-6. On the first build of a new package id, eas-cli asks to generate a new Android keystore. Answer yes.
-7. Back up the new keystore.
-8. Wait for the build. Copy the APK download link.
+7. On the first build of a new package id, eas-cli asks to generate a new Android keystore. Answer yes.
+8. Back up the new keystore.
+9. Wait for the build. Copy the APK download link.
 
 ### Keystores
 

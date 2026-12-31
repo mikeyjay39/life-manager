@@ -122,6 +122,34 @@ describe('app.config identity', () => {
   });
 });
 
+describe.each(['expo-image-picker', 'expo-splash-screen'])('app.config %s plugin guard', (name) => {
+  const isPlugin = (plugin: unknown) => Array.isArray(plugin) && plugin[0] === name;
+
+  afterEach(() => {
+    vi.doUnmock('./app.json');
+    vi.resetModules();
+  });
+
+  const readConfigWithPlugins = async (plugins: unknown[]) => {
+    vi.resetModules();
+    vi.doMock('./app.json', () => ({ default: { expo: { ...appJson.expo, plugins } } }));
+    const { default: config } = await import('./app.config');
+    return () => config();
+  };
+
+  it.each([
+    ['is missing', appJson.expo.plugins.filter((plugin) => !isPlugin(plugin))],
+    ['has no options', appJson.expo.plugins.map((plugin) => (isPlugin(plugin) ? name : plugin))],
+  ])('fails and names the plugin when it %s', async (_case, plugins) => {
+    // Given app.json without the plugin options
+    const readChangedConfig = await readConfigWithPlugins(plugins);
+
+    // When the Expo config is read
+    // Then the error names the plugin, so the variant value is not lost silently
+    expect(readChangedConfig).toThrow(`"${name}"`);
+  });
+});
+
 describe('eas.json profile identities', () => {
   it('gives each profile its own app, so that Android can install them together', () => {
     // Given the env of each profile
