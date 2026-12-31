@@ -8,6 +8,9 @@ export type { PasswordResetRequestResponse } from './auth/PasswordResetRequestRe
 export type { SignupRequest } from './auth/SignupRequest';
 export type { SignupResponse } from './auth/SignupResponse';
 export type { TermsAcceptanceRequired } from './auth/TermsAcceptanceRequired';
+export type { TermsOutdatedError } from './auth/TermsOutdatedError';
+export type { TermsResponse } from './auth/TermsResponse';
+export type { TermsSection } from './auth/TermsSection';
 export type { VerifyEmailRequest } from './auth/VerifyEmailRequest';
 export type { VerifyEmailResponse } from './auth/VerifyEmailResponse';
 export type { CarDto } from './lifemancloud/CarDto';

@@ -3,8 +3,10 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Link, router } from 'expo-router';
 
 import { TermsContent } from '@/components/terms/terms-content';
+import { TermsLoadStatus } from '@/components/terms/terms-load-status';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { useTermsOnVisit } from '@/contexts/TermsContext';
 import { useTenant } from '@/lib/tenant/TenantContext';
 
 /** Matches the auth screens, but wider because Terms text is long. */
@@ -12,14 +14,15 @@ const TERMS_CONTENT_MAX_WIDTH = 720;
 
 /**
  * Public Terms of Service page. Reachable logged in or logged out.
+ * The text comes from the server (see TermsProvider for the load flow).
  * Back returns to the opener (login, signup, accept screen); a direct
  * visit with no history goes to sign in.
  */
 export function TermsScreen() {
   const { tenant } = useTenant();
-  const terms = tenant.terms;
+  const { state, reload } = useTermsOnVisit();
 
-  if (!terms) {
+  if (!tenant.hasTerms) {
     return (
       <ThemedView style={styles.container}>
         <View style={[styles.content, styles.fallback]}>
@@ -52,7 +55,11 @@ export function TermsScreen() {
           >
             <ThemedText type="link">Back</ThemedText>
           </Pressable>
-          <TermsContent terms={terms} />
+          {state.status === 'loaded' ? (
+            <TermsContent terms={state.terms} />
+          ) : (
+            <TermsLoadStatus state={state} onRetry={() => void reload()} />
+          )}
           <Link href="/login" style={styles.link}>
             <ThemedText type="link">Back to sign in</ThemedText>
           </Link>

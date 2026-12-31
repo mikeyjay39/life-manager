@@ -96,6 +96,7 @@ const tenant: TenantModule = {
     Home: () => null,
     Documents: DocumentManagerScreen,
   },
+  hasTerms: true,
 };
 
 function renderDocumentManagerScreen() {
@@ -119,7 +120,6 @@ describe('DocumentManagerScreen', () => {
       login: vi.fn(),
       signup: vi.fn(),
       isTermsPending: false,
-      pendingTermsVersion: null,
       acceptTerms: vi.fn(),
       cancelTermsPending: vi.fn(),
       isSignInAgainRequired: false,

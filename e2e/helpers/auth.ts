@@ -1,11 +1,26 @@
 import { apiBaseUrl, assertEmailProviderIsCapture } from './env';
 import { extractAuthLink, waitForCapturedMail } from './mail';
-import { LIFEMANCLOUD_TERMS_VERSION } from './terms';
 
 export type EphemeralUser = {
   email: string;
   password: string;
 };
+
+/** The version that signup and login require now, from the server. */
+export async function fetchCurrentTermsVersion(): Promise<string> {
+  const response = await fetch(`${apiBaseUrl()}/lifemancloud/api/v1/auth/terms`, {
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) {
+    const body = await response.text();
+    throw new Error(`terms failed: ${response.status} ${body}`);
+  }
+  const { version } = (await response.json()) as { version?: string };
+  if (!version?.trim()) {
+    throw new Error('terms response has no version');
+  }
+  return version;
+}
 
 /**
  * Create an ephemeral active user for one e2e run.
@@ -13,6 +28,7 @@ export type EphemeralUser = {
  * Uses signup + capture mail + verify (no Resend, no SQLite activate hack).
  *
  * ```
+ * Harness -> API : GET /auth/terms
  * Harness -> API : POST /auth/signup { email, password, accepted_terms_version }
  * Backend -> EMAIL_CAPTURE_DIR : write verify .eml
  * Harness -> read capture : extract /verify-email?token=
@@ -30,10 +46,11 @@ export async function createEphemeralUser(): Promise<EphemeralUser> {
   const email = `e2e-${stamp}@example.com`;
   const password = `E2ePass-${stamp}!`;
 
+  const termsVersion = await fetchCurrentTermsVersion();
   const response = await fetch(`${apiBaseUrl()}/lifemancloud/api/v1/auth/signup`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ email, password, accepted_terms_version: LIFEMANCLOUD_TERMS_VERSION }),
+    body: JSON.stringify({ email, password, accepted_terms_version: termsVersion }),
   });
 
   if (!response.ok) {

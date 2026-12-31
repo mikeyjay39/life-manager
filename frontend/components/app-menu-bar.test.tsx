@@ -49,6 +49,7 @@ const tenantWithOptionalScreens: TenantModule = {
     Health: () => null,
     Car: () => null,
   },
+  hasTerms: true,
 };
 
 const tenantWithoutOptionalScreens: TenantModule = {
@@ -57,6 +58,7 @@ const tenantWithoutOptionalScreens: TenantModule = {
   screens: {
     Home: () => null,
   },
+  hasTerms: false,
 };
 
 function renderAppMenuBar(tenant: TenantModule = tenantWithOptionalScreens) {
@@ -81,7 +83,6 @@ describe('AppMenuBar', () => {
       login: vi.fn(),
       signup: vi.fn(),
       isTermsPending: false,
-      pendingTermsVersion: null,
       acceptTerms: vi.fn(),
       cancelTermsPending: vi.fn(),
       isSignInAgainRequired: false,
@@ -272,7 +273,6 @@ describe('AppMenuBar', () => {
       login: vi.fn(),
       signup: vi.fn(),
       isTermsPending: false,
-      pendingTermsVersion: null,
       acceptTerms: vi.fn(),
       cancelTermsPending: vi.fn(),
       isSignInAgainRequired: false,

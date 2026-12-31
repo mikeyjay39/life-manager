@@ -33,8 +33,6 @@ type AuthContextType = {
   handleUnauthorized: () => Promise<void>;
   /** True while a login waits for Terms acceptance. */
   isTermsPending: boolean;
-  /** Terms version from the login 403. */
-  pendingTermsVersion: string | null;
   acceptTerms: (version: string) => Promise<AcceptTermsResult>;
   cancelTermsPending: () => void;
   /** True after accept got 401, until the next login. Login shows "Sign in again.". */
@@ -61,23 +59,28 @@ export type AcceptTermsResult =
  */
 type PendingTermsAcceptance = {
   termsToken: string;
-  currentTermsVersion: string;
 };
 
 /** Same as the Terms token lifetime on the server. */
 export const TERMS_PENDING_TIMEOUT_MS = 10 * 60 * 1000;
 
 const TERMS_REQUIRED_ERROR = 'terms_acceptance_required';
+const TERMS_OUTDATED_ERROR = 'terms_outdated';
 const SERVER_ERROR_MESSAGE = 'Server error. Please try again later.';
 const NETWORK_ERROR_MESSAGE = 'Could not connect to server. Please check your connection.';
 const OUTDATED_TERMS_MESSAGE =
-  'The Terms of Service changed. Reload the page and accept the current version.';
+  'The Terms of Service changed. Read and accept the current version.';
 
 type SignupResult = {
   success: boolean;
   error?: string;
   message?: string;
+  /** The sent Terms version is not current. The caller loads the Terms again. */
+  termsOutdated?: boolean;
 };
+
+/** Body of a 400 from signup and accept. */
+type BadRequestBody = { error?: string; message?: string };
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -87,12 +90,14 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
  * ```
  * User -> LoginForm -> AuthContext.login -> POST /auth/login
  * alt 403 terms_acceptance_required
- *   AuthContext: pending {terms_token,version} (React state only, 10 min)
+ *   AuthContext: pending {terms_token} (React state only, 10 min)
  *   LoginScreen -> router.replace('/accept-terms')
+ *   AcceptTermsScreen -> TermsProvider -> GET /auth/terms
  *   User -> AcceptTermsScreen "I accept" -> AuthContext.acceptTerms
- *     -> POST /auth/terms/accept (Bearer terms_token) {version}
+ *     -> POST /auth/terms/accept (Bearer terms_token) {loaded version}
  *   200 -> setStoredToken + setToken -> clear pending -> /(tabs)
- *   400 -> reload message (keep pending)
+ *   400 terms_outdated -> keep pending -> GET /auth/terms again -> ask again
+ *   other 400 -> server error (keep pending)
  *   401 -> clear pending + isSignInAgainRequired -> /login "Sign in again."
  * else 200
  *   setStoredToken -> /(tabs)
@@ -182,10 +187,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (response.status === 403) {
         const termsBody = await readTermsRequiredBody(response);
         if (termsBody) {
-          setPendingTerms({
-            termsToken: termsBody.terms_token,
-            currentTermsVersion: termsBody.current_terms_version,
-          });
+          setPendingTerms({ termsToken: termsBody.terms_token });
           return { success: false, termsRequired: true };
         }
       }
@@ -234,7 +236,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
 
       if (response.status === 400) {
-        const errorBody = (await response.json()) as { message?: string };
+        const errorBody = await readBadRequestBody(response);
+        if (errorBody.error === TERMS_OUTDATED_ERROR) {
+          return {
+            success: false,
+            error: errorBody.message ?? OUTDATED_TERMS_MESSAGE,
+            termsOutdated: true,
+          };
+        }
         return {
           success: false,
           error: errorBody.message ?? 'Could not create account.',
@@ -283,8 +292,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
 
       if (response.status === 400) {
-        const errorBody = (await response.json().catch(() => ({}))) as { message?: string };
-        return { status: 'outdated', error: errorBody.message ?? OUTDATED_TERMS_MESSAGE };
+        const errorBody = await readBadRequestBody(response);
+        if (errorBody.error === TERMS_OUTDATED_ERROR) {
+          return { status: 'outdated', error: errorBody.message ?? OUTDATED_TERMS_MESSAGE };
+        }
+        return { status: 'server_error', error: SERVER_ERROR_MESSAGE };
       }
 
       if (response.status === 401) {
@@ -336,7 +348,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     logout,
     handleUnauthorized,
     isTermsPending: pendingTerms !== null,
-    pendingTermsVersion: pendingTerms?.currentTermsVersion ?? null,
     acceptTerms,
     cancelTermsPending,
     isSignInAgainRequired,
@@ -349,14 +360,16 @@ async function readTermsRequiredBody(
   response: Response
 ): Promise<TermsAcceptanceRequired | null> {
   const body = (await response.json().catch(() => null)) as TermsAcceptanceRequired | null;
-  if (
-    body?.error !== TERMS_REQUIRED_ERROR ||
-    !body.current_terms_version ||
-    !body.terms_token
-  ) {
+  if (body?.error !== TERMS_REQUIRED_ERROR || !body.terms_token) {
     return null;
   }
   return body;
+}
+
+/** A body that is not a JSON object reads as empty, so the caller shows its fallback. */
+async function readBadRequestBody(response: Response): Promise<BadRequestBody> {
+  const body = (await response.json().catch(() => null)) as BadRequestBody | null;
+  return body ?? {};
 }
 
 export function useAuth(): AuthContextType {

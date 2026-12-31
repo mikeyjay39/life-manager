@@ -1,3 +1,4 @@
+pub mod accepted_terms_error;
 pub mod argon_password_hasher;
 pub mod auth_state;
 pub mod auth_user;
@@ -24,6 +25,7 @@ pub mod signup_handler;
 pub mod superuser_only_login_service;
 pub mod terms_accept_handler;
 pub mod terms_api_types;
+pub mod terms_handler;
 pub mod test_protected_endpoint_handler;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;

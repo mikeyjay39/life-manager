@@ -8,7 +8,7 @@ import { useTenant } from '@/lib/tenant/TenantContext';
 /** Link to /terms on auth screens. Renders nothing for a tenant without Terms. */
 export function TermsLink() {
   const { tenant } = useTenant();
-  if (!tenant.terms) return null;
+  if (!tenant.hasTerms) return null;
 
   return (
     <Link href="/terms" style={styles.link} accessibilityLabel="Terms of Service link">

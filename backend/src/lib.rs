@@ -72,11 +72,16 @@ pub async fn build_app_with_tenant_states(
 async fn build_app_with_bootstrap(bootstrap: AppBootstrap) -> anyhow::Result<Router> {
     let lifemancloud = LifemancloudTenant::mount(&bootstrap)
         .await
-        .map_err(|err| anyhow::anyhow!("{err}"))?;
+        .map_err(startup_error)?;
     let test_tenant = TestTenant::mount(&bootstrap)
         .await
         .map_err(|err| anyhow::anyhow!("{err}"))?;
     Ok(build_app_with_tenants(Some(lifemancloud), Some(test_tenant)).await)
+}
+
+fn startup_error(err: Box<dyn std::error::Error + Send + Sync>) -> anyhow::Error {
+    // Pass the error itself: a formatted message drops the chain of causes.
+    anyhow::anyhow!(err)
 }
 
 async fn build_app_with_tenants(
@@ -149,4 +154,23 @@ async fn build_app_with_tenants(
             },
         )),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn given_tenant_error_with_cause_when_starting_then_output_shows_cause() {
+        // Given
+        let tenant_error = anyhow::anyhow!("the version is blank").context("Invalid content");
+
+        // When
+        let error = startup_error(tenant_error.into());
+
+        // Then
+        let output = format!("{error:?}");
+        assert!(output.contains("Invalid content"), "{output}");
+        assert!(output.contains("the version is blank"), "{output}");
+    }
 }

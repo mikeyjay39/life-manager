@@ -82,7 +82,7 @@ mod tests {
     use crate::domain::tenant::Tenant;
     use crate::{
         AuthStateBuilder,
-        domain::{jwt::UnverifiedToken, terms_policy::TermsPolicy},
+        domain::{jwt::UnverifiedToken, terms_document::tests::given_terms_document},
         infrastructure::{
             auth_user::AuthUser,
             auth_user_seeder::admin_user_uuid,
@@ -192,7 +192,7 @@ mod tests {
 
     async fn given_terms_auth_state(pool: Arc<Pool>, version: &str) -> AuthState {
         AuthStateBuilder::new()
-            .with_terms_policy(TermsPolicy::new(version))
+            .with_terms(given_terms_document(version))
             .build(Tenant::new("lifemancloud"), pool)
             .await
             .expect("build auth state")

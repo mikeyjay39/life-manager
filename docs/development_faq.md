@@ -282,13 +282,18 @@ Change the Terms if a change adds a feature, a new third-party service (for exam
 
 ### How to change the Terms and bump the version
 
-1. Edit the lifemancloud Terms text in `frontend/tenants/lifemancloud/terms.ts`.
-2. Set a new `version` string in that module.
-3. Set the same string in the backend constant `LIFEMANCLOUD_TERMS_VERSION` (`backend/libs/lifemancloud/src/lifemancloud_terms.rs`).
-4. Set the same string in `e2e/helpers/terms.ts`.
-5. Set `lastUpdated` in the module to the date of the change.
-6. Keep `draft: true` until the owner reviews the text. Set `draft: false` only after the owner review.
-7. Deploy. All users must accept the new Terms at the next login. A JWT from before the change works until it expires (1 hour).
+The only copy of the Terms is `backend/libs/lifemancloud/src/lifemancloud_terms.json`. The app and the e2e tests read the version and text from `GET /auth/terms`.
+
+1. Edit the Terms text in the JSON file.
+2. Set a new `version` string.
+3. Set `last_updated` to the date of the change.
+4. Keep `draft: true` until the owner reviews the text. Set `draft: false` only after the owner review.
+5. If you change a heading, or if `draft` is `true`, update the tests in `backend/libs/lifemancloud/src/lifemancloud_terms.rs`.
+6. Deploy the backend. All users must accept the new Terms at the next login. A JWT from before the change works until it expires (1 hour).
+
+No new APK is necessary. An APK from before this change is the exception. It has its own copy of the Terms, so build and install one new APK.
+
+An open app loads the Terms again when signup or accept returns `400 terms_outdated`. Then the user reads and accepts the new version.
 
 The owner reviewed the 2026-12-29 text. It has `draft: false`. For each new text change, set `draft: true` again until the owner review.
 
