@@ -35,7 +35,7 @@ This starts `backend/start_backend.sh` and `frontend/start_frontend.sh` in paral
 | **docker-dev** | **`cargo run`** in container `lifemancloud_dev` (source baked into image; images rebuilt on every start) | Expo in container **`frontend_dev`** | `lifemancloud_dev`, `frontend_dev`, `alloy` |
 | **test** | `cargo build` only; the API is **not** started by these scripts; **no** Compose services are started | Expo on the host (same as dev) | *(none)* |
 
-**Phone testing (dev):** `./build_and_start_app.sh dev --device` serves the app to Expo Go on your LAN. See [Test on a phone](docs/development_faq.md#test-on-a-phone-expo-go).
+**Phone testing (dev):** `./build_and_start_app.sh dev --device` serves the app to Expo Go on your LAN. See [Test on a phone](docs/development_faq.md#test-on-a-phone-expo-go). Native modules that are not in Expo Go need an Android [development build](docs/development_faq.md#test-on-a-phone-development-build).
 **Android APK (prod):** an EAS build gives a standalone APK that uses the prod backend. Each tenant has one APK profile. See [Build an Android APK](docs/development_faq.md#build-an-android-apk-production).
 
 **Ports (defaults)** — override `APP_PORT` / service ports in `.<profile>.env`, or set Compose variables (for example `NGINX_PORT`) when invoking Docker Compose. For **parallel worktrees** on **dev**, `./build_and_start_app.sh dev` writes gitignored **`.env.tilt.ports`** (`APP_PORT=3000+N`, `FRONTEND_PORT=8080+N`) so stacks do not share **3000** / **8080** — see [docs/development_faq.md](docs/development_faq.md#parallel-worktrees-manual-test).

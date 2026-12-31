@@ -45,6 +45,7 @@ if [[ "${DEV_DEVICE:-0}" == "1" ]]; then
   export REACT_NATIVE_PACKAGER_HOSTNAME="$lan_ip"
   EXPO_PUBLIC_API_BASE_URL="http://${lan_ip}:${APP_PORT}"
   echo "Expo Go: exp://${lan_ip}:${port}"
+  echo "Development build: http://${lan_ip}:${port}"
   echo "Phone check: http://${lan_ip}:${port}/status"
   echo "Firewall (once, on the host): sudo ufw allow from ${lan_subnet:-<your LAN subnet>} to any port 3000:3001,8080:8081 proto tcp comment 'lifemancloud dev phone'"
 fi

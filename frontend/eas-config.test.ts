@@ -6,6 +6,7 @@ import { testTenantMeta } from '@/tenants/test-tenant/meta';
 
 const productionApk = easJson.build['production-apk'];
 const testTenantApk = easJson.build['test-tenant-apk'];
+const { development, ...apkProfiles } = easJson.build;
 
 describe('eas.json production-apk profile', () => {
   it('builds an APK', () => {
@@ -78,7 +79,7 @@ describe('eas.json profile request URLs', () => {
   });
 });
 
-describe.each(Object.entries(easJson.build))('eas.json %s profile rules', (_name, profile) => {
+describe.each(Object.entries(apkProfiles))('eas.json %s profile rules', (_name, profile) => {
   const tenant = getTenantMetaById(profile.env.EXPO_PUBLIC_TENANT);
   const apiBaseUrl = profile.env.EXPO_PUBLIC_API_BASE_URL;
 
@@ -116,11 +117,55 @@ describe.each(Object.entries(easJson.build))('eas.json %s profile rules', (_name
   });
 });
 
+describe('eas.json development profile', () => {
+  it('builds a development client for internal distribution', () => {
+    // Given the development profile
+    // When its values are read
+    // Then they are the exact settings. There is no build type, because a
+    // development client needs the debug build.
+    expect(development).toEqual({
+      developmentClient: true,
+      distribution: 'internal',
+      env: {
+        EXPO_PUBLIC_TENANT: lifemancloudTenantMeta.id,
+        EXPO_PUBLIC_DEV_BUILD: 'true',
+      },
+    });
+  });
+
+  it('uses a registered tenant', () => {
+    // Given the profile env
+    // When the tenant is found in the registry
+    // Then it exists
+    expect(getTenantMetaById(development.env.EXPO_PUBLIC_TENANT)).toBeDefined();
+  });
+
+  it('has only public env keys and no API base URL', () => {
+    // Given the profile env
+    const keys = Object.keys(development.env);
+
+    // When the keys are read
+    // Then each one is public, and Metro supplies the API base URL
+    expect(keys.filter((key) => !key.startsWith('EXPO_PUBLIC_'))).toEqual([]);
+    expect(keys).not.toContain('EXPO_PUBLIC_API_BASE_URL');
+  });
+});
+
+describe.each(Object.entries(apkProfiles))('eas.json %s profile', (_name, profile) => {
+  it('is not a development build', () => {
+    // Given an APK profile
+    // When its values are read
+    // Then it has no development client and no development identity
+    expect(profile).not.toHaveProperty('developmentClient');
+    expect(profile.env).not.toHaveProperty('EXPO_PUBLIC_DEV_BUILD');
+  });
+});
+
 describe('eas.json tenant coverage', () => {
   it('has exactly one APK profile for each registered tenant', () => {
     // Given the profiles and the tenant registry
     // When the tenant ids are compared
-    const profileTenants = Object.values(easJson.build).map(
+    const profileTenants = Object.values(apkProfiles).map(
       (profile) => profile.env.EXPO_PUBLIC_TENANT
     );
 

@@ -23,6 +23,22 @@ function selectAppVariant(rawTenant: string | undefined): AppVariant {
   return variant;
 }
 
+// A development build needs its own package id. With the same id, Android
+// replaces the production app on the phone.
+function toDevelopmentVariant(variant: AppVariant): AppVariant {
+  return {
+    ...variant,
+    name: `${variant.name} Dev`,
+    scheme: `${variant.scheme}-dev`,
+    androidPackage: `${variant.androidPackage}.dev`,
+  };
+}
+
+// Expo applies the expo-dev-client plugin automatically. By default it adds the
+// same link scheme to each app, and then Android asks which app opens a link.
+// Only the development build needs that scheme.
+const APK_DEV_CLIENT_PLUGIN: Plugin = ['expo-dev-client', { addGeneratedScheme: false }];
+
 // Fails on a missing plugin, so that a renamed plugin cannot silently lose its options.
 function mergePluginOptions(plugins: Plugin[], name: string, options: object): Plugin[] {
   const isNamed = (plugin: Plugin) => Array.isArray(plugin) && plugin[0] === name;
@@ -69,7 +85,11 @@ function buildExtra(baseExtra: ExpoConfig['extra']): ExpoConfig['extra'] {
 
 export default (): ExpoConfig => {
   const base = appJson.expo as BaseConfig;
-  const variant = selectAppVariant(process.env.EXPO_PUBLIC_TENANT);
+  const tenantVariant = selectAppVariant(process.env.EXPO_PUBLIC_TENANT);
+  const isDevelopmentBuild = process.env.EXPO_PUBLIC_DEV_BUILD === 'true';
+  const variant = isDevelopmentBuild ? toDevelopmentVariant(tenantVariant) : tenantVariant;
+
+  const plugins = buildPlugins(base.plugins ?? [], variant);
 
   return {
     ...base,
@@ -81,7 +101,7 @@ export default (): ExpoConfig => {
       package: variant.androidPackage,
       adaptiveIcon: variant.androidAdaptiveIcon,
     },
-    plugins: buildPlugins(base.plugins ?? [], variant),
+    plugins: isDevelopmentBuild ? plugins : [...plugins, APK_DEV_CLIENT_PLUGIN],
     extra: buildExtra(base.extra),
   };
 };
