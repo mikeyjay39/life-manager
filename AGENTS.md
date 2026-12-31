@@ -106,7 +106,7 @@ Run/test/deploy details: [README.md](README.md). CI on `main`: tests → ECR →
 - Do not hand-edit `backend/libs/*/src/schema.rs`. Regenerate it from a throwaway database (see **Database** above).
 - Do not edit: `backend/rev.txt`, `backend/target/`, `frontend/node_modules/`.
 - No secrets in commits; see git-crypt in development FAQ.
-- **Terms of Service:** update the Terms text and bump the terms version if the change adds a feature, a new third-party service (for example AI, OCR, storage, email), new collection or use of personal data, or a significant change to liability. Small fixes, refactors, and test-only changes do not need a Terms change. The test-tenant has no Terms. See [how to change the Terms](docs/development_faq.md#terms-of-service).
+- **Terms of Service:** Change the Terms only when the change is necessary to keep the owner legally protected. A new feature alone is not a reason. The change is necessary when the current Terms do not cover a new third party that receives user data, a new collection or use of personal data, or a significant change to liability. When you change the Terms text, bump the terms version. The test-tenant has no Terms. See [how to change the Terms](docs/development_faq.md#terms-of-service).
 
 ## Definition of done
 

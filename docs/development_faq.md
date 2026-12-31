@@ -338,7 +338,7 @@ See `frontend/AGENTS.md` for layout conventions (`tenants/<id>/` vs shared code)
 
 The lifemancloud tenant has Terms of Service. The test-tenant has no Terms. Each user accepts the current Terms version at signup and at login. API detail: [agents/api.md](./agents/api.md#auth).
 
-Change the Terms if a change adds a feature, a new third-party service (for example AI, OCR, storage, email), new collection or use of personal data, or a significant change to liability. Small fixes, refactors, and test-only changes do not need a Terms change.
+Change the Terms only when the change is necessary to keep the owner legally protected. A new feature alone is not a reason. The change is necessary when the current Terms do not cover a new third party that receives user data, a new collection or use of personal data, or a significant change to liability.
 
 ### How to change the Terms and bump the version
 
