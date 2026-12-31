@@ -211,12 +211,7 @@ The owner must back up **each** keystore:
 
 The EAS project id is in `expo.extra.eas.projectId` in `frontend/app.json`. If you use a different Expo account, replace it.
 
-`expo.slug` is `lifemancloud`. The EAS project of that project id still has the slug `life-manager`, so `eas build` can fail until the two match. The owner must do one of these:
-
-- Rename the slug of the EAS project on expo.dev, if expo.dev permits it.
-- Make a new EAS project with `eas init`, and replace `projectId`. A new project gets new Android credentials, unless you copy the keystore from the old project.
-
-Neither option is tested.
+The slug of the EAS project must be the same as `expo.slug`, which is `lifemancloud`. You cannot change the slug of an EAS project. To use a different slug, make a new EAS project and replace `projectId`. A new project has no keystore.
 
 ### Install on a phone
 
@@ -608,7 +603,6 @@ The old names of the product are `life-manager`, `life_manager`, `LifeManager`, 
 |---|---|---|
 | Auth migration `2026-12-29-000000_rename_tenant_to_lifemancloud`, its test in `backend/libs/auth/src/infrastructure/db.rs`, and `backend/tests/legacy_tenant_tests.rs` | History and its tests | Never |
 | `nginx/tenants.prod.json` and `nginx/generated/tenant-servers.conf.template` | The old hostname redirects to the new one | When the owner stops the old domain |
-| The Expo slug note in this file | The EAS project still has the old slug | After the EAS project and `expo.slug` match |
 | `frontend/lib/proton-drive/constants.ts` | Old Proton Drive folder, old session storage key, and the Proton app version name | Folder and storage key: after all users upload one time. App version: after a live test |
 | `.dev.env`, `.prod.env` | The files are encrypted. Only the owner edits them | When the owner removes the unused lines |
 | `docs/runbooks/rename-prod-to-lifemancloud.md` | The steps name the old server values | After the move is complete |
