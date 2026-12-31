@@ -1,8 +1,9 @@
 import { deleteCachedFile } from '@/lib/cached-file';
 
-import { takeCameraPhoto } from './camera-photo';
-import { capturedPdfResult, capturedResult } from './captured-scan';
+import { takeCameraPhoto, type CameraPhotoResult } from './camera-photo';
+import { capturedPdfResult, capturedResult, readFileSize } from './captured-scan';
 import { cropPhoto, readUprightSize } from './photo-crop';
+import { createSmallerScanJpeg } from './scan-jpeg-file';
 import { createScanPdfFile } from './scan-pdf-file';
 import type { CaptureScanOptions, CaptureScanResult, CropRegion, ScanPhoto } from './types';
 
@@ -36,29 +37,38 @@ async function scanPages(
 ): Promise<CaptureScanResult> {
   const pageUris: string[] = [];
   let photo = await measurePhoto(firstUri);
+  let cameraFailed = false;
   for (;;) {
     const pageNumber = pageUris.length + 1;
     const canAddPage = maxPages !== null && pageNumber < maxPages;
-    const decision = await cropPage({ photo, pageNumber, canAddPage });
+    const decision = await cropPage({
+      photo,
+      pageNumber,
+      canAddPage,
+      ...(cameraFailed && { cameraFailed }),
+    });
+    cameraFailed = false;
     switch (decision.action) {
       case 'cancel':
         return { status: 'canceled' };
       case 'retake': {
         // A canceled or failed retake shows the same photo again.
-        const retakenUri = await takeOwnedPhoto(ownedUris);
-        if (!retakenUri) break;
+        const retaken = await takeOwnedPhoto(ownedUris);
+        cameraFailed = retaken.status === 'unsupported';
+        if (retaken.status !== 'taken') break;
         await discard(photo.uri, ownedUris);
-        photo = await measurePhoto(retakenUri);
+        photo = await measurePhoto(retaken.uri);
         break;
       }
       case 'addPage': {
         if (!canAddPage) break;
         // Take the next photo before the crop. Then a canceled camera changes
         // nothing, and the app cannot add the current page two times.
-        const nextUri = await takeOwnedPhoto(ownedUris);
-        if (!nextUri) break;
+        const next = await takeOwnedPhoto(ownedUris);
+        cameraFailed = next.status === 'unsupported';
+        if (next.status !== 'taken') break;
         pageUris.push(await keepRegion(photo.uri, decision.region, ownedUris));
-        photo = await measurePhoto(nextUri);
+        photo = await measurePhoto(next.uri);
         break;
       }
       case 'use':
@@ -74,11 +84,10 @@ async function measurePhoto(uri: string): Promise<ScanPhoto> {
   return { uri, ...(await readUprightSize(uri)) };
 }
 
-async function takeOwnedPhoto(ownedUris: Set<string>): Promise<string | null> {
+async function takeOwnedPhoto(ownedUris: Set<string>): Promise<CameraPhotoResult> {
   const photo = await takeCameraPhoto();
-  if (photo.status !== 'taken') return null;
-  ownedUris.add(photo.uri);
-  return photo.uri;
+  if (photo.status === 'taken') ownedUris.add(photo.uri);
+  return photo;
 }
 
 async function discard(uri: string, ownedUris: Set<string>): Promise<void> {
@@ -106,8 +115,21 @@ async function finishScan(
   ownedUris: Set<string>
 ): Promise<CaptureScanResult> {
   if (pageUris.length === 1) {
-    ownedUris.delete(pageUris[0]);
-    return capturedResult(pageUris[0]);
+    return finishSinglePage(pageUris[0], maxFileBytes, ownedUris);
   }
   return capturedPdfResult(await createScanPdfFile(pageUris, maxFileBytes));
+}
+
+// The original stays owned when a smaller copy replaces it, so the session deletes it.
+async function finishSinglePage(
+  pageUri: string,
+  maxFileBytes: number | null,
+  ownedUris: Set<string>
+): Promise<CaptureScanResult> {
+  const size = readFileSize(pageUri);
+  if (maxFileBytes !== null && size !== undefined && size > maxFileBytes) {
+    return capturedResult(await createSmallerScanJpeg(pageUri, maxFileBytes));
+  }
+  ownedUris.delete(pageUri);
+  return capturedResult(pageUri);
 }

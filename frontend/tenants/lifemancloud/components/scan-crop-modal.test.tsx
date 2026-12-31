@@ -33,7 +33,7 @@ const photo: ScanPhoto = { uri: 'file:///cache/a.jpg', width: 3000, height: 4000
 // The stage has a 24 point margin, so the photo is shown at 300 x 400 points.
 const stage = { width: 348, height: 448 };
 
-const firstPage: CropSession = { photo, pageNumber: 1, canAddPage: true, waiting: false };
+const firstPage: CropSession = { photo, pageNumber: 1, canAddPage: true, pendingAction: null };
 const secondPage: CropSession = { ...firstPage, pageNumber: 2 };
 
 function renderCrop(session: CropSession | null = firstPage) {
@@ -138,7 +138,7 @@ describe('ScanCropModal', () => {
 
     expect(screen.queryByTestId('scan-crop-topLeft')).toBeNull();
     expect(
-      screen.getByText('Drag the corners to crop. To keep the full photo, press Use photo.')
+      screen.getByText('Drag the corners to crop. Press Full photo to undo the crop.')
     ).toBeTruthy();
   });
 
@@ -162,7 +162,7 @@ describe('ScanCropModal', () => {
   });
 
   it('given a waiting session, then the buttons are disabled and native back does nothing', () => {
-    const { onDecide } = renderCrop({ ...firstPage, waiting: true });
+    const { onDecide } = renderCrop({ ...firstPage, pendingAction: 'use' });
 
     nativeBack();
 
@@ -181,7 +181,7 @@ describe('ScanCropModal', () => {
     layoutStage();
     drag('topLeft', 30, 40);
 
-    rerender(<ScanCropModal session={{ ...firstPage, waiting: true }} onDecide={onDecide} />);
+    rerender(<ScanCropModal session={{ ...firstPage, pendingAction: 'use' }} onDecide={onDecide} />);
     const nextPhoto = { ...photo, uri };
     rerender(<ScanCropModal session={{ ...firstPage, photo: nextPhoto }} onDecide={onDecide} />);
     if (uri !== photo.uri) layoutStage();
@@ -192,8 +192,7 @@ describe('ScanCropModal', () => {
 });
 
 describe('ScanCropModal pages', () => {
-  const help = (button: string) =>
-    `Drag the corners to crop. To keep the full photo, press ${button}.`;
+  const help = 'Drag the corners to crop. Press Full photo to undo the crop.';
 
   it('given page 1, then it shows the page number and the single page labels', () => {
     renderCrop();
@@ -201,7 +200,7 @@ describe('ScanCropModal pages', () => {
     expect(screen.getByText('Page 1')).toBeTruthy();
     expect(screen.getByLabelText('Use photo')).toBeTruthy();
     expect(screen.getByLabelText('Cancel')).toBeTruthy();
-    expect(screen.getByText(help('Use photo'))).toBeTruthy();
+    expect(screen.getByText(help)).toBeTruthy();
   });
 
   it('given a later page, then it shows Finish and Cancel scan', () => {
@@ -209,7 +208,7 @@ describe('ScanCropModal pages', () => {
     layoutStage();
 
     expect(screen.getByText('Page 2')).toBeTruthy();
-    expect(screen.getByText(help('Finish'))).toBeTruthy();
+    expect(screen.getByText(help)).toBeTruthy();
     expect(screen.queryByLabelText('Use photo')).toBeNull();
     press('Finish');
     expect(onDecide).toHaveBeenLastCalledWith({ action: 'use', region: null });
@@ -233,6 +232,35 @@ describe('ScanCropModal pages', () => {
     expect(onDecide).toHaveBeenCalledWith({
       action: 'addPage',
       region: { originX: 300, originY: 400, width: 2700, height: 3600 },
+    });
+  });
+});
+
+describe('ScanCropModal camera failure and progress', () => {
+  const failureText = 'The camera did not open. Try again.';
+
+  it('given a failed camera, then it shows a message', () => {
+    renderCrop({ ...firstPage, cameraFailed: true });
+
+    expect(screen.getByText(failureText)).toBeTruthy();
+  });
+
+  it('given no camera failure, then it shows no message', () => {
+    renderCrop();
+
+    expect(screen.queryByText(failureText)).toBeNull();
+  });
+
+  it.each([
+    ['use', true],
+    ['addPage', false],
+    ['retake', false],
+  ] as const)('given a pending %s, then the finish button spins: %s', (pendingAction, spins) => {
+    renderCrop({ ...firstPage, pendingAction });
+
+    expect(screen.getByLabelText('Use photo').props.accessibilityState).toMatchObject({
+      disabled: true,
+      busy: spins,
     });
   });
 });

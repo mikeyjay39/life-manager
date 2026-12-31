@@ -1,14 +1,7 @@
-import { File, Paths } from 'expo-file-system';
-
-import { deleteCachedFile } from '@/lib/cached-file';
-
+import { NORMAL_COMPRESSION, STRONG_COMPRESSION } from './compression-levels';
 import { compressPage, type CompressionLevel } from './page-compressor';
+import { writeScanCacheFile } from './scan-cache-file';
 import { buildScanPdf } from './scan-pdf';
-
-// Two fixed levels. The normal level keeps small text readable on a full page (about
-// 170 dpi on A4). The strong level is only for a PDF that is over the file size limit.
-export const NORMAL_COMPRESSION: CompressionLevel = { maxEdge: 2000, quality: 0.7 };
-export const STRONG_COMPRESSION: CompressionLevel = { maxEdge: 1400, quality: 0.5 };
 
 /**
  * Writes one PDF of the pages into the app cache. The caller deletes it.
@@ -29,7 +22,7 @@ export async function createScanPdfFile(
   if (maxFileBytes !== null && pdf.length > maxFileBytes) {
     pdf = await buildCompressedPdf(pageUris, STRONG_COMPRESSION);
   }
-  return { uri: await writeToCache(pdf), size: pdf.length };
+  return { uri: await writeScanCacheFile(pdf, 'pdf'), size: pdf.length };
 }
 
 async function buildCompressedPdf(pageUris: string[], level: CompressionLevel) {
@@ -39,15 +32,4 @@ async function buildCompressedPdf(pageUris: string[], level: CompressionLevel) {
     pages.push(await compressPage(uri, level));
   }
   return buildScanPdf(pages);
-}
-
-async function writeToCache(pdf: Uint8Array): Promise<string> {
-  const file = new File(Paths.cache, `scan-${Date.now()}.pdf`);
-  try {
-    file.write(pdf);
-  } catch (err: unknown) {
-    await deleteCachedFile(file.uri);
-    throw err;
-  }
-  return file.uri;
 }

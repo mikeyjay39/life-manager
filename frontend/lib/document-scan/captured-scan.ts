@@ -17,7 +17,7 @@ export function capturedPdfResult({ uri, size }: { uri: string; size: number }):
 }
 
 // An unknown size must not lose the photo: the server also checks the size.
-function readFileSize(uri: string): number | undefined {
+export function readFileSize(uri: string): number | undefined {
   try {
     return new File(uri).size;
   } catch (err: unknown) {

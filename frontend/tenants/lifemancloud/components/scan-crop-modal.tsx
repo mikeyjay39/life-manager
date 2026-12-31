@@ -21,6 +21,7 @@ import { useColorPalette } from '@/lib/tenant/TenantThemeContext';
 import type { CropSession } from './use-document-extraction';
 
 // Keeps the corners away from the system edge gestures.
+const MIN_STAGE_HEIGHT = 160;
 const STAGE_MARGIN = 24;
 const HANDLE_TOUCH_SIZE = 48;
 const HANDLE_DOT_SIZE = 20;
@@ -43,7 +44,7 @@ export function ScanCropModal({ session, onDecide }: ScanCropModalProps) {
       animationType="none"
       accessibilityViewIsModal
       onRequestClose={() => {
-        if (!session.waiting) onDecide({ action: 'cancel' });
+        if (session.pendingAction === null) onDecide({ action: 'cancel' });
       }}
     >
       {/* Android needs a gesture root inside each Modal. */}
@@ -61,7 +62,8 @@ type CropEditorProps = {
 };
 
 function CropEditor({ session, onDecide }: CropEditorProps) {
-  const { photo, pageNumber, canAddPage, waiting } = session;
+  const { photo, pageNumber, canAddPage, pendingAction, cameraFailed } = session;
+  const waiting = pendingAction !== null;
   const isFirstPage = pageNumber === 1;
   const finishLabel = isFirstPage ? 'Use photo' : 'Finish';
   const palette = useColorPalette();
@@ -75,6 +77,7 @@ function CropEditor({ session, onDecide }: CropEditorProps) {
       { width: stage.width - 2 * STAGE_MARGIN, height: stage.height - 2 * STAGE_MARGIN },
       photo
     );
+    if (inner.width <= 0 || inner.height <= 0) return null;
     return { ...inner, left: inner.left + STAGE_MARGIN, top: inner.top + STAGE_MARGIN };
   }, [stage, photo]);
 
@@ -97,7 +100,7 @@ function CropEditor({ session, onDecide }: CropEditorProps) {
       ]}
     >
       <Text style={[styles.pageNumber, { color: palette.text }]}>Page {pageNumber}</Text>
-      <View style={styles.root} onLayout={measureStage} testID="scan-crop-stage">
+      <View style={styles.stage} onLayout={measureStage} testID="scan-crop-stage">
         {photoRect ? (
           <>
             <Image
@@ -118,12 +121,21 @@ function CropEditor({ session, onDecide }: CropEditorProps) {
         ) : null}
       </View>
       <Text style={[styles.instruction, { color: palette.text }]}>
-        Drag the corners to crop. To keep the full photo, press {finishLabel}.
+        Drag the corners to crop. Press Full photo to undo the crop.
       </Text>
+      {cameraFailed ? (
+        <Text
+          accessibilityRole="alert"
+          style={[styles.instruction, { color: palette.danger }]}
+        >
+          The camera did not open. Try again.
+        </Text>
+      ) : null}
       <View style={styles.actions}>
         <Button
           label={finishLabel}
-          loading={waiting}
+          loading={pendingAction === 'use'}
+          disabled={waiting}
           onPress={() => onDecide({ action: 'use', region: toCropRegion(frame, photo) })}
           style={styles.action}
         />
@@ -239,6 +251,7 @@ function CropOverlay({ photoRect, frame, onChange, color }: CropOverlayProps) {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  stage: { flex: 1, minHeight: MIN_STAGE_HEIGHT },
   absolute: { position: 'absolute' },
   dim: { position: 'absolute', backgroundColor: DIM_COLOR },
   frame: { position: 'absolute', borderWidth: 2 },

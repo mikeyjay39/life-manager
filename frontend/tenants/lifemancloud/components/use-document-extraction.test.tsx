@@ -456,7 +456,7 @@ describe('useDocumentExtraction', () => {
     it('given a photo, when the crop step starts, then the session is open', async () => {
       const { result } = await openCrop();
 
-      expect(result.current.cropSession).toEqual({ ...request, waiting: false });
+      expect(result.current.cropSession).toEqual({ ...request, pendingAction: null });
       expect(mockApiFetch).toHaveBeenCalledTimes(1);
     });
 
@@ -489,7 +489,7 @@ describe('useDocumentExtraction', () => {
       });
 
       expect(decisions).toEqual([{ action: 'retake' }]);
-      expect(result.current.cropSession).toEqual({ ...request, waiting: true });
+      expect(result.current.cropSession).toEqual({ ...request, pendingAction: expect.any(String) });
     });
 
     it('given an open crop, when the user cancels, then no extract request goes out', async () => {

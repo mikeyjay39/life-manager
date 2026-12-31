@@ -7,10 +7,12 @@ import { deleteCachedFile } from '@/lib/cached-file';
 
 import { captureScan, isScanAvailable, SCAN_JPEG_QUALITY } from './index';
 import { cropPhoto, readUprightSize } from './photo-crop';
+import { createSmallerScanJpeg } from './scan-jpeg-file';
 import { createScanPdfFile } from './scan-pdf-file';
 import type { CaptureScanOptions, CropDecision } from './types';
 
 vi.mock('./photo-crop', () => ({ cropPhoto: vi.fn(), readUprightSize: vi.fn() }));
+vi.mock('./scan-jpeg-file', () => ({ createSmallerScanJpeg: vi.fn() }));
 vi.mock('./scan-pdf-file', () => ({ createScanPdfFile: vi.fn() }));
 vi.mock('./camera-dismissal', () => ({ waitForCameraToClose: vi.fn() }));
 vi.mock('@/lib/cached-file', () => ({ deleteCachedFile: vi.fn() }));
@@ -56,13 +58,13 @@ describe('captureScan', () => {
     // Given
     grantPermission();
     mockPhoto({ uri: 'file:///a.jpg' });
-    mockFile({ size: 1234 });
+    mockFile({ size: 900 });
     // When
     const result = await scan();
     // Then
     expect(result).toEqual({
       status: 'captured',
-      scan: { uri: 'file:///a.jpg', name: expect.stringMatching(/^scan-\d+\.jpg$/), mimeType: 'image/jpeg', size: 1234 },
+      scan: { uri: 'file:///a.jpg', name: expect.stringMatching(/^scan-\d+\.jpg$/), mimeType: 'image/jpeg', size: 900 },
     });
     expect(ImagePicker.launchCameraAsync).toHaveBeenCalledWith(
       expect.objectContaining({ quality: SCAN_JPEG_QUALITY, mediaTypes: ['images'] }),
@@ -344,6 +346,30 @@ describe('captureScan crop step', () => {
       expect(result).toMatchObject({ scan: { mimeType: 'image/jpeg' } });
       expect(createScanPdfFile).not.toHaveBeenCalled();
       expect(deletedUris()).toEqual([]);
+    });
+
+    it('given one page over the size limit, then it returns a smaller copy and deletes the photo', async () => {
+      takePages(1);
+      mockFile({ size: 5000 });
+      vi.mocked(createSmallerScanJpeg).mockResolvedValue('file:///small.jpg');
+
+      const result = await scan(decide(use), 5);
+
+      expect(createSmallerScanJpeg).toHaveBeenCalledWith(pageUri(1), 1000);
+      expect(result).toMatchObject({ scan: { uri: 'file:///small.jpg', mimeType: 'image/jpeg' } });
+      expect(deletedUris()).toEqual([pageUri(1)]);
+    });
+
+    it.each([
+      ['Add page', addPage],
+      ['Retake', { action: 'retake' } as const],
+    ])('given %s, when the camera fails, then the next request says so', async (_name, decision) => {
+      takePhotos(pageUri(1), new Error('no camera'));
+      const cropPage = decide(decision, use);
+
+      await scan(cropPage, 5);
+
+      expect(cropPage.mock.calls.map(([request]) => request.cameraFailed)).toEqual([undefined, true]);
     });
 
     it('given page 3, when the user cancels, then it deletes all pages', async () => {

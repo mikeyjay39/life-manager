@@ -44,13 +44,13 @@ async function takeFirstPhoto(): Promise<CameraPhotoResult | { status: 'permissi
  *   | cancel -> canceled
  *   | retake -> take photo
  *   |             taken -> delete the old photo -> measure -> cropPage(new)
- *   |             canceled or failed -> cropPage(same photo)
+ *   |             canceled -> cropPage(same photo) | failed -> the same, with cameraFailed
  *   | addPage, canAddPage false -> cropPage(same photo)
  *   | addPage -> take the next photo first
- *   |             canceled or failed -> cropPage(same photo)
+ *   |             canceled -> cropPage(same photo) | failed -> the same, with cameraFailed
  *   |             taken -> crop and keep the current page -> measure -> cropPage(next)
  *   | use -> crop and keep the current page
- *              1 page  -> captured (JPEG)
+ *              1 page  -> over maxFileBytes? createSmallerScanJpeg -> captured (JPEG)
  *              n pages -> createScanPdfFile(pages, maxFileBytes) -> captured (PDF)
  * crop: region null -> keep the original file | else cropPhoto -> delete original
  * (a measure, crop, PDF, or cropPage error -> failed)

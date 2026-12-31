@@ -120,8 +120,8 @@ export type UseDocumentExtractionOptions = {
 
 /** The page on the crop screen. */
 export type CropSession = CropPageRequest & {
-  /** True from the decision until the scan ends or a new photo arrives. */
-  waiting: boolean;
+  /** The decision, from the answer until the scan ends or a new photo arrives. */
+  pendingAction: CropDecision['action'] | null;
 };
 
 export type DocumentExtraction = {
@@ -215,7 +215,7 @@ export function useDocumentExtraction({
       return;
     }
     resolveCropRef.current = null;
-    setCropSession((session) => session && { ...session, waiting: true });
+    setCropSession((session) => session && { ...session, pendingAction: decision.action });
     resolve(decision);
   }, []);
 
@@ -228,7 +228,7 @@ export function useDocumentExtraction({
   const openCrop = (request: CropPageRequest) =>
     new Promise<CropDecision>((resolve) => {
       resolveCropRef.current = resolve;
-      setCropSession({ ...request, waiting: false });
+      setCropSession({ ...request, pendingAction: null });
     });
 
   useEffect(() => {

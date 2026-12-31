@@ -412,7 +412,7 @@ If the crop or the PDF build fails, the form shows "The scan could not be prepar
 - The page limit is `max_pdf_pages` from `GET /documents/extract/limits`. The app has no page limit constant.
 - The crop screen does not offer **Add page** on the last allowed page.
 - The crop screen does not offer **Add page** when the limits are not known. A scan of one page still works.
-- One page is sent as a JPEG. The app builds no PDF.
+- One page is sent as a JPEG. The app builds no PDF. A page over `max_file_bytes` is compressed with the levels below.
 - Two or more pages are sent as one PDF in scan order. The request uses one daily unit.
 - Each PDF page has exactly one JPEG (DCTDecode) and no text. The backend reads it as a scanned PDF.
 - The app builds the PDF on the device with `pdf-lib`. Before that, it saves each page again with a smaller size:

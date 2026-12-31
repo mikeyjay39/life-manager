@@ -5,7 +5,8 @@ import { deleteCachedFile } from '@/lib/cached-file';
 
 import { compressPage } from './page-compressor';
 import { buildScanPdf } from './scan-pdf';
-import { createScanPdfFile, NORMAL_COMPRESSION, STRONG_COMPRESSION } from './scan-pdf-file';
+import { NORMAL_COMPRESSION, STRONG_COMPRESSION } from './compression-levels';
+import { createScanPdfFile } from './scan-pdf-file';
 
 vi.mock('@/lib/cached-file', () => ({ deleteCachedFile: vi.fn() }));
 vi.mock('./page-compressor', () => ({ compressPage: vi.fn() }));

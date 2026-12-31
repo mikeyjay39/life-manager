@@ -10,7 +10,13 @@ export type ScanPhoto = { uri: string; width: number; height: number };
 
 export type CropRegion = { originX: number; originY: number; width: number; height: number };
 
-export type CropPageRequest = { photo: ScanPhoto; pageNumber: number; canAddPage: boolean };
+export type CropPageRequest = {
+  photo: ScanPhoto;
+  pageNumber: number;
+  canAddPage: boolean;
+  /** The camera did not open for the last Retake or Add page. */
+  cameraFailed?: boolean;
+};
 
 /** `region: null` keeps the full photo. */
 export type CropDecision =
