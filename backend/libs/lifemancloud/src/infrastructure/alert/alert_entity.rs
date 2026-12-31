@@ -95,7 +95,7 @@ impl AlertLeadDayEntity {
         }
     }
 
-    fn into_domain(self) -> Result<AlertLeadDay, AlertError> {
+    pub(in crate::infrastructure) fn into_domain(self) -> Result<AlertLeadDay, AlertError> {
         Ok(AlertLeadDay {
             lead_days: LeadDays::try_new(self.lead_days)?,
             fired_at: self.fired_at,
