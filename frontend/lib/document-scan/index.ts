@@ -1,54 +1,64 @@
-import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
 
-import type { CaptureScanResult } from './types';
+import { takeCameraPhoto, type CameraPhotoResult } from './camera-photo';
+import { runScanSession } from './scan-session';
+import type { CaptureScanOptions, CaptureScanResult } from './types';
 
-export type { CapturedScan, CaptureScanResult } from './types';
-
-// A 12 MP camera JPEG at 0.7 is about 2-4 MB. That is well under the default
-// max_file_bytes (10 MB). The form still checks the size.
-export const SCAN_JPEG_QUALITY = 0.7;
+export { SCAN_JPEG_QUALITY } from './scan-quality';
+export type {
+  CapturedScan,
+  CaptureScanOptions,
+  CaptureScanResult,
+  CropDecision,
+  CropPageRequest,
+  CropRegion,
+  ScanPhoto,
+} from './types';
 
 export function isScanAvailable(): boolean {
   return Platform.OS !== 'web';
 }
 
-export async function captureScan(): Promise<CaptureScanResult> {
-  let result: ImagePicker.ImagePickerResult;
+async function takeFirstPhoto(): Promise<CameraPhotoResult | { status: 'permission_denied' }> {
   try {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) return { status: 'permission_denied' };
-    result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ['images'],
-      quality: SCAN_JPEG_QUALITY,
-      allowsEditing: false,
-      exif: false,
-    });
   } catch (err: unknown) {
-    // A device with no camera, or a simulator, throws here.
     console.warn('Camera capture is not available.', err);
     return { status: 'unsupported' };
   }
-
-  if (result.canceled || !result.assets?.length) return { status: 'canceled' };
-
-  const asset = result.assets[0];
-  const size = asset.fileSize ?? readFileSize(asset.uri);
-  // The expo-image-picker camera writes JPEG on iOS and Android (quality is JPEG
-  // compression). So this module adds no image converter. The backend rejects HEIC with 400.
-  return {
-    status: 'captured',
-    scan: { uri: asset.uri, name: `scan-${Date.now()}.jpg`, mimeType: 'image/jpeg', size },
-  };
+  return takeCameraPhoto();
 }
 
-// An unknown size must not lose the photo: the server also checks the size.
-function readFileSize(uri: string): number | undefined {
-  try {
-    return new File(uri).size;
-  } catch (err: unknown) {
-    console.warn('Could not read the scan file size.', err);
-    return undefined;
-  }
+/**
+ * Takes one or more photos and lets the caller crop each one. One page gives a
+ * JPEG. More pages give one PDF. The caller owns only the returned file. This
+ * function deletes all other files.
+ *
+ * ```
+ * request permission -- denied -> permission_denied | throws -> unsupported
+ * take photo -- canceled -> canceled | throws -> unsupported
+ * measure photo, then for each page:
+ * cropPage({ photo, pageNumber, canAddPage })
+ *   | cancel -> canceled
+ *   | retake -> take photo
+ *   |             taken -> delete the old photo -> measure -> cropPage(new)
+ *   |             canceled -> cropPage(same photo) | failed -> the same, with cameraFailed
+ *   | addPage, canAddPage false -> cropPage(same photo)
+ *   | addPage -> take the next photo first
+ *   |             canceled -> cropPage(same photo) | failed -> the same, with cameraFailed
+ *   |             taken -> crop and keep the current page -> measure -> cropPage(next)
+ *   | use -> crop and keep the current page
+ *              1 page  -> over maxFileBytes? createSmallerScanJpeg -> captured (JPEG)
+ *              n pages -> createScanPdfFile(pages, maxFileBytes) -> captured (PDF)
+ * crop: region null -> keep the original file | else cropPhoto -> delete original
+ * (a measure, crop, PDF, or cropPage error -> failed)
+ * each result: delete all files that it does not return
+ * ```
+ */
+export async function captureScan(options: CaptureScanOptions): Promise<CaptureScanResult> {
+  const first = await takeFirstPhoto();
+  if (first.status !== 'taken') return first;
+  return runScanSession(first.uri, options);
 }

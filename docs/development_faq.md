@@ -233,6 +233,24 @@ For each APK:
 
 For `lifemancloud`, also scan a document with the camera. The permission text comes from the `expo-image-picker` plugin.
 
+Also do these crop checks on an iOS phone (Expo Go) and on Android (Expo Go and APK):
+
+- The crop screen opens after the camera closes, from the create form, the edit form, and the Car Manager forms.
+- A drag of each corner and of the rectangle works.
+- The sent image agrees with the rectangle, for a portrait photo and for a landscape photo.
+- Retake, camera cancel during a retake, and Android back work.
+- VoiceOver and TalkBack can use the buttons.
+
+Also do these checks of a scan with more pages, on iOS and Android:
+
+- A scan of 3 pages makes a readable PDF in scan order.
+- **Add page** opens the camera from the open crop screen, and the screen then shows the next photo.
+- With the real limits, the last allowed page has no **Add page** button.
+- The phone has sufficient memory and speed for 5 full-size photos and the PDF build.
+- Text stays readable at both compression levels, and each page has the correct rotation.
+- No photo, page, or PDF stays in the app cache after success, cancel, and error.
+- A real scan of more pages fills fields and uses one daily unit.
+
 For `test-tenant`, also do these checks:
 
 - Confirm that requests go to `https://test-tenant.jeszenka.com/test-tenant/api/v1`.
@@ -320,7 +338,7 @@ See `frontend/AGENTS.md` for layout conventions (`tenants/<id>/` vs shared code)
 
 The lifemancloud tenant has Terms of Service. The test-tenant has no Terms. Each user accepts the current Terms version at signup and at login. API detail: [agents/api.md](./agents/api.md#auth).
 
-Change the Terms if a change adds a feature, a new third-party service (for example AI, OCR, storage, email), new collection or use of personal data, or a significant change to liability. Small fixes, refactors, and test-only changes do not need a Terms change.
+Change the Terms only when the change is necessary to keep the owner legally protected. A new feature alone is not a reason. The change is necessary when the current Terms do not cover a new third party that receives user data, a new collection or use of personal data, or a significant change to liability.
 
 ### How to change the Terms and bump the version
 
@@ -375,9 +393,42 @@ sqlite3 ./data/dev-test.db \
 
 ## Extract From File workflow
 
-The **Extract From File** button on `DocumentCreateForm` reads an image or PDF and fills the empty form fields. It works in create mode and draft mode, on web and native, with or without Proton. On native devices, the **Scan Document** button takes a photo with the camera and sends it the same way. The extract file or scan is not the attached file, and the backend does not store it. The user checks the fields and then submits the form with the normal create flow.
+The **Extract From File** button on `DocumentCreateForm` reads an image or PDF and fills the empty form fields. It works in create mode and draft mode, on web and native, with or without Proton. On native devices, the **Scan Document** button takes a photo of each page with the camera. The user crops each photo, and the app sends the pages the same way, as one file. The extract file or scan is not the attached file, and the backend does not store it. The user checks the fields and then submits the form with the normal create flow.
 
 The edit form of an existing document (`DocumentList`) has the same two buttons and the same rules. It uses the same hook, `useDocumentExtraction`. It fills empty fields at once. It fills tags only when the tags field is empty. The extract file or scan never replaces the attached file. The list reads the extraction limits once, when it mounts. Close, cancel, save, or open of another document resets the banner and deletes the scan.
+
+The crop screen shows after the camera closes. It shows the page number. The first rectangle is the full photo. The user drags the corners or the rectangle. It has these buttons:
+
+- **Use photo** (page 1) or **Finish** (later pages) keeps the part inside the rectangle and sends the scan. The full rectangle keeps the original photo.
+- **Add page** keeps the current page and opens the camera for the next page. If the user cancels the camera, the current page stays on the crop screen with its rectangle.
+- **Full photo** sets the rectangle to the full photo again.
+- **Retake** opens the camera again. The new photo replaces the photo of the current page. If the user cancels the camera, the old photo stays.
+- **Cancel** (page 1) or **Cancel scan** (later pages), also native back, drops the complete scan. No request goes out, and no daily unit is used.
+
+If the crop or the PDF build fails, the form shows "The scan could not be prepared. Try again." and sends no request. The app never sends the uncropped photo after a crop failure.
+
+#### Scan of more pages
+
+- The page limit is `max_pdf_pages` from `GET /documents/extract/limits`. The app has no page limit constant.
+- The crop screen does not offer **Add page** on the last allowed page.
+- The crop screen does not offer **Add page** when the limits are not known. A scan of one page still works.
+- One page is sent as a JPEG. The app builds no PDF. A page over `max_file_bytes` is compressed with the levels below.
+- Two or more pages are sent as one PDF in scan order. The request uses one daily unit.
+- Each PDF page has exactly one JPEG (DCTDecode) and no text. The backend reads it as a scanned PDF.
+- The app builds the PDF on the device with `pdf-lib`. Before that, it saves each page again with a smaller size:
+
+| Level | Longest edge | JPEG quality | When |
+|---|---|---|---|
+| Normal | 2000 px | 0.7 | Always first |
+| Strong | 1400 px | 0.5 | The normal PDF is larger than `max_file_bytes` |
+
+If the strong PDF is still larger than `max_file_bytes`, the form shows the size message and sends no request.
+
+The backend test reads a PDF that the app code made (`backend/tests/resources/app_scan_3_pages.pdf`). After a change of `scan-pdf.ts`, write the file again from `frontend/`, then run the backend tests:
+
+```bash
+UPDATE_SCAN_PDF_FIXTURE=1 npx vitest run lib/document-scan/scan-pdf.test.ts
+```
 
 A filled field with a different extracted value is not replaced at once. The edit form opens the overwrite modal (`extraction-overwrite-modal.tsx`). The modal lists each changed field with a Before and an After value. All rows start checked. The user clears the rows to keep and taps **Replace selected**. **Cancel**, Escape on web, and native back close the modal and change nothing. The modal does not list a field when the extracted value is empty, or equal to the form value (after trim), or, for tags, differs only in order or letter case. The extraction already used one daily unit when the request ends, so cancel does not give the unit back. While the modal is open, Save, both extract buttons, and the Escape of the document modal are disabled. Close, cancel, save, or open of another document drops the proposal. The create form never opens this modal.
 
@@ -401,7 +452,15 @@ sequenceDiagram
   else Scan Document (native)
     User->>Form: Scan Document
     Form->>Camera: captureScan
-    Camera-->>Form: JPEG scan
+    loop each page, up to max_pdf_pages
+      Camera-->>Form: JPEG photo
+      Form->>User: crop screen
+      User->>Form: Add page, or Use photo / Finish (or Retake, or Cancel: no request)
+      Form->>Device: crop on the device, delete the original photo
+    end
+    opt two or more pages
+      Form->>Device: compress the pages, write one PDF, delete the page files
+    end
   end
   Form->>Form: check max_file_bytes, remaining_today
   Form->>Backend: POST /documents/extract (multipart file)
@@ -424,11 +483,14 @@ sequenceDiagram
 
 ### Picker cache cleanup
 
-On native devices, the file picker and the camera copy each file to the app cache folder. The app deletes these copies with `deleteCachedFile(uri)` from `lib/cached-file`. Use these rules:
+On native devices, the file picker, the camera, the crop, and the PDF build write each file to the app cache folder. The app deletes these copies with `deleteCachedFile(uri)` from `lib/cached-file`. Use these rules:
 
 - `deleteCachedFile` deletes a file only when its uri is under `Paths.cache.uri`. A file outside the cache belongs to the user, so the app keeps it.
 - A missing file is success. A delete failure logs `console.warn` and does not throw.
 - On web, `deleteCachedFile` does nothing, because the web picker makes no cache file.
+- A scan deletes each file that it does not send: a canceled photo, a replaced photo after Retake, and the original photo after a crop. This also covers a crop failure, a build failure, reset, and unmount.
+- A scan of more pages also deletes each compressed page after it reads it, and each cropped page after the PDF build.
+- The sent scan file (JPEG or PDF) is deleted when the extract request ends, or when the size check fails.
 - The Extract From File copy is deleted when the extract request ends. This covers success, HTTP error, thrown error, and size check failure.
 - A picked file that arrives after a reset or unmount is deleted at once, and no request goes out.
 - The attached file is owned by `usePickedFile`. It is deleted on replace (a different uri), Clear, successful save or submit, cancel, close, and unmount.
@@ -440,7 +502,7 @@ On native devices, the file picker and the camera copy each file to the app cach
 - The extract image (or the text of a PDF, or the page images of a scanned PDF) leaves the Proton boundary. The backend sends it to Cloudflare Workers AI.
 - Cloudflare does not use Workers AI content to train models, and it does not keep the content after the request ("zero data retention"). Cloudflare keeps only metadata such as the model, token counts, and latency. See the [Workers AI data usage](https://developers.cloudflare.com/workers-ai/platform/data-usage/) page.
 - Keep AI Gateway logging and caching off for this account. When they are on, Cloudflare stores the content.
-- The scan photo leaves the Proton boundary like any extract file. The app deletes the scan file from the device after use.
+- The crop and the PDF build run on the device. The cropped pages still leave the Proton boundary, like any extract file. The app deletes the original photos, the cropped pages, and the PDF from the device after use.
 - The backend does not store the extract file or the extracted text. It does not log them.
 - The attached file of the Document still follows the [Proton upload workflow](#upload-workflow) on web.
 

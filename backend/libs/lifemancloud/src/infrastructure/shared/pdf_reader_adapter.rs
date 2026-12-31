@@ -127,6 +127,24 @@ pub(crate) mod tests {
 
     const HELLO_WORLD_PDF: &[u8] = include_bytes!("../../../../../tests/resources/hello_world.pdf");
 
+    /// The app code wrote this file: `frontend/lib/document-scan/scan-pdf.test.ts`.
+    const APP_SCAN_PDF: &[u8] =
+        include_bytes!("../../../../../tests/resources/app_scan_3_pages.pdf");
+
+    /// The same synthetic JPEG as `syntheticJpeg` in `scan-pdf.test.ts`.
+    fn app_scan_jpeg(width: u16, height: u16) -> JpegBytes {
+        let [width_high, width_low] = width.to_be_bytes();
+        let [height_high, height_low] = height.to_be_bytes();
+        #[rustfmt::skip]
+        let bytes = vec![
+            0xFF, 0xD8,
+            0xFF, 0xC0, 0x00, 0x11, 0x08, height_high, height_low, width_high, width_low,
+            0x03, 0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01,
+            0xFF, 0xD9,
+        ];
+        JpegBytes::try_from(bytes).expect("jpeg")
+    }
+
     /// Builds a PDF with `pages` empty pages and no text, like a scan with no OCR layer.
     pub(crate) fn build_blank_pdf(pages: u32) -> Vec<u8> {
         let mut document = blank_pdf_document(pages);
@@ -257,6 +275,31 @@ pub(crate) mod tests {
         let scan = build_scanned_pdf(vec![jpeg_page(1)]);
 
         assert_eq!(LopdfPdfReader.embedded_text(pdf(scan)).await, Ok(None));
+    }
+
+    #[tokio::test]
+    async fn given_app_scan_pdf_when_embedded_text_then_none() {
+        let text = LopdfPdfReader
+            .embedded_text(pdf(APP_SCAN_PDF.to_vec()))
+            .await;
+
+        assert_eq!(text, Ok(None));
+    }
+
+    #[tokio::test]
+    async fn given_app_scan_pdf_when_page_jpegs_then_returns_the_jpegs_in_page_order() {
+        let page_jpegs = LopdfPdfReader
+            .page_jpegs(pdf(APP_SCAN_PDF.to_vec()), 5)
+            .await;
+
+        assert_eq!(
+            page_jpegs,
+            Ok(vec![
+                app_scan_jpeg(100, 140),
+                app_scan_jpeg(200, 280),
+                app_scan_jpeg(300, 200),
+            ])
+        );
     }
 
     #[tokio::test]

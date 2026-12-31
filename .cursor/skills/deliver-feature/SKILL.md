@@ -192,12 +192,10 @@ When a worker reports an open story PR (or pane goes idle after “PR open”):
    for every touched stack (see [reference.md](reference.md#local-tests-in-review-loop)).
    Do not mark the story ready for human merge if those suites failed or were
    skipped without a stated docs/CI-only reason.
-3. Check Terms impact. If the story adds a feature, a third-party service, a
-   new use of personal data, or a change to liability, the PR must update the
-   Terms text and bump the terms version. See
+3. Check Terms impact. The PR must update the Terms text and bump the terms
+   version only when this is necessary to keep the owner legally protected. See
    [docs/development_faq.md](../../../docs/development_faq.md#terms-of-service).
-   Small fixes, refactors, and test-only changes need no Terms change. Put a
-   missing Terms change in **Flagged decisions** on the feature PR.
+   Put a missing Terms change in **Flagged decisions** on the feature PR.
 4. Confirm **pr-summary-for-human** posted a general comment.
 5. **Manual-test slot:** if fewer than 2 stacks are in manual-test, tell the
    worker to run [`.cursor/skills/manual-test/`](../manual-test/) with base

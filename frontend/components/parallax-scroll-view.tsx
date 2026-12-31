@@ -9,6 +9,7 @@ import Animated, {
 
 import AppMenuBar from '@/components/app-menu-bar';
 import { ThemedView } from '@/components/themed-view';
+import { StatusBarInset } from '@/components/ui/status-bar-inset';
 import { MANAGER_PAGE_PADDING_Y } from '@/components/ui/manager-layout';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useThemeColor } from '@/hooks/use-theme-color';
@@ -47,22 +48,24 @@ export default function ParallaxScrollView({
   });
 
   return (
-    <Animated.ScrollView
-      ref={scrollRef}
-      style={{ backgroundColor, flex: 1 }}
-      scrollEventThrottle={16}
-      stickyHeaderIndices={[1]}>
-      <Animated.View
-        style={[
-          styles.header,
-          { backgroundColor: headerBackgroundColor[colorScheme] },
-          headerAnimatedStyle,
-        ]}>
-        {headerImage}
-      </Animated.View>
-      <AppMenuBar />
-      <ThemedView style={styles.content}>{children}</ThemedView>
-    </Animated.ScrollView>
+    <StatusBarInset>
+      <Animated.ScrollView
+        ref={scrollRef}
+        style={{ backgroundColor, flex: 1 }}
+        scrollEventThrottle={16}
+        stickyHeaderIndices={[1]}>
+        <Animated.View
+          style={[
+            styles.header,
+            { backgroundColor: headerBackgroundColor[colorScheme] },
+            headerAnimatedStyle,
+          ]}>
+          {headerImage}
+        </Animated.View>
+        <AppMenuBar />
+        <ThemedView style={styles.content}>{children}</ThemedView>
+      </Animated.ScrollView>
+    </StatusBarInset>
   );
 }
 

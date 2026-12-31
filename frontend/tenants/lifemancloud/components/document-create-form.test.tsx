@@ -1311,7 +1311,7 @@ describe('DocumentCreateForm scan document', () => {
       expect(screen.getByTestId('extract-feedback-success')).toBeTruthy();
     });
     expect(screen.getByPlaceholderText('Document title').props.value).toBe('Home insurance');
-    expect(screen.getByText(/the scanned page/)).toBeTruthy();
+    expect(screen.getByText(/the scan/)).toBeTruthy();
     expect(callsTo('/documents/extract')).toHaveLength(1);
     const body = callsTo('/documents/extract')[0][1]?.body as FormData;
     expect(body.has('file')).toBe(true);
@@ -1358,7 +1358,7 @@ describe('DocumentCreateForm scan document', () => {
     await waitForLimitsLoaded();
     pressScan();
     await waitFor(() => {
-      expect(screen.getByText(/^The scanned page is larger than/)).toBeTruthy();
+      expect(screen.getByText(/^The scan is larger than/)).toBeTruthy();
     });
     expect(callsTo('/documents/extract')).toHaveLength(0);
     expect(mockDeleteCachedFile).toHaveBeenCalledWith(scanUri);
@@ -1412,6 +1412,35 @@ describe('DocumentCreateForm scan document', () => {
       expect(callsTo('/documents/extract/limits')).toHaveLength(1);
     });
     expect(isDisabled('Scan Document')).toBe(false);
+  });
+
+  it('given a photo when the user presses Use photo then one request has only the cropped JPEG', async () => {
+    const croppedUri = 'file:///cache/ImageManipulator/cropped.jpg';
+    mockCaptureScan.mockImplementation(async ({ cropPage }) => {
+      const decision = await cropPage({
+        photo: { uri: scanUri, width: 3000, height: 4000 },
+        pageNumber: 1,
+        canAddPage: true,
+      });
+      return decision.action === 'use'
+        ? { status: 'captured', scan: { uri: croppedUri, name: 'scan-2.jpg', mimeType: 'image/jpeg' } }
+        : { status: 'canceled' };
+    });
+    const append = vi.spyOn(FormData.prototype, 'append').mockImplementation(() => {});
+    renderDocumentCreateForm();
+    await waitForLimitsLoaded();
+
+    pressScan();
+    fireEvent.press(await screen.findByLabelText('Use photo'));
+
+    await waitFor(() => {
+      expect(mockDeleteCachedFile).toHaveBeenCalledWith(croppedUri);
+    });
+    expect(append.mock.calls).toEqual([
+      ['file', { uri: croppedUri, name: 'scan-2.jpg', type: 'image/jpeg' }],
+    ]);
+    expect(screen.queryByLabelText('Use photo')).toBeNull();
+    append.mockRestore();
   });
 
   it('given a capture in progress when the user taps twice then captureScan runs once', async () => {

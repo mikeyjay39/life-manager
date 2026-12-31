@@ -132,8 +132,11 @@ async function readResponseOrThrow(response: Response): Promise<string> {
  * [*] --> Extract From File | Scan Document (native only)
  *         (busy guard; disabled when remaining_today = 0)
  *     --> Extract: pick image or PDF | cancel --> [*]
- *     --> Scan: captureScan | canceled --> [*]
- *                           | permission_denied / unsupported --> error banner --> [*]
+ *     --> Scan: captureScan --> crop screen (ScanCropModal), one time for each page:
+ *               use | addPage (up to max_pdf_pages) | retake | cancel
+ *               one page --> JPEG; more pages --> one PDF
+ *                           | canceled --> [*]
+ *                           | permission_denied / unsupported / failed --> error banner --> [*]
  *     --> size > max_file_bytes --> error banner --> (extract file or scan: deleteCachedFile) --> [*]
  *     --> POST /documents/extract (Submit disabled; fields editable)
  *         | unmounted --> ignore --> [*]
