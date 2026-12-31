@@ -1,13 +1,5 @@
 {
   "build": {
-    "development": {
-      "developmentClient": true,
-      "distribution": "internal",
-      "env": {
-        "EXPO_PUBLIC_TENANT": "lifemancloud",
-        "EXPO_PUBLIC_DEV_BUILD": "true"
-      }
-    },
     "production-apk": {
       "android": { "buildType": "apk" },
       "env": {

@@ -156,60 +156,6 @@ The script points Metro and the API at your LAN IP address. The browser on `loca
 - After a dependency change, run `npm ci` in `frontend/`.
 - The dev backend holds your dev database and the admin user. Use `--device` only on a network that you trust.
 
-Expo Go has a fixed set of native modules. A native module that is not in this set does not work in Expo Go. For the document scanner with crop, this means that Scan Document takes a plain camera photo with no crop. To use such a module, install the [development build](#test-on-a-phone-development-build).
-
-## Test on a phone (development build)
-
-A development build is a debug Android app of this project. It contains the native modules of the project. It loads the JavaScript from the dev server on your computer.
-
-| Profile | App name | Scheme | Package id |
-|---|---|---|---|
-| `development` | Lifemancloud Dev | `lifemancloud-dev` | `com.lifemancloud.dev` |
-
-Android can install it next to the production APK. `EXPO_PUBLIC_DEV_BUILD=true` selects this identity.
-
-### Build with EAS cloud
-
-1. Go to the frontend folder: `cd frontend`.
-2. Install the dependencies: `npm ci`.
-3. Log in: `npx eas-cli login`.
-4. Check the upload list: `npx vitest run eas-upload.test.ts`.
-5. Start the build: `npx eas-cli build --platform android --profile development`.
-6. On the first build, eas-cli asks to generate a new Android keystore. Answer yes.
-7. Wait for the build. Then [install the APK on the phone](#install-on-a-phone).
-
-### Build on your computer
-
-You need JDK 17, the Android SDK, and a phone with USB debugging.
-
-1. Go to the frontend folder: `cd frontend`.
-2. Install the dependencies: `npm ci`.
-3. Connect the phone with USB.
-4. Build and install the app: `EXPO_PUBLIC_DEV_BUILD=true EXPO_PUBLIC_TENANT=lifemancloud npx expo run:android --device --no-bundler`.
-
-This command makes the folder `frontend/android/`. Git ignores it. The command can also change the scripts in `frontend/package.json`. Do not commit that change.
-
-`--no-bundler` is necessary. The dev server of this command does not have the API address for a phone.
-
-### Open the app against the dev stack
-
-1. In the repository root, start the stack: `./build_and_start_app.sh dev --device`.
-2. Prepare the network as in [Test on a phone (Expo Go)](#test-on-a-phone-expo-go), steps 2 to 4.
-3. Open Lifemancloud Dev on the phone.
-4. Enter the `Development build` URL that the script prints.
-
-### When to build again
-
-- Build again after a change of a native dependency, a config plugin, or `app.json`.
-- For a build on your computer, first delete `frontend/android/`. Without this step, the build keeps the old native config.
-- A JavaScript change needs no new build. Restart the dev stack to load the change.
-
-### iOS
-
-The development build is not set up for iOS. It needs a paid Apple Developer account, an `ios.bundleIdentifier`, and a registered device. Until then, use Expo Go on iOS with the plain camera.
-
-Vitest and CI do not build native code. Only a build and a test on a phone can show a native problem.
-
 ## Build an Android APK (production)
 
 Build a standalone APK. It uses the prod backend of one tenant. It needs no Expo Go and no dev server.
@@ -221,8 +167,6 @@ Each tenant has exactly one APK profile:
 | `lifemancloud` | `production-apk` | Lifemancloud | `com.lifemancloud` | `https://lifemancloud.com` |
 | `test-tenant` | `test-tenant-apk` | Test Tenant | `com.lifemancloud.testtenant` | `https://test-tenant.jeszenka.com` |
 
-The `development` profile is not an APK profile of a tenant. It has its own package id and keystore. See [Test on a phone (development build)](#test-on-a-phone-development-build).
-
 Config:
 
 - The profiles are in `frontend/eas.json`.
@@ -232,7 +176,6 @@ Config:
 - A native build or run must set `EXPO_PUBLIC_TENANT`. `EXPO_PUBLIC_DEFAULT_TENANT` changes only the runtime tenant, not the app identity.
 - All tenants are in the bundle of each APK. The profile selects the active tenant.
 - All tenants use one EAS project and one Expo slug.
-- Only the development build registers the `exp+lifemancloud` link scheme. `app.config.ts` turns it off for each other build. Without this, Android asks which app opens the link.
 - Do not change a package id after a release. Android installs a new package id as a different app.
 - A native build needs the full origin in `EXPO_PUBLIC_API_BASE_URL`. An empty value works only on web behind the gateway.
 - `frontend/eas-config.test.ts` and `frontend/app.config.test.ts` guard these values.
