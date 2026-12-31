@@ -33,7 +33,10 @@ const photo: ScanPhoto = { uri: 'file:///cache/a.jpg', width: 3000, height: 4000
 // The stage has a 24 point margin, so the photo is shown at 300 x 400 points.
 const stage = { width: 348, height: 448 };
 
-function renderCrop(session: CropSession | null = { photo, waiting: false }) {
+const firstPage: CropSession = { photo, pageNumber: 1, canAddPage: true, waiting: false };
+const secondPage: CropSession = { ...firstPage, pageNumber: 2 };
+
+function renderCrop(session: CropSession | null = firstPage) {
   const onDecide = vi.fn<(decision: CropDecision) => void>();
   const view = render(<ScanCropModal session={session} onDecide={onDecide} />, {
     wrapper: ({ children }) => (
@@ -159,11 +162,11 @@ describe('ScanCropModal', () => {
   });
 
   it('given a waiting session, then the buttons are disabled and native back does nothing', () => {
-    const { onDecide } = renderCrop({ photo, waiting: true });
+    const { onDecide } = renderCrop({ ...firstPage, waiting: true });
 
     nativeBack();
 
-    ['Use photo', 'Full photo', 'Retake', 'Cancel'].forEach((label) => {
+    ['Use photo', 'Add page', 'Full photo', 'Retake', 'Cancel'].forEach((label) => {
       expect(screen.getByLabelText(label).props.accessibilityState.disabled).toBe(true);
     });
 
@@ -178,12 +181,58 @@ describe('ScanCropModal', () => {
     layoutStage();
     drag('topLeft', 30, 40);
 
-    rerender(<ScanCropModal session={{ photo, waiting: true }} onDecide={onDecide} />);
+    rerender(<ScanCropModal session={{ ...firstPage, waiting: true }} onDecide={onDecide} />);
     const nextPhoto = { ...photo, uri };
-    rerender(<ScanCropModal session={{ photo: nextPhoto, waiting: false }} onDecide={onDecide} />);
+    rerender(<ScanCropModal session={{ ...firstPage, photo: nextPhoto }} onDecide={onDecide} />);
     if (uri !== photo.uri) layoutStage();
     press('Use photo');
 
     expect(onDecide).toHaveBeenCalledWith({ action: 'use', region });
+  });
+});
+
+describe('ScanCropModal pages', () => {
+  const help = (button: string) =>
+    `Drag the corners to crop. To keep the full photo, press ${button}.`;
+
+  it('given page 1, then it shows the page number and the single page labels', () => {
+    renderCrop();
+
+    expect(screen.getByText('Page 1')).toBeTruthy();
+    expect(screen.getByLabelText('Use photo')).toBeTruthy();
+    expect(screen.getByLabelText('Cancel')).toBeTruthy();
+    expect(screen.getByText(help('Use photo'))).toBeTruthy();
+  });
+
+  it('given a later page, then it shows Finish and Cancel scan', () => {
+    const { onDecide } = renderCrop(secondPage);
+    layoutStage();
+
+    expect(screen.getByText('Page 2')).toBeTruthy();
+    expect(screen.getByText(help('Finish'))).toBeTruthy();
+    expect(screen.queryByLabelText('Use photo')).toBeNull();
+    press('Finish');
+    expect(onDecide).toHaveBeenLastCalledWith({ action: 'use', region: null });
+    press('Cancel scan');
+    expect(onDecide).toHaveBeenLastCalledWith({ action: 'cancel' });
+  });
+
+  it('given the last page, then it does not offer Add page', () => {
+    renderCrop({ ...secondPage, canAddPage: false });
+
+    expect(screen.queryByLabelText('Add page')).toBeNull();
+  });
+
+  it('given a smaller rectangle, when the user presses Add page, then it sends the region', () => {
+    const { onDecide } = renderCrop();
+    layoutStage();
+    drag('topLeft', 30, 40);
+
+    press('Add page');
+
+    expect(onDecide).toHaveBeenCalledWith({
+      action: 'addPage',
+      region: { originX: 300, originY: 400, width: 2700, height: 3600 },
+    });
   });
 });

@@ -1250,7 +1250,7 @@ describe('DocumentList edit form extraction', () => {
       expect(screen.getByDisplayValue('Extracted content')).toBeTruthy();
     });
     expect(screen.getByDisplayValue('Doc A')).toBeTruthy();
-    expect(screen.getByText(/from the scanned page/)).toBeTruthy();
+    expect(screen.getByText(/from the scan/)).toBeTruthy();
     await waitFor(() => {
       expect(mockDeleteCachedFile).toHaveBeenCalledWith(scanUri);
     });

@@ -5,7 +5,7 @@ import { captureScan, isScanAvailable } from './index.web';
 describe('document-scan on web', () => {
   it('given web, when captureScan is called, then it returns unsupported', async () => {
     const cropPage = vi.fn();
-    await expect(captureScan({ cropPage })).resolves.toEqual({ status: 'unsupported' });
+    await expect(captureScan({ cropPage, maxPages: 5, maxFileBytes: null })).resolves.toEqual({ status: 'unsupported' });
     expect(cropPage).not.toHaveBeenCalled();
   });
 

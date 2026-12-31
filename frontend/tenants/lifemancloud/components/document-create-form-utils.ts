@@ -303,7 +303,7 @@ export function describeExtractOrigin(origin: ExtractOrigin): string {
     case 'file':
       return origin.fileName;
     case 'scan':
-      return 'the scanned page';
+      return 'the scan';
     default:
       return kind satisfies never;
   }

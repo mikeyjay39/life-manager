@@ -11,7 +11,7 @@ import {
   isScanAvailable,
   type CapturedScan,
   type CropDecision,
-  type ScanPhoto,
+  type CropPageRequest,
 } from '@/lib/document-scan';
 import {
   describeExtractOrigin,
@@ -118,9 +118,8 @@ export type UseDocumentExtractionOptions = {
   blocked: boolean;
 };
 
-/** The photo on the crop screen. */
-export type CropSession = {
-  photo: ScanPhoto;
+/** The page on the crop screen. */
+export type CropSession = CropPageRequest & {
   /** True from the decision until the scan ends or a new photo arrives. */
   waiting: boolean;
 };
@@ -167,8 +166,8 @@ export type DocumentExtraction = {
  *  |          |--pick / captureScan---->|               |                    |
  *  |          |<--cropPage(photo)-------|               |                    |
  *  |<--cropSession (crop screen)        |               |                    |
- *  |--decideCrop(use | retake | cancel)>|               |                    |
- *  |          |   (retake: captureScan calls cropPage again)                  |
+ *  |--decideCrop(use | addPage | retake | cancel)>      |                    |
+ *  |          |   (addPage, retake: captureScan calls cropPage again)         |
  *  |          |<--asset | scan | canceled | denied | failed                   |
  *  |          |--failed? error banner, no request       |                    |
  *  |          |--too large? error banner (scan: delete)-------------------->|
@@ -183,7 +182,7 @@ export type DocumentExtraction = {
  *  |--reset()-|--clear banner, cancel crop; no request in flight? --------->|
  *  |--unmount-|--cancel crop; no request in flight? ----------------------->|
  * ```
- * captureScan deletes each photo that it does not return.
+ * captureScan deletes each file that it does not return. A scan of more pages is one PDF.
  * The extract file and the scan are not the attached file of the document.
  */
 export function useDocumentExtraction({
@@ -226,10 +225,10 @@ export function useDocumentExtraction({
     setCropSession(null);
   }, [decideCrop]);
 
-  const openCrop = (photo: ScanPhoto) =>
+  const openCrop = (request: CropPageRequest) =>
     new Promise<CropDecision>((resolve) => {
       resolveCropRef.current = resolve;
-      setCropSession({ photo, waiting: false });
+      setCropSession({ ...request, waiting: false });
     });
 
   useEffect(() => {
@@ -397,7 +396,9 @@ export function useDocumentExtraction({
   const runScanExtraction = async (authToken: string, generation: number) => {
     const isStale = () => !mountedRef.current || generation !== generationRef.current;
     const result = await captureScan({
-      cropPage: async (photo) => (isStale() ? { action: 'cancel' } : openCrop(photo)),
+      cropPage: async (request) => (isStale() ? { action: 'cancel' } : openCrop(request)),
+      maxPages: limits?.max_pdf_pages ?? null,
+      maxFileBytes: limits?.max_file_bytes ?? null,
     }).finally(() => {
       if (mountedRef.current) {
         setCropSession(null);
