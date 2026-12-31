@@ -25,6 +25,7 @@
           "microphonePermission": false
         }
       ],
+      ["react-native-document-scanner-plugin", {}],
       [
         "expo-splash-screen",
         {

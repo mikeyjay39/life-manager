@@ -23,6 +23,11 @@ vi.mock('expo-image-picker', () => ({
   requestCameraPermissionsAsync: vi.fn().mockResolvedValue({ granted: false }),
   launchCameraAsync: vi.fn().mockResolvedValue({ canceled: true, assets: null }),
 }));
+/** The package reads its native module at import, so tests cannot load the real one. */
+vi.mock('react-native-document-scanner-plugin', () => ({
+  default: { scanDocument: vi.fn() },
+  ResponseType: { ImageFilePath: 'imageFilePath', Base64: 'base64' },
+}));
 vi.mock('expo-file-system', () => ({
   File: vi.fn().mockImplementation(function () {
     return { exists: false, size: 0, delete: vi.fn() };

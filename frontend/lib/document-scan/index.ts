@@ -1,54 +1,63 @@
-import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
 
+import { takeCameraPhoto } from './camera-photo';
+import { capturedResult } from './captured-scan';
+import { scanPages } from './page-scanner';
+import { deleteScannerFile, moveToCache } from './scanner-files';
 import type { CaptureScanResult } from './types';
 
+export { SCAN_JPEG_QUALITY } from './scan-quality';
 export type { CapturedScan, CaptureScanResult } from './types';
-
-// A 12 MP camera JPEG at 0.7 is about 2-4 MB. That is well under the default
-// max_file_bytes (10 MB). The form still checks the size.
-export const SCAN_JPEG_QUALITY = 0.7;
 
 export function isScanAvailable(): boolean {
   return Platform.OS !== 'web';
 }
 
+/**
+ * Takes one page: the document scanner, or the plain camera when the scanner fails.
+ * A captured scan is always in the app cache. The caller deletes it.
+ *
+ * ```
+ * request camera permission -- denied --> permission_denied
+ *    | throws --> unsupported
+ * scanPages(1)
+ *    | canceled ----> canceled (no camera opens)
+ *    | unavailable -> plain camera photo (canceled | captured | unsupported)
+ *    | scanned -----> delete pages 2..n -> moveToCache(page 1) -> captured
+ *                                              | throws -> delete page 1 -> unsupported
+ * ```
+ */
 export async function captureScan(): Promise<CaptureScanResult> {
-  let result: ImagePicker.ImagePickerResult;
   try {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) return { status: 'permission_denied' };
-    result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ['images'],
-      quality: SCAN_JPEG_QUALITY,
-      allowsEditing: false,
-      exif: false,
-    });
   } catch (err: unknown) {
-    // A device with no camera, or a simulator, throws here.
     console.warn('Camera capture is not available.', err);
     return { status: 'unsupported' };
   }
 
-  if (result.canceled || !result.assets?.length) return { status: 'canceled' };
-
-  const asset = result.assets[0];
-  const size = asset.fileSize ?? readFileSize(asset.uri);
-  // The expo-image-picker camera writes JPEG on iOS and Android (quality is JPEG
-  // compression). So this module adds no image converter. The backend rejects HEIC with 400.
-  return {
-    status: 'captured',
-    scan: { uri: asset.uri, name: `scan-${Date.now()}.jpg`, mimeType: 'image/jpeg', size },
-  };
+  const pages = await scanPages(1);
+  switch (pages.status) {
+    case 'canceled':
+      return { status: 'canceled' };
+    case 'unavailable':
+      return takeCameraPhoto();
+    case 'scanned':
+      return keepFirstPage(pages.uris);
+  }
 }
 
-// An unknown size must not lose the photo: the server also checks the size.
-function readFileSize(uri: string): number | undefined {
+// iOS ignores the page limit, so the scanner can return more pages than asked.
+async function keepFirstPage([firstUri, ...extraUris]: string[]): Promise<CaptureScanResult> {
+  await Promise.all(extraUris.map(deleteScannerFile));
+  let cachedUri: string;
   try {
-    return new File(uri).size;
+    cachedUri = moveToCache(firstUri);
   } catch (err: unknown) {
-    console.warn('Could not read the scan file size.', err);
-    return undefined;
+    console.warn('Could not move the scan into the cache.', err);
+    await deleteScannerFile(firstUri);
+    return { status: 'unsupported' };
   }
+  return capturedResult(cachedUri);
 }

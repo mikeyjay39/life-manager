@@ -51,10 +51,14 @@ function mergePluginOptions(plugins: Plugin[], name: string, options: object): P
 }
 
 function buildPlugins(basePlugins: Plugin[], variant: AppVariant): Plugin[] {
-  const withCamera = mergePluginOptions(basePlugins, 'expo-image-picker', {
-    cameraPermission: variant.cameraPermission,
-  });
-  const plugins = mergePluginOptions(withCamera, 'expo-splash-screen', {
+  const camera = { cameraPermission: variant.cameraPermission };
+  const withPhotoCamera = mergePluginOptions(basePlugins, 'expo-image-picker', camera);
+  const withScanner = mergePluginOptions(
+    withPhotoCamera,
+    'react-native-document-scanner-plugin',
+    camera
+  );
+  const plugins = mergePluginOptions(withScanner, 'expo-splash-screen', {
     image: variant.splashImage,
   });
   return plugins.includes('@react-native-community/datetimepicker')

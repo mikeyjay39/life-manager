@@ -65,6 +65,9 @@ describe('app.config identity', () => {
       expect(pluginOptions(tenant, 'expo-image-picker')).toMatchObject({
         cameraPermission: 'Allow Lifemancloud to use the camera to scan documents.',
       });
+      expect(pluginOptions(tenant, 'react-native-document-scanner-plugin')).toEqual({
+        cameraPermission: 'Allow Lifemancloud to use the camera to scan documents.',
+      });
     }
   );
 
@@ -83,6 +86,9 @@ describe('app.config identity', () => {
       extra: { tenant: 'test-tenant' },
     });
     expect(pluginOptions(tenant, 'expo-image-picker')).toMatchObject({
+      cameraPermission: 'Allow Test Tenant to use the camera to scan documents.',
+    });
+    expect(pluginOptions(tenant, 'react-native-document-scanner-plugin')).toEqual({
       cameraPermission: 'Allow Test Tenant to use the camera to scan documents.',
     });
   });
@@ -191,7 +197,11 @@ describe('app.config development build', () => {
   });
 });
 
-describe.each(['expo-image-picker', 'expo-splash-screen'])('app.config %s plugin guard', (name) => {
+describe.each([
+  'expo-image-picker',
+  'expo-splash-screen',
+  'react-native-document-scanner-plugin',
+])('app.config %s plugin guard', (name) => {
   const isPlugin = (plugin: unknown) => Array.isArray(plugin) && plugin[0] === name;
 
   afterEach(() => {

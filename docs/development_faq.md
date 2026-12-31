@@ -156,7 +156,7 @@ The script points Metro and the API at your LAN IP address. The browser on `loca
 - After a dependency change, run `npm ci` in `frontend/`.
 - The dev backend holds your dev database and the admin user. Use `--device` only on a network that you trust.
 
-Expo Go has a fixed set of native modules. A native module that is not in this set does not work in Expo Go. For the document scanner with crop, this means that Scan Document takes a plain camera photo with no crop. To use such a module, install the [development build](#test-on-a-phone-development-build).
+Expo Go has a fixed set of native modules. A native module that is not in this set does not work in Expo Go. The document scanner is not in this set. In Expo Go, Scan Document takes a plain camera photo with no crop. To use such a module, install the [development build](#test-on-a-phone-development-build).
 
 ## Test on a phone (development build)
 
@@ -288,7 +288,7 @@ For each APK:
 - Confirm that the tenant is the tenant of the profile.
 - Confirm that requests succeed. Native requests send no browser `Origin`, so CORS does not apply.
 
-For `lifemancloud`, also scan a document with the camera. The permission text comes from the `expo-image-picker` plugin.
+For `lifemancloud`, also scan a document with the camera. Confirm that the scanner finds the page edges and lets you adjust the crop. The permission text comes from the tenant variant in `frontend/app-variants.json`.
 
 For `test-tenant`, also do these checks:
 
@@ -394,7 +394,7 @@ No new APK is necessary. An APK from before this change is the exception. It has
 
 An open app loads the Terms again when signup or accept returns `400 terms_outdated`. Then the user reads and accepts the new version.
 
-The owner reviewed the 2026-12-29 text. It has `draft: false`. For each new text change, set `draft: true` again until the owner review.
+The 2026-12-31 text (page detection and crop) has `draft: true`. It waits for the owner review. The app shows a draft banner until then.
 
 To see who accepted which version, read `auth_users.terms_version` and `auth_users.terms_accepted_at`. Use `SELECT` only:
 
@@ -432,11 +432,19 @@ sqlite3 ./data/dev-test.db \
 
 ## Extract From File workflow
 
-The **Extract From File** button on `DocumentCreateForm` reads an image or PDF and fills the empty form fields. It works in create mode and draft mode, on web and native, with or without Proton. On native devices, the **Scan Document** button takes a photo with the camera and sends it the same way. The extract file or scan is not the attached file, and the backend does not store it. The user checks the fields and then submits the form with the normal create flow.
+The **Extract From File** button on `DocumentCreateForm` reads an image or PDF and fills the empty form fields. It works in create mode and draft mode, on web and native, with or without Proton. On native devices, the **Scan Document** button takes a photo of one page and sends it the same way. The extract file or scan is not the attached file, and the backend does not store it. The user checks the fields and then submits the form with the normal create flow.
 
 The edit form of an existing document (`DocumentList`) has the same two buttons and the same rules. It uses the same hook, `useDocumentExtraction`. It fills empty fields at once. It fills tags only when the tags field is empty. The extract file or scan never replaces the attached file. The list reads the extraction limits once, when it mounts. Close, cancel, save, or open of another document resets the banner and deletes the scan.
 
 A filled field with a different extracted value is not replaced at once. The edit form opens the overwrite modal (`extraction-overwrite-modal.tsx`). The modal lists each changed field with a Before and an After value. All rows start checked. The user clears the rows to keep and taps **Replace selected**. **Cancel**, Escape on web, and native back close the modal and change nothing. The modal does not list a field when the extracted value is empty, or equal to the form value (after trim), or, for tags, differs only in order or letter case. The extraction already used one daily unit when the request ends, so cancel does not give the unit back. While the modal is open, Save, both extract buttons, and the Escape of the document modal are disabled. Close, cancel, save, or open of another document drops the proposal. The create form never opens this modal.
+
+### Scan Document
+
+`captureScan` (`frontend/lib/document-scan/`) gets the camera permission first. Then it opens the system document scanner for one page (`react-native-document-scanner-plugin`: Google ML Kit on Android, Apple VisionKit on iOS). The scanner finds the page edges, crops the photo on the device, and lets the user adjust the crop. The app sends the file that the scanner returns.
+
+- When the user cancels the scanner, the app sends no request and opens no camera.
+- When the scanner is missing (Expo Go) or fails, the app takes a plain camera photo with `expo-image-picker`. It has no crop.
+- When camera permission is denied, the app shows the permission message and opens no scanner.
 
 ### Sequence
 
@@ -444,6 +452,7 @@ A filled field with a different extracted value is not replaced at once. The edi
 sequenceDiagram
   participant User
   participant Form as DocumentCreateForm
+  participant Scanner as Document scanner
   participant Camera as Device camera
   participant Device as Device storage
   participant Backend as Lifemancloud API
@@ -457,8 +466,13 @@ sequenceDiagram
     User->>Form: Extract From File (image or PDF)
   else Scan Document (native)
     User->>Form: Scan Document
-    Form->>Camera: captureScan
-    Camera-->>Form: JPEG scan
+    Form->>Scanner: captureScan (one page)
+    alt scanner returns a page
+      Scanner-->>Form: cropped JPEG
+    else scanner is missing or fails
+      Form->>Camera: take a photo
+      Camera-->>Form: full JPEG
+    end
   end
   Form->>Form: check max_file_bytes, remaining_today
   Form->>Backend: POST /documents/extract (multipart file)
@@ -481,10 +495,13 @@ sequenceDiagram
 
 ### Picker cache cleanup
 
-On native devices, the file picker and the camera copy each file to the app cache folder. The app deletes these copies with `deleteCachedFile(uri)` from `lib/cached-file`. Use these rules:
+On native devices, the file picker, the camera, and the document scanner put each file on the device. The app deletes these copies with `deleteCachedFile(uri)` from `lib/cached-file`. Use these rules:
 
 - `deleteCachedFile` deletes a file only when its uri is under `Paths.cache.uri`. A file outside the cache belongs to the user, so the app keeps it.
 - A missing file is success. A delete failure logs `console.warn` and does not throw.
+- The scanner can write outside the cache: iOS writes to the Documents folder. `captureScan` moves that file into the cache, so `deleteCachedFile` can delete it.
+- When the scanner returns more than one page, `captureScan` uses page 1 and deletes the other files. iOS ignores the page limit.
+- When the app stops during a scan, or the iOS scanner fails after it wrote a page, a file can stay on the device.
 - On web, `deleteCachedFile` does nothing, because the web picker makes no cache file.
 - The Extract From File copy is deleted when the extract request ends. This covers success, HTTP error, thrown error, and size check failure.
 - A picked file that arrives after a reset or unmount is deleted at once, and no request goes out.
@@ -497,7 +514,8 @@ On native devices, the file picker and the camera copy each file to the app cach
 - The extract image (or the text of a PDF, or the page images of a scanned PDF) leaves the Proton boundary. The backend sends it to Cloudflare Workers AI.
 - Cloudflare does not use Workers AI content to train models, and it does not keep the content after the request ("zero data retention"). Cloudflare keeps only metadata such as the model, token counts, and latency. See the [Workers AI data usage](https://developers.cloudflare.com/workers-ai/platform/data-usage/) page.
 - Keep AI Gateway logging and caching off for this account. When they are on, Cloudflare stores the content.
-- The scan photo leaves the Proton boundary like any extract file. The app deletes the scan file from the device after use.
+- The scan leaves the Proton boundary like any extract file. The app deletes the scan file from the device after use.
+- Page detection and crop run on the device. Google ML Kit can send device and usage data to Google.
 - The backend does not store the extract file or the extracted text. It does not log them.
 - The attached file of the Document still follows the [Proton upload workflow](#upload-workflow) on web.
 

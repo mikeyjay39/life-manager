@@ -128,8 +128,18 @@ mod tests {
     }
 
     #[test]
-    fn given_terms_file_when_reading_then_is_final() {
-        assert!(!given_terms().draft());
+    fn given_terms_file_when_reading_then_is_a_draft_for_owner_review() {
+        assert!(given_terms().draft());
+    }
+
+    #[test]
+    fn given_terms_file_when_reading_then_names_the_page_scanners() {
+        let terms = given_terms();
+
+        let body = body_of(&terms, "AI and OCR use");
+
+        assert!(body.contains("Google ML Kit"));
+        assert!(body.contains("Apple VisionKit"));
     }
 
     #[test]
