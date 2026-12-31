@@ -40,9 +40,12 @@ Copy and track progress:
 - [ ] Frontend — tenants/<id>/meta.ts (include prod hostname + .localhost)
 - [ ] Frontend — config.ts, screens/, registry.ts, modules.ts
 - [ ] Frontend — config.ts sets `hasTerms` (`true` only when the backend serves Terms for the tenant)
+- [ ] Frontend — new item in app-variants.json (unique androidPackage and scheme)
+- [ ] Frontend — new APK profile in eas.json
 - [ ] ./scripts/generate-nginx-tenant-servers.sh — commit output
 - [ ] Tests — backend integration + frontend resolve.test.ts
 - [ ] Docs — api.md, architecture.md, development_faq.md, backend/AGENTS.md
+- [ ] Remind user: build the APK after deploy and back up the new keystore
 - [ ] Remind user: merge/deploy runs provision-tenant-tls on server; cron renews certs
 ```
 
@@ -90,6 +93,29 @@ apiV1Prefix: '/<tenant_id>/api/v1',
 
 Register in [`frontend/lib/tenant/registry.ts`](frontend/lib/tenant/registry.ts) and [`frontend/lib/tenant/modules.ts`](frontend/lib/tenant/modules.ts).
 
+#### Android APK
+
+Add an item to [`frontend/app-variants.json`](../../../frontend/app-variants.json) with these fields: `tenantId`, `name` (equal to `displayName`), `scheme`, `androidPackage`, `icon`, `androidAdaptiveIcon`, `splashImage`, `cameraPermission`.
+
+Add a profile to [`frontend/eas.json`](../../../frontend/eas.json):
+
+```json
+"<tenant_id>-apk": {
+  "android": { "buildType": "apk" },
+  "env": {
+    "EXPO_PUBLIC_API_BASE_URL": "https://<hostname>",
+    "EXPO_PUBLIC_TENANT": "<tenant_id>"
+  }
+}
+```
+
+- The package id and the scheme must be unique.
+- Do not change a package id after a release.
+- Tests fail when a registered tenant has no variant or no profile.
+- Each package id has its own keystore. The owner must back up each one.
+- The first build of a new package id asks to generate a keystore. The EAS free plan has a monthly build limit.
+- The owner builds the APK. See [Build an Android APK](../../../docs/development_faq.md#build-an-android-apk-production).
+
 ### 4. Generate nginx (local — commit output)
 
 ```bash
@@ -123,6 +149,7 @@ Requires `LETSENCRYPT_EMAIL` in `.prod.env`.
 - Never run `generate-nginx-tenant-servers.sh` only on the server — output must be committed from local/CI dev machine.
 - Never hand-edit `nginx/generated/tenant-servers.conf.template`.
 - Do not commit or push unless this skill’s steps require it (see [AGENTS.md](../../../AGENTS.md)).
+- Never run a command that uploads to Expo or EAS (`eas build`, `eas update`, `eas submit`, `eas env:push`, `eas secret`, `expo publish`).
 - Do not run `certbot` locally; provisioning is server-only at deploy.
 
 ## Additional resources

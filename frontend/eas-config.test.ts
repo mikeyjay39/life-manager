@@ -1,8 +1,11 @@
 import appJson from './app.json';
 import easJson from './eas.json';
+import { getRegisteredTenantMetas, getTenantMetaById } from '@/lib/tenant/registry';
 import { lifemancloudTenantMeta } from '@/tenants/lifemancloud/meta';
+import { testTenantMeta } from '@/tenants/test-tenant/meta';
 
 const productionApk = easJson.build['production-apk'];
+const testTenantApk = easJson.build['test-tenant-apk'];
 
 describe('eas.json production-apk profile', () => {
   it('builds an APK', () => {
@@ -33,28 +36,104 @@ describe('eas.json production-apk profile', () => {
   });
 });
 
-describe('app.json names', () => {
-  it('shows the product name and uses the matching scheme', () => {
-    // Given app.json
-    // When the app name and the URL scheme are read
-    // Then they use Lifemancloud
-    expect(appJson.expo.name).toBe('Lifemancloud');
-    expect(appJson.expo.scheme).toBe('lifemancloud');
-  });
-
-  it('names Lifemancloud in the camera permission prompt', () => {
-    // Given app.json
-    // When the image picker options are read
-    const imagePicker = appJson.expo.plugins.find(
-      (plugin) => Array.isArray(plugin) && plugin[0] === 'expo-image-picker'
-    );
-
-    // Then the prompt uses Lifemancloud
-    expect(imagePicker?.[1]).toMatchObject({
-      cameraPermission: 'Allow Lifemancloud to use the camera to scan documents.',
+describe('eas.json test-tenant-apk profile', () => {
+  it('builds an APK for the test tenant', () => {
+    // Given the test-tenant-apk profile
+    // When its values are read
+    // Then they are the exact build type and env
+    expect(testTenantApk).toEqual({
+      android: { buildType: 'apk' },
+      env: {
+        EXPO_PUBLIC_API_BASE_URL: 'https://test-tenant.jeszenka.com',
+        EXPO_PUBLIC_TENANT: testTenantMeta.id,
+      },
     });
   });
+});
 
+describe('eas.json profile request URLs', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.doUnmock('expo-constants');
+    vi.resetModules();
+  });
+
+  it.each([
+    ['production-apk', 'https://lifemancloud.com/lifemancloud/api/v1/auth/login'],
+    ['test-tenant-apk', 'https://test-tenant.jeszenka.com/test-tenant/api/v1/auth/login'],
+  ] as const)('sends the %s sign-in to %s', async (profile, expectedUrl) => {
+    // Given a native app that was built with the profile env
+    Object.entries(easJson.build[profile].env).forEach(([key, value]) => vi.stubEnv(key, value));
+    vi.resetModules();
+    vi.doMock('expo-constants', () => ({ default: { expoConfig: { extra: {} } } }));
+    const { resolveTenantFromRuntime } = await import('@/lib/tenant/resolve');
+    const { configureApiClient, resolveApiUrl } = await import('@/lib/api/client');
+
+    // When the app selects its tenant and builds the sign-in URL
+    const resolution = resolveTenantFromRuntime();
+    configureApiClient({ apiV1Prefix: getTenantMetaById(resolution!.tenantId)!.apiV1Prefix });
+
+    // Then the request goes to the backend mount of that tenant
+    expect(resolveApiUrl('/auth/login')).toBe(expectedUrl);
+  });
+});
+
+describe.each(Object.entries(easJson.build))('eas.json %s profile rules', (_name, profile) => {
+  const tenant = getTenantMetaById(profile.env.EXPO_PUBLIC_TENANT);
+  const apiBaseUrl = profile.env.EXPO_PUBLIC_API_BASE_URL;
+
+  it('builds an APK', () => {
+    // Given the profile
+    // When the build type is read
+    // Then it is apk
+    expect(profile.android.buildType).toBe('apk');
+  });
+
+  it('uses a registered tenant', () => {
+    // Given the profile env
+    // When the tenant is found in the registry
+    // Then it exists
+    expect(tenant).toBeDefined();
+  });
+
+  it('uses a full https origin of that tenant', () => {
+    // Given the API base URL
+    // When it is parsed
+    const url = new URL(apiBaseUrl);
+
+    // Then it is an https origin with no path or trailing slash
+    expect(url.protocol).toBe('https:');
+    expect(apiBaseUrl).toBe(url.origin);
+    // And the hostname belongs to the tenant
+    expect(tenant?.hostnames).toContain(url.hostname);
+  });
+
+  it('has only public env keys', () => {
+    // Given the profile env. eas.json is in git, so it must not hold secrets.
+    // When the keys are read
+    // Then each one is public
+    expect(Object.keys(profile.env).filter((key) => !key.startsWith('EXPO_PUBLIC_'))).toEqual([]);
+  });
+});
+
+describe('eas.json tenant coverage', () => {
+  it('has exactly one APK profile for each registered tenant', () => {
+    // Given the profiles and the tenant registry
+    // When the tenant ids are compared
+    const profileTenants = Object.values(easJson.build).map(
+      (profile) => profile.env.EXPO_PUBLIC_TENANT
+    );
+
+    // Then they are the same, with no duplicate
+    expect(profileTenants.sort()).toEqual(
+      getRegisteredTenantMetas()
+        .map((meta) => meta.id)
+        .sort()
+    );
+  });
+});
+
+describe('product names', () => {
   it('shows Lifemancloud as the tenant name', () => {
     // Given the tenant meta
     // When the display name is read
@@ -67,14 +146,5 @@ describe('app.json names', () => {
     // When the slug is read
     // Then it uses the product name
     expect(appJson.expo.slug).toBe('lifemancloud');
-  });
-});
-
-describe('app.json android package', () => {
-  it('sets the package id', () => {
-    // Given app.json
-    // When the Android package is read
-    // Then it is the fixed id. The id cannot change after a Play Store release.
-    expect(appJson.expo.android.package).toBe('com.lifemancloud');
   });
 });

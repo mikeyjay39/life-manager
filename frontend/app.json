@@ -1,24 +1,14 @@
 {
   "expo": {
-    "name": "Lifemancloud",
     "slug": "lifemancloud",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
-    "scheme": "lifemancloud",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true
     },
     "android": {
-      "package": "com.lifemancloud",
-      "adaptiveIcon": {
-        "backgroundColor": "#56C4F5",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
-      },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false
     },
@@ -31,7 +21,6 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Allow Lifemancloud to use the camera to scan documents.",
           "photosPermission": false,
           "microphonePermission": false
         }
@@ -39,7 +28,6 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash-icon.png",
           "imageWidth": 200,
           "resizeMode": "contain",
           "backgroundColor": "#ffffff",
@@ -55,7 +43,7 @@
     },
     "extra": {
       "eas": {
-        "projectId": "96ce66d9-e054-4623-81c3-42f2e3fb2527"
+        "projectId": "fb74b17a-5b1c-4091-846c-06bd1dbc111b"
       }
     }
   }

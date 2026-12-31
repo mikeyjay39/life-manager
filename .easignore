@@ -20,5 +20,10 @@ web-build/
 *.keystore
 *.p8
 *.p12
+*.pfx
+*.crt
+*.cer
+*.der
+certs/
 *.mobileprovision
 credentials.json
