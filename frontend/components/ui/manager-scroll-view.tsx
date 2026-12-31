@@ -5,6 +5,7 @@ import AppMenuBar from '@/components/app-menu-bar';
 import { ThemedView } from '@/components/themed-view';
 import { ManagerPageContent } from '@/components/ui/manager-page-content';
 import { ManagerPageHeader } from '@/components/ui/manager-page-header';
+import { StatusBarInset } from '@/components/ui/status-bar-inset';
 import { MANAGER_PAGE_PADDING_Y } from '@/components/ui/manager-layout';
 import { useThemeColor } from '@/hooks/use-theme-color';
 
@@ -35,19 +36,21 @@ export function ManagerScrollView({
   const backgroundColor = useThemeColor({}, 'background');
 
   return (
-    <ScrollView
-      style={{ backgroundColor, flex: 1 }}
-      stickyHeaderIndices={[0]}
-      testID={testID}
-      accessibilityLabel={`${title} page`}>
-      <AppMenuBar />
-      <ThemedView style={styles.content}>
-        <ManagerPageContent testID="manager-page-content">
-          <ManagerPageHeader title={title} subtitle={subtitle} />
-          {children}
-        </ManagerPageContent>
-      </ThemedView>
-    </ScrollView>
+    <StatusBarInset>
+      <ScrollView
+        style={{ backgroundColor, flex: 1 }}
+        stickyHeaderIndices={[0]}
+        testID={testID}
+        accessibilityLabel={`${title} page`}>
+        <AppMenuBar />
+        <ThemedView style={styles.content}>
+          <ManagerPageContent testID="manager-page-content">
+            <ManagerPageHeader title={title} subtitle={subtitle} />
+            {children}
+          </ManagerPageContent>
+        </ThemedView>
+      </ScrollView>
+    </StatusBarInset>
   );
 }
 
