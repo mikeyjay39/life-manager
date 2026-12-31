@@ -7,9 +7,11 @@ import { deleteCachedFile } from '@/lib/cached-file';
 
 import { captureScan, isScanAvailable, SCAN_JPEG_QUALITY } from './index';
 import { cropPhoto, readUprightSize } from './photo-crop';
+import { createScanPdfFile } from './scan-pdf-file';
 import type { CaptureScanOptions, CropDecision } from './types';
 
 vi.mock('./photo-crop', () => ({ cropPhoto: vi.fn(), readUprightSize: vi.fn() }));
+vi.mock('./scan-pdf-file', () => ({ createScanPdfFile: vi.fn() }));
 vi.mock('./camera-dismissal', () => ({ waitForCameraToClose: vi.fn() }));
 vi.mock('@/lib/cached-file', () => ({ deleteCachedFile: vi.fn() }));
 
@@ -22,7 +24,8 @@ const decide = (...decisions: CropDecision[]) => {
   return cropPage;
 };
 const useFullPhoto = () => decide({ action: 'use', region: null });
-const scan = (cropPage = useFullPhoto()) => captureScan({ cropPage });
+const scan = (cropPage = useFullPhoto(), maxPages: number | null = null) =>
+  captureScan({ cropPage, maxPages, maxFileBytes: 1000 });
 
 const deletedUris = () => vi.mocked(deleteCachedFile).mock.calls.map(([uri]) => uri);
 
@@ -30,6 +33,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(readUprightSize).mockResolvedValue(upright);
   vi.mocked(cropPhoto).mockResolvedValue('file:///cropped.jpg');
+  vi.mocked(createScanPdfFile).mockResolvedValue({ uri: 'file:///scan.pdf', size: 700 });
 });
 
 const grantPermission = () =>
@@ -152,7 +156,11 @@ describe('captureScan crop step', () => {
 
     await scan(cropPage);
 
-    expect(cropPage).toHaveBeenCalledWith({ uri: 'file:///a.jpg', ...upright });
+    expect(cropPage).toHaveBeenCalledWith({
+      photo: { uri: 'file:///a.jpg', ...upright },
+      pageNumber: 1,
+      canAddPage: false,
+    });
   });
 
   it('given the full rectangle, when the user confirms, then it returns the original file', async () => {
@@ -191,7 +199,9 @@ describe('captureScan crop step', () => {
 
     const result = await scan(cropPage);
 
-    expect(cropPage).toHaveBeenLastCalledWith({ uri: 'file:///b.jpg', ...upright });
+    expect(cropPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ photo: { uri: 'file:///b.jpg', ...upright }, pageNumber: 1 })
+    );
     expect(result).toMatchObject({ scan: { uri: 'file:///b.jpg' } });
     expect(deletedUris()).toEqual(['file:///a.jpg']);
   });
@@ -205,7 +215,9 @@ describe('captureScan crop step', () => {
 
     const result = await scan(cropPage);
 
-    expect(cropPage).toHaveBeenLastCalledWith({ uri: 'file:///a.jpg', ...upright });
+    expect(cropPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ photo: { uri: 'file:///a.jpg', ...upright }, pageNumber: 1 })
+    );
     expect(result).toMatchObject({ scan: { uri: 'file:///a.jpg' } });
     expect(deletedUris()).toEqual([]);
   });
@@ -244,5 +256,170 @@ describe('captureScan crop step', () => {
 
     await expect(scan(cropPage)).resolves.toEqual({ status: 'failed' });
     expect(deletedUris()).toEqual(['file:///a.jpg']);
+  });
+
+  describe('more than one page', () => {
+    const addPage: CropDecision = { action: 'addPage', region: null };
+    const use: CropDecision = { action: 'use', region: null };
+    const pageUri = (page: number) => `file:///${page}.jpg`;
+    const takePages = (count: number) =>
+      takePhotos(...Array.from({ length: count }, (_, index) => pageUri(index + 1)));
+    const requests = (cropPage: ReturnType<typeof decide>) =>
+      cropPage.mock.calls.map(([{ photo, pageNumber, canAddPage }]) => [
+        photo.uri,
+        pageNumber,
+        canAddPage,
+      ]);
+
+    it('given 3 pages, when the user finishes, then it returns one PDF of the pages in order', async () => {
+      takePages(3);
+      const cropPage = decide(addPage, addPage, use);
+
+      const result = await scan(cropPage, 5);
+
+      expect(result).toEqual({
+        status: 'captured',
+        scan: {
+          uri: 'file:///scan.pdf',
+          name: expect.stringMatching(/^scan-\d+\.pdf$/),
+          mimeType: 'application/pdf',
+          size: 700,
+        },
+      });
+      expect(createScanPdfFile).toHaveBeenCalledWith([1, 2, 3].map(pageUri), 1000);
+      expect(requests(cropPage)).toEqual([
+        [pageUri(1), 1, true],
+        [pageUri(2), 2, true],
+        [pageUri(3), 3, true],
+      ]);
+      expect(deletedUris()).toEqual([1, 2, 3].map(pageUri));
+    });
+
+    it('given cropped pages, then the PDF has the crops and the originals are deleted', async () => {
+      takePages(2);
+      vi.mocked(cropPhoto)
+        .mockResolvedValueOnce('file:///crop-1.jpg')
+        .mockResolvedValueOnce('file:///crop-2.jpg');
+
+      await scan(decide({ action: 'addPage', region }, { action: 'use', region }), 5);
+
+      expect(createScanPdfFile).toHaveBeenCalledWith(['file:///crop-1.jpg', 'file:///crop-2.jpg'], 1000);
+      expect(deletedUris()).toEqual([pageUri(1), pageUri(2), 'file:///crop-1.jpg', 'file:///crop-2.jpg']);
+    });
+
+    it('given a limit of 5, when the user is on page 5, then it cannot add a page', async () => {
+      takePages(6);
+      const cropPage = decide(addPage, addPage, addPage, addPage, addPage, use);
+
+      await scan(cropPage, 5);
+
+      expect(requests(cropPage).slice(4)).toEqual([
+        [pageUri(5), 5, false],
+        [pageUri(5), 5, false],
+      ]);
+      expect(ImagePicker.launchCameraAsync).toHaveBeenCalledTimes(5);
+      expect(createScanPdfFile).toHaveBeenCalledWith([1, 2, 3, 4, 5].map(pageUri), 1000);
+    });
+
+    it('given unknown limits, then it cannot add a page and one page is a JPEG', async () => {
+      takePages(2);
+      const cropPage = decide(addPage, use);
+
+      const result = await scan(cropPage, null);
+
+      expect(requests(cropPage)).toEqual([
+        [pageUri(1), 1, false],
+        [pageUri(1), 1, false],
+      ]);
+      expect(result).toMatchObject({ scan: { uri: pageUri(1), mimeType: 'image/jpeg' } });
+      expect(createScanPdfFile).not.toHaveBeenCalled();
+      expect(ImagePicker.launchCameraAsync).toHaveBeenCalledTimes(1);
+    });
+
+    it('given one page, when the user finishes, then it builds no PDF', async () => {
+      takePages(1);
+
+      const result = await scan(decide(use), 5);
+
+      expect(result).toMatchObject({ scan: { mimeType: 'image/jpeg' } });
+      expect(createScanPdfFile).not.toHaveBeenCalled();
+      expect(deletedUris()).toEqual([]);
+    });
+
+    it('given page 3, when the user cancels, then it deletes all pages', async () => {
+      takePages(3);
+
+      const result = await scan(decide(addPage, addPage, { action: 'cancel' }), 5);
+
+      expect(result).toEqual({ status: 'canceled' });
+      expect(deletedUris()).toEqual([1, 2, 3].map(pageUri));
+    });
+
+    it.each([
+      ['is canceled', null],
+      ['fails', new Error('no camera')],
+    ])('given Add page, when the camera %s, then the same page stays one time', async (_name, second) => {
+      takePhotos(pageUri(1), second, pageUri(2));
+      const cropPage = decide(addPage, addPage, use);
+
+      await scan(cropPage, 5);
+
+      expect(requests(cropPage)).toEqual([
+        [pageUri(1), 1, true],
+        [pageUri(1), 1, true],
+        [pageUri(2), 2, true],
+      ]);
+      expect(createScanPdfFile).toHaveBeenCalledWith([pageUri(1), pageUri(2)], 1000);
+    });
+
+    it('given page 2, when the user retakes it, then page 1 stays', async () => {
+      takePages(3);
+
+      await scan(decide(addPage, { action: 'retake' }, use), 5);
+
+      expect(createScanPdfFile).toHaveBeenCalledWith([pageUri(1), pageUri(3)], 1000);
+      expect(deletedUris()).toEqual([pageUri(2), pageUri(1), pageUri(3)]);
+    });
+
+    it('given the crop of page 2 fails, then it deletes all files and fails', async () => {
+      takePages(2);
+      vi.mocked(cropPhoto).mockRejectedValue(new Error('crop'));
+
+      const result = await scan(decide(addPage, { action: 'use', region }), 5);
+
+      expect(result).toEqual({ status: 'failed' });
+      expect(deletedUris()).toEqual([pageUri(1), pageUri(2)]);
+      expect(createScanPdfFile).not.toHaveBeenCalled();
+    });
+
+    it('given the crop fails on Add page, then it also deletes the next photo', async () => {
+      takePages(2);
+      vi.mocked(cropPhoto).mockRejectedValue(new Error('crop'));
+
+      const result = await scan(decide({ action: 'addPage', region }), 5);
+
+      expect(result).toEqual({ status: 'failed' });
+      expect(deletedUris()).toEqual([pageUri(1), pageUri(2)]);
+    });
+
+    it('given the next photo cannot be read, then it deletes all files and fails', async () => {
+      takePages(2);
+      vi.mocked(readUprightSize)
+        .mockResolvedValueOnce(upright)
+        .mockRejectedValueOnce(new Error('bad image'));
+
+      await expect(scan(decide(addPage), 5)).resolves.toEqual({ status: 'failed' });
+      expect(deletedUris()).toEqual([pageUri(1), pageUri(2)]);
+    });
+
+    it('given the PDF cannot be built, then it deletes all pages and fails', async () => {
+      takePages(3);
+      vi.mocked(createScanPdfFile).mockRejectedValue(new Error('no memory'));
+
+      const result = await scan(decide(addPage, addPage, use), 5);
+
+      expect(result).toEqual({ status: 'failed' });
+      expect(deletedUris()).toEqual([1, 2, 3].map(pageUri));
+    });
   });
 });

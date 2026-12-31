@@ -61,7 +61,9 @@ type CropEditorProps = {
 };
 
 function CropEditor({ session, onDecide }: CropEditorProps) {
-  const { photo, waiting } = session;
+  const { photo, pageNumber, canAddPage, waiting } = session;
+  const isFirstPage = pageNumber === 1;
+  const finishLabel = isFirstPage ? 'Use photo' : 'Finish';
   const palette = useColorPalette();
   const insets = useSafeAreaInsets();
   const [frame, setFrame] = useState<CropFrame>(FULL_FRAME);
@@ -94,6 +96,7 @@ function CropEditor({ session, onDecide }: CropEditorProps) {
         },
       ]}
     >
+      <Text style={[styles.pageNumber, { color: palette.text }]}>Page {pageNumber}</Text>
       <View style={styles.root} onLayout={measureStage} testID="scan-crop-stage">
         {photoRect ? (
           <>
@@ -115,15 +118,24 @@ function CropEditor({ session, onDecide }: CropEditorProps) {
         ) : null}
       </View>
       <Text style={[styles.instruction, { color: palette.text }]}>
-        Drag the corners to crop. To keep the full photo, press Use photo.
+        Drag the corners to crop. To keep the full photo, press {finishLabel}.
       </Text>
       <View style={styles.actions}>
         <Button
-          label="Use photo"
+          label={finishLabel}
           loading={waiting}
           onPress={() => onDecide({ action: 'use', region: toCropRegion(frame, photo) })}
           style={styles.action}
         />
+        {canAddPage ? (
+          <Button
+            variant="secondary"
+            label="Add page"
+            disabled={waiting}
+            onPress={() => onDecide({ action: 'addPage', region: toCropRegion(frame, photo) })}
+            style={styles.action}
+          />
+        ) : null}
         <Button
           variant="secondary"
           label="Full photo"
@@ -140,7 +152,7 @@ function CropEditor({ session, onDecide }: CropEditorProps) {
         />
         <Button
           variant="outline"
-          label="Cancel"
+          label={isFirstPage ? 'Cancel' : 'Cancel scan'}
           disabled={waiting}
           onPress={() => onDecide({ action: 'cancel' })}
           style={styles.action}
@@ -242,6 +254,7 @@ const styles = StyleSheet.create({
     height: HANDLE_DOT_SIZE,
     borderRadius: HANDLE_DOT_SIZE / 2,
   },
+  pageNumber: { textAlign: 'center', paddingTop: 12, fontSize: 16, fontWeight: '600' },
   instruction: { textAlign: 'center', paddingHorizontal: 16, paddingBottom: 12, fontSize: 14 },
   actions: {
     flexDirection: 'row',

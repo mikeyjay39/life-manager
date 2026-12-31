@@ -5,6 +5,7 @@ export type {
   CaptureScanOptions,
   CaptureScanResult,
   CropDecision,
+  CropPageRequest,
   CropRegion,
   ScanPhoto,
 } from './types';

@@ -341,8 +341,8 @@ describe('extractionBannerMessage', () => {
     expect(extractionBannerMessage(SCAN_FILE, 0)).toBe('No fields found in scan.jpg.');
   });
 
-  it('names the scanned page for a camera scan', () => {
-    expect(extractionBannerMessage({ kind: 'scan' }, 0)).toBe('No fields found in the scanned page.');
+  it('names the scan for a camera scan', () => {
+    expect(extractionBannerMessage({ kind: 'scan' }, 0)).toBe('No fields found in the scan.');
   });
 });
 

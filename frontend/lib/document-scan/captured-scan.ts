@@ -9,6 +9,13 @@ export function capturedResult(uri: string): CaptureScanResult {
   };
 }
 
+export function capturedPdfResult({ uri, size }: { uri: string; size: number }): CaptureScanResult {
+  return {
+    status: 'captured',
+    scan: { uri, name: `scan-${Date.now()}.pdf`, mimeType: 'application/pdf', size },
+  };
+}
+
 // An unknown size must not lose the photo: the server also checks the size.
 function readFileSize(uri: string): number | undefined {
   try {
