@@ -24,6 +24,8 @@ const MAPPING = {
   'chevron.right': 'chevron-right',
   'arrow.up': 'arrow-upward',
   'arrow.down': 'arrow-downward',
+  'camera.fill': 'photo-camera',
+  paperclip: 'attach-file',
 } as IconMapping;
 
 /**

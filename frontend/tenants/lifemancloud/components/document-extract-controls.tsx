@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Button } from '@/components/ui/button';
+import { IconButton } from '@/components/ui/icon-button';
 import { ManagerFeedbackBanner } from '@/components/ui/manager-feedback';
 import { useColorPalette } from '@/lib/tenant/TenantThemeContext';
 import { ScanCropModal } from './scan-crop-modal';
@@ -27,13 +27,6 @@ export function DocumentExtractControls({ extraction, disabled }: DocumentExtrac
         extractFeedback: {
           marginBottom: 8,
         },
-        secondaryButton: {
-          paddingVertical: 10,
-          paddingHorizontal: 14,
-        },
-        secondaryButtonText: {
-          fontSize: 15,
-        },
         hint: {
           fontSize: 14,
           color: palette.icon,
@@ -49,26 +42,20 @@ export function DocumentExtractControls({ extraction, disabled }: DocumentExtrac
   return (
     <>
       <View style={styles.extractRow}>
-        <Button
-          variant="secondary"
-          label={extractingFile ? 'Extracting…' : 'Extract From File'}
+        <IconButton
+          icon="paperclip"
+          label="Extract From File"
           onPress={() => void extraction.extractFromFile()}
           disabled={buttonsDisabled}
           loading={extractingFile}
-          accessibilityLabel="Extract From File"
-          style={styles.secondaryButton}
-          labelStyle={styles.secondaryButtonText}
         />
         {extraction.scanAvailable ? (
-          <Button
-            variant="secondary"
-            label={extractingScan ? 'Extracting…' : 'Scan Document'}
+          <IconButton
+            icon="camera.fill"
+            label="Scan Document"
             onPress={() => void extraction.scanDocument()}
             disabled={buttonsDisabled}
             loading={extractingScan}
-            accessibilityLabel="Scan Document"
-            style={styles.secondaryButton}
-            labelStyle={styles.secondaryButtonText}
           />
         ) : null}
         {extraction.limitsHint ? <Text style={styles.hint}>{extraction.limitsHint}</Text> : null}
