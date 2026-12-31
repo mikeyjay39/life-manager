@@ -192,7 +192,8 @@ For manager lists and read-only detail views, prefer `lib/format/display.ts` —
 ## API and auth
 
 - Base URL and device notes: [../docs/agents/api.md](../docs/agents/api.md)
-- Native APK builds use the `production-apk` profile in `eas.json`. Keep the full prod origin there, not an empty URL. `eas-config.test.ts` guards it. See [Build an Android APK](../docs/development_faq.md#build-an-android-apk-production).
+- Native APK builds use `eas.json`. Each tenant has exactly one APK profile: `production-apk` (`lifemancloud`) and `test-tenant-apk` (`test-tenant`). Keep the full prod origin of the tenant there, not an empty URL. `eas-config.test.ts` guards this.
+- Each package id has its own keystore. The owner must back up each one. See [Build an Android APK](../docs/development_faq.md#build-an-android-apk-production).
 - The root `.easignore` controls the EAS upload. `eas-upload.test.ts` guards it against secret files.
 - Agents must never run a command that uploads to Expo or EAS (`eas build`, `eas update`, `eas submit`, `eas env:push`, `eas secret`, `expo publish`).
 - `API_BASE_URL` — server origin (e.g. `http://localhost:3000` in dev, empty for same-origin prod)
