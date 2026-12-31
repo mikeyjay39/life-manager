@@ -1,6 +1,33 @@
 // @generated automatically by Diesel CLI.
 
 diesel::table! {
+    alert_deliveries (alert_id, lead_days, channel) {
+        alert_id -> Text,
+        lead_days -> Integer,
+        channel -> Text,
+        sent_at -> Timestamp,
+    }
+}
+
+diesel::table! {
+    alert_lead_days (alert_id, lead_days) {
+        alert_id -> Text,
+        lead_days -> Integer,
+        fired_at -> Nullable<Timestamp>,
+        dismissed_at -> Nullable<Timestamp>,
+        snoozed_until -> Nullable<Timestamp>,
+    }
+}
+
+diesel::table! {
+    alerts (id) {
+        id -> Text,
+        user_id -> Text,
+        created_at -> Timestamp,
+    }
+}
+
+diesel::table! {
     car_maintenance_events (id) {
         id -> Text,
         user_id -> Text,
@@ -131,11 +158,15 @@ diesel::table! {
     }
 }
 
+diesel::joinable!(alert_lead_days -> alerts (alert_id));
 diesel::joinable!(car_maintenance_events -> cars (car_id));
 diesel::joinable!(document_tags -> documents (document_id));
 diesel::joinable!(document_tags -> tags (tag_id));
 
 diesel::allow_tables_to_appear_in_same_query!(
+    alert_deliveries,
+    alert_lead_days,
+    alerts,
     car_maintenance_events,
     cars,
     doctor_visits,
