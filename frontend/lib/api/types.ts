@@ -34,6 +34,12 @@ export type { ExtractDocumentResponseDto } from './generated/lifemancloud/Extrac
 export type { ExtractedDocumentFieldsDto } from './generated/lifemancloud/ExtractedDocumentFieldsDto';
 export type { ExtractionLimitsDto } from './generated/lifemancloud/ExtractionLimitsDto';
 
+export type { AlertLeadDayDto } from './generated/lifemancloud/AlertLeadDayDto';
+export type { DocumentAlertsDto } from './generated/lifemancloud/DocumentAlertsDto';
+export type { EnableDocumentAlertsCommand } from './generated/lifemancloud/EnableDocumentAlertsCommand';
+export type { FiredAlertDto } from './generated/lifemancloud/FiredAlertDto';
+export type { SnoozeAlertCommand } from './generated/lifemancloud/SnoozeAlertCommand';
+
 export type { CreateHealthReadingCommand } from './generated/lifemancloud/CreateHealthReadingCommand';
 export type { GetHealthReadingsQueryParams } from './generated/lifemancloud/GetHealthReadingsQueryParams';
 export type { HealthReadingDto } from './generated/lifemancloud/HealthReadingDto';

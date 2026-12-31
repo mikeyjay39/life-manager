@@ -4,6 +4,7 @@ use axum::Router;
 use server_host::{AppBootstrap, TenantMount};
 
 use crate::infrastructure::{
+    alert::alert_router::{alert_router, document_alert_router},
     car::car_maintenance_event_router::car_maintenance_event_router,
     car::car_router::car_router,
     document::document_router::document_router,
@@ -43,7 +44,11 @@ pub fn api_router() -> Router<LifemancloudState> {
         "/api/v1",
         Router::new()
             .nest("/auth", auth_router::<LifemancloudState>())
-            .nest("/documents", document_router())
+            .nest(
+                "/documents",
+                document_router().merge(document_alert_router()),
+            )
+            .nest("/alerts", alert_router())
             .nest("/health-members", health_member_router())
             .nest("/health-readings", health_reading_router())
             .nest("/doctor-visits", doctor_visit_router())

@@ -43,7 +43,6 @@ pub struct LifemancloudState {
     pub(crate) doctor_visit_use_cases: Arc<DoctorVisitUseCases>,
     pub(crate) car_use_cases: Arc<CarUseCases>,
     pub(crate) car_maintenance_event_use_cases: Arc<CarMaintenanceEventUseCases>,
-    #[expect(dead_code, reason = "no route reads it yet")]
     pub(crate) alert_use_cases: Arc<AlertUseCases>,
     pub(crate) auth_state: AuthState,
 }

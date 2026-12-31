@@ -42,7 +42,6 @@ impl EnableDocumentAlertsCommand {
     pub async fn execute(self) -> AppResult<Alert> {
         let (document, existing) = tokio::join!(
             self.use_cases
-                .document_repository
                 .load_owned_document(&self.document_id, &self.user_id),
             // The error is converted here because `Box<dyn Error>` is not `Send`.
             async {
@@ -53,9 +52,7 @@ impl EnableDocumentAlertsCommand {
                     .map_err(AppError::from)
             },
         );
-        let Some(document) = document else {
-            return Err(AppError::NotFound);
-        };
+        let document = document?;
         // Before the date checks: a repeated call must succeed, also after
         // some lead times of the Alert passed.
         if let Some(existing) = existing? {

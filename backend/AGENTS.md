@@ -100,7 +100,7 @@ Domain, application, and infrastructure feature modules live under flat aggregat
 
 - `backend/src/lib.rs`: stateless `/api/health`, `/api/version`; nest tenants via `TenantMount::mount`
 - `backend/libs/lifemancloud/src/lifemancloud_tenant.rs`: `LifemancloudTenant` implements `TenantMount`; builds `LifemancloudState` (own DB pool) and calls `.with_state()` on the nested router
-- `backend/libs/lifemancloud/src/lifemancloud_tenant.rs` → `api_router()`: nest `/api/v1` → `auth`, `documents`, `health-members`, `health-readings`, `doctor-visits`, `cars`, `car-maintenance-events`
+- `backend/libs/lifemancloud/src/lifemancloud_tenant.rs` → `api_router()`: nest `/api/v1` → `auth`, `documents`, `health-members`, `health-readings`, `doctor-visits`, `cars`, `car-maintenance-events`, `alerts`. `documents` merges `document_router()` and `document_alert_router()` (`infrastructure/alert/alert_router.rs`)
 - Public v1 paths: `/lifemancloud/api/v1/...` — see [../docs/agents/api.md](../docs/agents/api.md)
 - Per feature: `*_router.rs`, `*_handler.rs`, `*_state.rs` (handler state via `FromRef<LifemancloudState>`)
 - Health API: metric vitals only; no imperial request fields. Ownership: auth `user_id` on `HealthMember`; readings/visits reference `HealthMemberId`.
@@ -128,7 +128,7 @@ Rust is the source of truth for **HTTP contract types** (request/response DTOs).
 | Crate | Annotated types | Output |
 |-------|-----------------|--------|
 | `auth` | `LoginRequestDto`, `LoginResponseDto` in `infrastructure/login_api_types.rs`; `SignupRequestDto`, `SignupResponseDto` in `infrastructure/signup_api_types.rs`; `VerifyEmailRequestDto`, `VerifyEmailResponseDto` in `infrastructure/verify_email_api_types.rs`; the four password-reset DTOs in `infrastructure/password_reset_api_types.rs`; `AcceptTermsRequestDto`, `TermsAcceptanceRequiredDto`, `TermsResponseDto`, `TermsSectionDto`, `TermsOutdatedErrorDto` in `infrastructure/terms_api_types.rs`. Each `#[ts(rename = "...")]` keeps the TS name without the `Dto` suffix. | `frontend/lib/api/generated/auth/` |
-| `lifemancloud` | Document DTOs in `infrastructure/document/`; HealthMember / HealthReading / DoctorVisit DTOs in `infrastructure/health/`; Car / CarMaintenanceEvent DTOs in `infrastructure/car/` | `frontend/lib/api/generated/lifemancloud/` |
+| `lifemancloud` | Document DTOs in `infrastructure/document/`; Alert DTOs in `infrastructure/alert/alert_api_types.rs`; HealthMember / HealthReading / DoctorVisit DTOs in `infrastructure/health/`; Car / CarMaintenanceEvent DTOs in `infrastructure/car/` | `frontend/lib/api/generated/lifemancloud/` |
 
 **Do not** export domain aggregates (e.g. `Document` with `user_id`) or server-only types (e.g. JWT `Claims`).
 
