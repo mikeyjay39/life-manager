@@ -36,6 +36,10 @@ export type ButtonProps = {
   accessibilityHint?: string;
   style?: StyleProp<ViewStyle>;
   labelStyle?: StyleProp<TextStyle>;
+  interactionProps?: Pick<
+    PressableProps,
+    'onHoverIn' | 'onHoverOut' | 'onFocus' | 'onBlur' | 'onLongPress' | 'onPressOut'
+  >;
 };
 
 type InteractionState = {
@@ -54,6 +58,7 @@ export function Button({
   accessibilityHint,
   style,
   labelStyle,
+  interactionProps,
 }: ButtonProps) {
   const palette = useColorPalette();
   const isDisabled = disabled || loading;
@@ -126,6 +131,7 @@ export function Button({
 
   return (
     <Pressable
+      {...interactionProps}
       onPress={onPress}
       disabled={isDisabled}
       accessibilityRole="button"

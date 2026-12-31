@@ -4,6 +4,9 @@ vi.mock('expo-image', () => ({
   Image: 'Image',
 }));
 
+// Vite cannot parse the JSX that the package ships in .js files.
+vi.mock('expo-symbols', () => ({ SymbolView: () => null }));
+
 vi.mock('expo-blur', () => {
   const React = require('react');
   const { View } = require('react-native');
