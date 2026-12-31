@@ -7,3 +7,4 @@ pub mod pdf_reader_adapter;
 pub mod reqwest_http_client;
 #[cfg(test)]
 pub mod sqlite_test_support;
+pub mod system_clock;

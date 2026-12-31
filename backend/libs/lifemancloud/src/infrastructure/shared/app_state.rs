@@ -7,6 +7,7 @@ use crate::domain::document::document_extractor::DocumentExtractor;
 use crate::lifemancloud_terms;
 use crate::{
     application::{
+        alert::alert_use_cases::AlertUseCases,
         car::car_maintenance_event_use_cases::CarMaintenanceEventUseCases,
         car::car_use_cases::CarUseCases, document::document_use_cases::DocumentUseCases,
         health::doctor_visit_use_cases::DoctorVisitUseCases,
@@ -14,10 +15,12 @@ use crate::{
         health::health_reading_use_cases::HealthReadingUseCases,
     },
     infrastructure::{
+        alert::document_alert_orm_collection::DocumentAlertOrmCollection,
         car::car_documents_orm_collection::CarDocumentsOrmCollection,
         car::car_maintenance_event_documents_orm_collection::CarMaintenanceEventDocumentsOrmCollection,
         car::car_maintenance_event_orm_collection::CarMaintenanceEventOrmCollection,
         car::car_orm_collection::CarOrmCollection,
+        document::document_alerts_orm_collection::DocumentAlertsOrmCollection,
         document::document_extraction_orm_collection::DocumentExtractionOrmCollection,
         document::document_orm_collection::DocumentOrmCollection,
         health::doctor_visit_orm_collection::DoctorVisitOrmCollection,
@@ -29,6 +32,7 @@ use crate::{
         shared::db::{create_connection_pool, create_connection_pool_from_url, run_migrations},
         shared::pdf_reader_adapter::LopdfPdfReader,
         shared::reqwest_http_client::ReqwestHttpClient,
+        shared::system_clock::SystemClock,
     },
 };
 
@@ -40,6 +44,8 @@ pub struct LifemancloudState {
     pub(crate) doctor_visit_use_cases: Arc<DoctorVisitUseCases>,
     pub(crate) car_use_cases: Arc<CarUseCases>,
     pub(crate) car_maintenance_event_use_cases: Arc<CarMaintenanceEventUseCases>,
+    #[expect(dead_code, reason = "no route reads it yet")]
+    pub(crate) alert_use_cases: Arc<AlertUseCases>,
     pub(crate) auth_state: AuthState,
 }
 
@@ -53,6 +59,7 @@ pub struct LifemancloudDeps {
     pub doctor_visit_use_cases: Option<Arc<DoctorVisitUseCases>>,
     pub car_use_cases: Option<Arc<CarUseCases>>,
     pub car_maintenance_event_use_cases: Option<Arc<CarMaintenanceEventUseCases>>,
+    pub alert_use_cases: Option<Arc<AlertUseCases>>,
     pub auth_state: Option<AuthState>,
 }
 
@@ -115,6 +122,14 @@ impl LifemancloudStateBuilder {
                 health_member_repository: health_member_use_cases.health_member_repository.clone(),
             }),
         };
+        let alert_use_cases = match deps.alert_use_cases {
+            Some(use_cases) => use_cases,
+            None => Arc::new(AlertUseCases {
+                document_repository: document_use_cases.document_repository.clone(),
+                document_alert_repository: Arc::new(DocumentAlertOrmCollection::new(pool.clone())),
+                clock: Arc::new(SystemClock),
+            }),
+        };
         let car_use_cases = match deps.car_use_cases {
             Some(use_cases) => use_cases,
             None => Arc::new(CarUseCases {
@@ -143,6 +158,7 @@ impl LifemancloudStateBuilder {
             doctor_visit_use_cases,
             car_use_cases,
             car_maintenance_event_use_cases,
+            alert_use_cases,
             auth_state,
         })
     }
@@ -158,7 +174,8 @@ fn default_document_use_cases(pool: Arc<Pool>) -> DocumentUseCases {
     tracing::info!("Creating default DocumentUseCases...");
     let extraction = Arc::new(DocumentExtractionOrmCollection::new(pool.clone()));
     DocumentUseCases {
-        document_repository: Arc::new(DocumentOrmCollection::new(pool)),
+        document_repository: Arc::new(DocumentOrmCollection::new(pool.clone())),
+        document_alerts_writer: Arc::new(DocumentAlertsOrmCollection::new(pool)),
         extraction_limits_reader: extraction.clone(),
         extraction_usage: extraction,
         document_extractor: default_document_extractor(),

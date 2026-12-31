@@ -131,25 +131,21 @@ mod tests {
 
     use crate::application::document::document_repository::tests::DocumentCollection;
     use crate::application::document::document_use_cases::DocumentUseCases;
+    use crate::application::document::document_use_cases::tests::given_document_use_cases;
     use crate::application::document::extraction_limits::ExtractionLimits;
     use crate::application::document::extraction_limits::tests::{
         FixedExtractionLimits, SEEDED_LIMITS,
     };
-    use crate::application::document::extraction_usage::tests::InMemoryExtractionUsage;
     use crate::domain::document::document_extractor::tests::FakeDocumentExtractor;
     use crate::domain::document::document_extractor::{DocumentExtractionError, RawDocumentFields};
-    use crate::domain::document::pdf_reader::tests::FakePdfReader;
 
     use super::*;
     use auth::Tenant;
 
     fn state_with_limits(limits: Option<ExtractionLimits>) -> State<DocumentState> {
         State(DocumentState(Arc::new(DocumentUseCases {
-            document_repository: Arc::new(DocumentCollection::new()),
             extraction_limits_reader: Arc::new(FixedExtractionLimits(limits)),
-            extraction_usage: Arc::new(InMemoryExtractionUsage::new()),
-            document_extractor: None,
-            pdf_reader: Arc::new(FakePdfReader::unreadable()),
+            ..given_document_use_cases(Arc::new(DocumentCollection::new()))
         })))
     }
 
@@ -213,11 +209,9 @@ mod tests {
         extractor_result: Result<RawDocumentFields, DocumentExtractionError>,
     ) -> State<DocumentState> {
         State(DocumentState(Arc::new(DocumentUseCases {
-            document_repository: Arc::new(DocumentCollection::new()),
             extraction_limits_reader: Arc::new(FixedExtractionLimits(Some(limits))),
-            extraction_usage: Arc::new(InMemoryExtractionUsage::new()),
             document_extractor: Some(Arc::new(FakeDocumentExtractor::returning(extractor_result))),
-            pdf_reader: Arc::new(FakePdfReader::unreadable()),
+            ..given_document_use_cases(Arc::new(DocumentCollection::new()))
         })))
     }
 

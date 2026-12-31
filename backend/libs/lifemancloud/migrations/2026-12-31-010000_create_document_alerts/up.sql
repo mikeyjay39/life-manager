@@ -1,0 +1,4 @@
+CREATE TABLE document_alerts (
+    alert_id TEXT PRIMARY KEY NOT NULL REFERENCES alerts(id) ON DELETE CASCADE,
+    document_id TEXT NOT NULL UNIQUE REFERENCES documents(id) ON DELETE CASCADE
+);

@@ -25,8 +25,6 @@ pub trait DocumentRepository: Sync + Send {
         &self,
         document: Document,
     ) -> Result<Document, Box<dyn std::error::Error>>;
-    /// Deletes the document by id. Returns `true` if a row was removed.
-    async fn delete_document(&self, id: Uuid) -> Result<bool, Box<dyn std::error::Error>>;
     async fn load_owned_document(&self, id: &Uuid, user_id: &Uuid) -> Option<Document>;
 }
 
@@ -120,14 +118,6 @@ pub(crate) mod tests {
             Ok(document)
         }
 
-        async fn delete_document(&self, id: Uuid) -> Result<bool, Box<dyn std::error::Error>> {
-            tracing::info!("Deleting document with ID: {}", id);
-            let mut documents = self.documents.lock().await;
-            let before = documents.len();
-            documents.retain(|doc| doc.id != id);
-            Ok(documents.len() < before)
-        }
-
         async fn load_owned_document(&self, id: &Uuid, user_id: &Uuid) -> Option<Document> {
             self.documents
                 .lock()
@@ -149,6 +139,18 @@ pub(crate) mod tests {
             DocumentCollection {
                 documents: Mutex::new(Vec::new()),
             }
+        }
+
+        /// Not part of the port: a delete must also remove the Alert.
+        pub(crate) async fn delete_document(
+            &self,
+            id: Uuid,
+        ) -> Result<bool, Box<dyn std::error::Error>> {
+            tracing::info!("Deleting document with ID: {}", id);
+            let mut documents = self.documents.lock().await;
+            let before = documents.len();
+            documents.retain(|doc| doc.id != id);
+            Ok(documents.len() < before)
         }
     }
 

@@ -135,14 +135,15 @@ pub async fn get_document(
 /// Deletes an owned document from Lifemancloud (hard delete).
 /// Proton Drive file removal is client-side and must happen before this call when storage exists.
 ///
-/// +--------+     +------------------+     +--------+
-/// |        |     |                  |     | SQLite |
-/// | Client |---->| delete_document  |---->| DELETE |
-/// |        |     | (owner check)    |     | docs   |
-/// +--------+     +------------------+     +--------+
-///      |                                          |
-///      |  (optional, beforehand)                  |
-///      +----> Proton Drive trashNodes ------------+
+/// ```text
+/// Client -> Proton Drive : trashNodes (optional, beforehand)
+/// Client -> delete_document : DELETE
+/// delete_document -> DeleteDocumentCommand : execute
+/// DeleteDocumentCommand -> DocumentRepository : load_owned_document
+/// DeleteDocumentCommand -> DocumentAlertsWriter : delete_document
+/// DocumentAlertsWriter -> SQLite : delete Alert and Document (one transaction)
+/// delete_document --> Client : 204
+/// ```
 pub async fn delete_document(
     AuthUser {
         user_id,
@@ -151,12 +152,18 @@ pub async fn delete_document(
     State(DocumentState(document_use_cases)): State<DocumentState>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<()> {
-    DeleteDocumentCommand::new(id, user_id, document_use_cases.document_repository.clone())
-        .execute()
-        .await
+    DeleteDocumentCommand::new(
+        id,
+        user_id,
+        document_use_cases.document_repository.clone(),
+        document_use_cases.document_alerts_writer.clone(),
+    )
+    .execute()
+    .await
 }
 
 /// Updates an existing document from JSON metadata and optional external storage reference.
+/// The Alert follows the expiry date as in the diagram of [`update_document`].
 pub async fn update_document_json(
     AuthUser {
         user_id,
@@ -185,6 +192,7 @@ pub async fn update_document_json(
             },
         ),
         repo,
+        document_use_cases.document_alerts_writer.clone(),
     );
 
     AppResponse::ok(DocumentDto::from_document(
@@ -201,8 +209,16 @@ pub async fn update_document_json(
 /// update_document -> UpdateDocumentCommand : execute
 /// UpdateDocumentCommand -> DocumentRepository : load_owned_document
 /// UpdateDocumentCommand -> Document : apply_metadata_update
-/// UpdateDocumentCommand -> DocumentRepository : update_document
-/// DocumentRepository -> SQLite : documents, tags, document_tags
+///   alt date of expire_date not changed
+///     UpdateDocumentCommand -> DocumentRepository : update_document
+///     DocumentRepository -> SQLite : documents, tags, document_tags
+///   else date changed
+///     UpdateDocumentCommand -> DocumentAlertsWriter : update_expiry
+///     DocumentAlertsWriter -> SQLite : documents, tags, reset Alert state and
+///                                      deliveries (one transaction)
+///   else date cleared
+///     UpdateDocumentCommand -> DocumentAlertsWriter : update_expiry
+///     DocumentAlertsWriter -> SQLite : documents, tags, delete Alert (one transaction)
 /// update_document --> Client : 200 DocumentDto
 /// ```
 pub async fn update_document(
@@ -243,9 +259,14 @@ pub async fn update_document(
             },
         );
 
-        let document = UpdateDocumentCommand::new(id, uploaded_document_input, repo)
-            .execute()
-            .await?;
+        let document = UpdateDocumentCommand::new(
+            id,
+            uploaded_document_input,
+            repo,
+            document_use_cases.document_alerts_writer.clone(),
+        )
+        .execute()
+        .await?;
         AppResponse::ok(DocumentDto::from_document(&document))
     } else {
         let err_msg = "No valid JSON data found in the multipart form";
@@ -360,13 +381,9 @@ mod tests {
     use crate::application::document::document_repository::DocumentRepository;
     use crate::application::document::document_repository::tests::DocumentCollection;
     use crate::application::document::document_use_cases::DocumentUseCases;
-    use crate::application::document::extraction_limits::tests::{
-        FixedExtractionLimits, SEEDED_LIMITS,
-    };
-    use crate::application::document::extraction_usage::tests::InMemoryExtractionUsage;
+    use crate::application::document::document_use_cases::tests::given_document_use_cases;
     use crate::domain::document::Document;
     use crate::domain::document::document_storage_ref::STORAGE_PROVIDER_PROTON_DRIVE;
-    use crate::domain::document::pdf_reader::tests::FakePdfReader;
 
     use crate::infrastructure::document::document_api_types::DocumentStorageRefDto;
 
@@ -416,10 +433,6 @@ mod tests {
             Err(Box::new(std::io::Error::other("update failed")))
         }
 
-        async fn delete_document(&self, _id: Uuid) -> Result<bool, Box<dyn std::error::Error>> {
-            Err(Box::new(std::io::Error::other("delete failed")))
-        }
-
         async fn load_owned_document(&self, id: &Uuid, _user_id: &Uuid) -> Option<Document> {
             self.get_document(id).await
         }
@@ -450,13 +463,9 @@ mod tests {
             storage: None,
         };
 
-        let document_use_cases = Arc::new(DocumentUseCases {
-            document_repository: Arc::new(DocumentCollection::new()),
-            extraction_limits_reader: Arc::new(FixedExtractionLimits(Some(SEEDED_LIMITS))),
-            extraction_usage: Arc::new(InMemoryExtractionUsage::new()),
-            document_extractor: None,
-            pdf_reader: Arc::new(FakePdfReader::unreadable()),
-        });
+        let document_use_cases = Arc::new(given_document_use_cases(Arc::new(
+            DocumentCollection::new(),
+        )));
 
         // Serialize the JSON payload
         let json_string = serde_json::to_string(&payload).unwrap();
@@ -528,13 +537,9 @@ mod tests {
                 mime_type: Some("application/pdf".to_string()),
             }),
         };
-        let document_use_cases = Arc::new(DocumentUseCases {
-            document_repository: Arc::new(DocumentCollection::new()),
-            extraction_limits_reader: Arc::new(FixedExtractionLimits(Some(SEEDED_LIMITS))),
-            extraction_usage: Arc::new(InMemoryExtractionUsage::new()),
-            document_extractor: None,
-            pdf_reader: Arc::new(FakePdfReader::unreadable()),
-        });
+        let document_use_cases = Arc::new(given_document_use_cases(Arc::new(
+            DocumentCollection::new(),
+        )));
 
         let response = create_document_json(
             test_auth_user(),
@@ -570,13 +575,9 @@ mod tests {
             expire_date: None,
             storage: None,
         };
-        let document_use_cases = Arc::new(DocumentUseCases {
-            document_repository: Arc::new(DocumentCollection::new()),
-            extraction_limits_reader: Arc::new(FixedExtractionLimits(Some(SEEDED_LIMITS))),
-            extraction_usage: Arc::new(InMemoryExtractionUsage::new()),
-            document_extractor: None,
-            pdf_reader: Arc::new(FakePdfReader::unreadable()),
-        });
+        let document_use_cases = Arc::new(given_document_use_cases(Arc::new(
+            DocumentCollection::new(),
+        )));
 
         let response = create_document_json(
             test_auth_user(),
@@ -612,13 +613,9 @@ mod tests {
                 mime_type: None,
             }),
         };
-        let document_use_cases = Arc::new(DocumentUseCases {
-            document_repository: Arc::new(DocumentCollection::new()),
-            extraction_limits_reader: Arc::new(FixedExtractionLimits(Some(SEEDED_LIMITS))),
-            extraction_usage: Arc::new(InMemoryExtractionUsage::new()),
-            document_extractor: None,
-            pdf_reader: Arc::new(FakePdfReader::unreadable()),
-        });
+        let document_use_cases = Arc::new(given_document_use_cases(Arc::new(
+            DocumentCollection::new(),
+        )));
 
         let response = create_document_json(
             test_auth_user(),
@@ -640,13 +637,9 @@ mod tests {
     #[tokio::test]
     async fn given_multipart_without_json_when_creating_document_then_returns_validation_error() {
         // Given
-        let document_use_cases = Arc::new(DocumentUseCases {
-            document_repository: Arc::new(DocumentCollection::new()),
-            extraction_limits_reader: Arc::new(FixedExtractionLimits(Some(SEEDED_LIMITS))),
-            extraction_usage: Arc::new(InMemoryExtractionUsage::new()),
-            document_extractor: None,
-            pdf_reader: Arc::new(FakePdfReader::unreadable()),
-        });
+        let document_use_cases = Arc::new(given_document_use_cases(Arc::new(
+            DocumentCollection::new(),
+        )));
         let multipart = multipart_from_parts(None, true).await;
 
         // When
@@ -681,10 +674,7 @@ mod tests {
         };
         let document_use_cases = Arc::new(DocumentUseCases {
             document_repository: Arc::new(MockFailingDocumentRepository {}),
-            extraction_limits_reader: Arc::new(FixedExtractionLimits(Some(SEEDED_LIMITS))),
-            extraction_usage: Arc::new(InMemoryExtractionUsage::new()),
-            document_extractor: None,
-            pdf_reader: Arc::new(FakePdfReader::unreadable()),
+            ..given_document_use_cases(Arc::new(DocumentCollection::new()))
         });
         let multipart =
             multipart_from_parts(Some(&serde_json::to_string(&payload).unwrap()), false).await;
@@ -1247,13 +1237,7 @@ mod tests {
             .await
             .expect("Failed to save document to seed test");
 
-        let document_use_cases = Arc::new(DocumentUseCases {
-            document_repository: Arc::new(repo),
-            extraction_limits_reader: Arc::new(FixedExtractionLimits(Some(SEEDED_LIMITS))),
-            extraction_usage: Arc::new(InMemoryExtractionUsage::new()),
-            document_extractor: None,
-            pdf_reader: Arc::new(FakePdfReader::unreadable()),
-        });
+        let document_use_cases = Arc::new(given_document_use_cases(Arc::new(repo)));
 
         GivenUserAndDocuments {
             auth_user,

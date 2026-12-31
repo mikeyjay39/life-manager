@@ -1,5 +1,6 @@
 pub mod create_document_command;
 pub mod delete_document_command;
+pub mod document_alerts_writer;
 pub mod document_repository;
 pub mod document_use_cases;
 pub mod extract_document_fields_command;

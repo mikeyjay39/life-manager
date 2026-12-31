@@ -79,6 +79,13 @@ diesel::table! {
 }
 
 diesel::table! {
+    document_alerts (alert_id) {
+        alert_id -> Text,
+        document_id -> Text,
+    }
+}
+
+diesel::table! {
     document_extraction_limits (id) {
         id -> Integer,
         daily_limit_per_user -> Integer,
@@ -160,6 +167,8 @@ diesel::table! {
 
 diesel::joinable!(alert_lead_days -> alerts (alert_id));
 diesel::joinable!(car_maintenance_events -> cars (car_id));
+diesel::joinable!(document_alerts -> alerts (alert_id));
+diesel::joinable!(document_alerts -> documents (document_id));
 diesel::joinable!(document_tags -> documents (document_id));
 diesel::joinable!(document_tags -> tags (tag_id));
 
@@ -170,6 +179,7 @@ diesel::allow_tables_to_appear_in_same_query!(
     car_maintenance_events,
     cars,
     doctor_visits,
+    document_alerts,
     document_extraction_limits,
     document_extraction_usage,
     document_tags,
