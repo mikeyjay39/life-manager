@@ -6,7 +6,13 @@ import { useAuth } from '@/contexts/AuthContext';
 import { apiFetch } from '@/lib/api/client';
 import type { ExtractedDocumentFieldsDto, ExtractionLimitsDto } from '@/lib/api/types';
 import { deleteCachedFile } from '@/lib/cached-file';
-import { captureScan, isScanAvailable, type CapturedScan } from '@/lib/document-scan';
+import {
+  captureScan,
+  isScanAvailable,
+  type CapturedScan,
+  type CropDecision,
+  type ScanPhoto,
+} from '@/lib/document-scan';
 import {
   describeExtractOrigin,
   extractErrorMessage,
@@ -22,6 +28,7 @@ const BYTES_PER_MEGABYTE = 1024 * 1024;
 const CAMERA_PERMISSION_MESSAGE =
   'Camera access is off. To scan a document, allow the camera for Lifemancloud in your device Settings.';
 const SCAN_UNSUPPORTED_MESSAGE = 'Scanning is not available on this device.';
+const SCAN_FAILED_MESSAGE = 'The scan could not be prepared. Try again.';
 
 /** One file to send to POST /documents/extract. */
 type ExtractSource = {
@@ -111,6 +118,13 @@ export type UseDocumentExtractionOptions = {
   blocked: boolean;
 };
 
+/** The photo on the crop screen. */
+export type CropSession = {
+  photo: ScanPhoto;
+  /** True from the decision until the scan ends or a new photo arrives. */
+  waiting: boolean;
+};
+
 export type DocumentExtraction = {
   /** True while a request of the current form runs. False after reset(). */
   extracting: boolean;
@@ -128,7 +142,14 @@ export type DocumentExtraction = {
   reloadLimits: () => Promise<void>;
   extractFromFile: () => Promise<void>;
   scanDocument: () => Promise<void>;
-  /** Clears the banner and `extracting`. Deletes the scan unless a request is in flight. */
+  /** Not null while the crop screen must show. */
+  cropSession: CropSession | null;
+  /** Answers the open crop request. A second answer does nothing. */
+  decideCrop: (decision: CropDecision) => void;
+  /**
+   * Clears the banner and `extracting`, and cancels an open crop.
+   * Deletes the scan unless a request is in flight.
+   */
   reset: () => void;
   /** Deletes the current scan unless a request is in flight. Keeps the banner. */
   discardScan: () => void;
@@ -139,12 +160,17 @@ export type DocumentExtraction = {
  * GET /documents/extract/limits runs when the host component mounts, and on reloadLimits().
  *
  * ```
- * Form        Hook                 Picker/Camera     API                 deleteCachedFile
+ * Form        Hook                 Picker/Scan       API                 deleteCachedFile
  *  |--press-->|                         |               |                    |
  *  |          |--busy or blocked? return                |                    |
  *  |          |--clear banner           |               |                    |
  *  |          |--pick / captureScan---->|               |                    |
- *  |          |<--asset | scan | canceled | denied       |                    |
+ *  |          |<--cropPage(photo)-------|               |                    |
+ *  |<--cropSession (crop screen)        |               |                    |
+ *  |--decideCrop(use | retake | cancel)>|               |                    |
+ *  |          |   (retake: captureScan calls cropPage again)                  |
+ *  |          |<--asset | scan | canceled | denied | failed                   |
+ *  |          |--failed? error banner, no request       |                    |
  *  |          |--too large? error banner (scan: delete)-------------------->|
  *  |          |--POST /documents/extract (file part)--->|                    |
  *  |          |<--200 { fields, limits } | error body    |                    |
@@ -154,9 +180,10 @@ export type DocumentExtraction = {
  *  |--banner->|                         |               |                    |
  *  |          |--stale pick (reset, unmount)? delete the asset, no request ->|
  *  |          |--request ends: extract file or scan ----------------------->|
- *  |--reset()-|--clear banner; no request in flight? ---------------------->|
- *  |--unmount-|--no request in flight? ------------------------------------>|
+ *  |--reset()-|--clear banner, cancel crop; no request in flight? --------->|
+ *  |--unmount-|--cancel crop; no request in flight? ----------------------->|
  * ```
+ * captureScan deletes each photo that it does not return.
  * The extract file and the scan are not the attached file of the document.
  */
 export function useDocumentExtraction({
@@ -168,6 +195,8 @@ export function useDocumentExtraction({
   const [activeSource, setActiveSource] = useState<ExtractOrigin['kind'] | null>(null);
   const [limits, setLimits] = useState<ExtractionLimitsDto | null>(null);
   const [feedback, setFeedback] = useState<ManagerFeedbackState>(null);
+  const [cropSession, setCropSession] = useState<CropSession | null>(null);
+  const resolveCropRef = useRef<((decision: CropDecision) => void) | null>(null);
   const mountedRef = useRef(true);
   const extractingRef = useRef(false);
   const scanUriRef = useRef<string | null>(null);
@@ -181,12 +210,35 @@ export function useDocumentExtraction({
     onFieldsExtractedRef.current = onFieldsExtracted;
   }, [onFieldsExtracted]);
 
+  const decideCrop = useCallback((decision: CropDecision) => {
+    const resolve = resolveCropRef.current;
+    if (!resolve) {
+      return;
+    }
+    resolveCropRef.current = null;
+    setCropSession((session) => session && { ...session, waiting: true });
+    resolve(decision);
+  }, []);
+
+  // Without an answer, captureScan waits for ever and keeps the photo.
+  const cancelCrop = useCallback(() => {
+    decideCrop({ action: 'cancel' });
+    setCropSession(null);
+  }, [decideCrop]);
+
+  const openCrop = (photo: ScanPhoto) =>
+    new Promise<CropDecision>((resolve) => {
+      resolveCropRef.current = resolve;
+      setCropSession({ photo, waiting: false });
+    });
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      cancelCrop();
     };
-  }, []);
+  }, [cancelCrop]);
 
   const deleteCurrentScan = useCallback(() => {
     const uri = scanUriRef.current;
@@ -241,8 +293,9 @@ export function useDocumentExtraction({
     generationRef.current += 1;
     setFeedback(null);
     setActiveSource(null);
+    cancelCrop();
     discardScan();
-  }, [discardScan]);
+  }, [cancelCrop, discardScan]);
 
   const sendExtractRequest = async (
     source: ExtractSource,
@@ -342,10 +395,16 @@ export function useDocumentExtraction({
   };
 
   const runScanExtraction = async (authToken: string, generation: number) => {
-    const result = await captureScan();
+    const isStale = () => !mountedRef.current || generation !== generationRef.current;
+    const result = await captureScan({
+      cropPage: async (photo) => (isStale() ? { action: 'cancel' } : openCrop(photo)),
+    }).finally(() => {
+      if (mountedRef.current) {
+        setCropSession(null);
+      }
+    });
     const { status } = result;
-    const stale = !mountedRef.current || generation !== generationRef.current;
-    if (stale) {
+    if (isStale()) {
       if (result.status === 'captured') {
         void deleteCachedFile(result.scan.uri);
       }
@@ -359,6 +418,9 @@ export function useDocumentExtraction({
         return;
       case 'unsupported':
         setFeedback({ tone: 'error', message: SCAN_UNSUPPORTED_MESSAGE });
+        return;
+      case 'failed':
+        setFeedback({ tone: 'error', message: SCAN_FAILED_MESSAGE });
         return;
       case 'captured':
         scanUriRef.current = result.scan.uri;
@@ -406,6 +468,8 @@ export function useDocumentExtraction({
     reloadLimits: loadExtractionLimits,
     extractFromFile: () => runExclusiveExtraction(runFileExtraction),
     scanDocument: () => runExclusiveExtraction(runScanExtraction),
+    cropSession,
+    decideCrop,
     reset,
     discardScan,
   };

@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/ui/button';
 import { ManagerFeedbackBanner } from '@/components/ui/manager-feedback';
 import { useColorPalette } from '@/lib/tenant/TenantThemeContext';
+import { ScanCropModal } from './scan-crop-modal';
 import type { DocumentExtraction } from './use-document-extraction';
 
 type DocumentExtractControlsProps = {
@@ -11,7 +12,7 @@ type DocumentExtractControlsProps = {
   disabled: boolean;
 };
 
-/** Extract From File, Scan Document, limits hint, and result banner. */
+/** Extract From File, Scan Document, limits hint, result banner, and crop screen. */
 export function DocumentExtractControls({ extraction, disabled }: DocumentExtractControlsProps) {
   const palette = useColorPalette();
   const styles = useMemo(
@@ -82,6 +83,7 @@ export function DocumentExtractControls({ extraction, disabled }: DocumentExtrac
           />
         </View>
       ) : null}
+      <ScanCropModal session={extraction.cropSession} onDecide={extraction.decideCrop} />
     </>
   );
 }
