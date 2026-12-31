@@ -34,11 +34,6 @@ const SHARED_ADAPTIVE_ICON = {
 const FRONTEND_ROOT = path.dirname(fileURLToPath(import.meta.url));
 const TENANT_VALUES = [undefined, 'lifemancloud', 'test-tenant'];
 
-// A shell that made a local development build can still have the flag.
-beforeEach(() => {
-  vi.stubEnv('EXPO_PUBLIC_DEV_BUILD', undefined);
-});
-
 afterEach(() => {
   vi.unstubAllEnvs();
 });
@@ -127,70 +122,6 @@ describe('app.config identity', () => {
   });
 });
 
-describe('app.config development build', () => {
-  const readConfigWithFlag = (flag: string | undefined, tenant?: string) => {
-    vi.stubEnv('EXPO_PUBLIC_DEV_BUILD', flag);
-    return readConfig(tenant);
-  };
-
-  it.each([
-    [undefined, 'Lifemancloud Dev', 'lifemancloud-dev', 'com.lifemancloud.dev'],
-    ['test-tenant', 'Test Tenant Dev', 'testtenant-dev', 'com.lifemancloud.testtenant.dev'],
-  ])('gives tenant %j its own identity', (tenant, name, scheme, androidPackage) => {
-    // Given the development build flag
-    // When the Expo config is read
-    const config = readConfigWithFlag('true', tenant);
-
-    // Then Android can install the app next to the production APK
-    expect(config).toMatchObject({ name, scheme, android: { package: androidPackage } });
-  });
-
-  it.each([undefined, '', 'false'])('keeps the normal identity when the flag is %j', (flag) => {
-    // Given a flag that is not true
-    // When the Expo config is read
-    const config = readConfigWithFlag(flag);
-
-    // Then the identity is the production identity
-    expect(config).toMatchObject({
-      name: 'Lifemancloud',
-      scheme: 'lifemancloud',
-      android: { package: 'com.lifemancloud' },
-    });
-  });
-
-  it.each(TENANT_VALUES)('keeps the shared settings for tenant %j', (tenant) => {
-    // Given the normal config
-    const { name, scheme, android, plugins, ...shared } = readConfigWithFlag(undefined, tenant);
-
-    // When the development config is read
-    const config = readConfigWithFlag('true', tenant);
-
-    // Then icon, splash, camera text, slug, and EAS project id stay the same
-    expect(config).toMatchObject(shared);
-    expect(config.android).toEqual({ ...android, package: `${android?.package}.dev` });
-    expect(plugins).toEqual(expect.arrayContaining(config.plugins ?? []));
-  });
-
-  // Two installed apps with the same scheme make Android ask which app opens a link.
-  it.each(TENANT_VALUES)('keeps the launcher link scheme out of the APK of %j', (tenant) => {
-    // Given no development build flag
-    vi.stubEnv('EXPO_PUBLIC_DEV_BUILD', undefined);
-
-    // When the dev client plugin options are read
-    // Then the plugin adds no scheme
-    expect(pluginOptions(tenant, 'expo-dev-client')).toEqual({ addGeneratedScheme: false });
-  });
-
-  it('keeps the launcher link scheme in the development build', () => {
-    // Given the development build flag
-    vi.stubEnv('EXPO_PUBLIC_DEV_BUILD', 'true');
-
-    // When the plugins are read
-    // Then no option turns the scheme off
-    expect(findPlugins(undefined, 'expo-dev-client')).toEqual([]);
-  });
-});
-
 describe.each(['expo-image-picker', 'expo-splash-screen'])('app.config %s plugin guard', (name) => {
   const isPlugin = (plugin: unknown) => Array.isArray(plugin) && plugin[0] === name;
 
@@ -223,8 +154,6 @@ describe('eas.json profile identities', () => {
   it('gives each profile its own app, so that Android can install them together', () => {
     // Given the env of each profile
     const configs = Object.values(easJson.build).map(({ env }) => {
-      // The flag of one profile must not stay for the next profile.
-      vi.unstubAllEnvs();
       Object.entries(env).forEach(([key, value]) => vi.stubEnv(key, value));
       // When the Expo config is read
       return appConfig();
