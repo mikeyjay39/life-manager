@@ -2,6 +2,7 @@
 
 mod common;
 
+use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use axum_test::TestServer;
@@ -129,6 +130,13 @@ impl Api {
 
 fn expire_on(expires_in_days: i64) -> NaiveDate {
     Utc::now().date_naive() + TimeDelta::days(expires_in_days)
+}
+
+fn captured_emails(capture_dir: &Path) -> Vec<String> {
+    std::fs::read_dir(capture_dir)
+        .expect("read capture dir")
+        .map(|entry| std::fs::read_to_string(entry.expect("entry").path()).expect("read email"))
+        .collect()
 }
 
 fn lead_days_of(alerts: &Value) -> Vec<i64> {
@@ -289,6 +297,47 @@ async fn a_scan_shows_the_due_alert_in_the_list() {
         assert_eq!(fired.as_array().expect("list").len(), 1);
         assert_eq!(fired[0]["document_id"], document_id.as_str());
         assert_eq!(fired[0]["lead_days"], 30);
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[traced_test]
+async fn a_scan_sends_one_reminder_email_to_the_owner() {
+    run_alert_test(|mut api| async move {
+        let user_id = auth::test_support::insert_auth_user(
+            &api.pool,
+            "owner@example.com",
+            "password",
+            "lifemancloud",
+            true,
+        )
+        .await
+        .expect("insert user");
+        api.owner = build_bearer_token_with_tenant(user_id, "lifemancloud");
+        let document_id = api.create_document(30).await;
+        api.enable(&document_id).await;
+        let capture_dir = tempfile::tempdir().expect("capture dir");
+        // The scan builds its own state, which reads these. The test is serial.
+        unsafe {
+            std::env::set_var("EMAIL_PROVIDER", "capture");
+            std::env::set_var("EMAIL_CAPTURE_DIR", capture_dir.path());
+        }
+
+        api.run_alert_scan().await;
+        let first = captured_emails(capture_dir.path());
+        api.run_alert_scan().await;
+        let second = captured_emails(capture_dir.path());
+
+        unsafe {
+            std::env::remove_var("EMAIL_PROVIDER");
+            std::env::remove_var("EMAIL_CAPTURE_DIR");
+        }
+        assert_eq!(first.len(), 1);
+        assert!(first[0].starts_with("To: owner@example.com\n"));
+        assert!(first[0].contains("Passport"));
+        assert_eq!(second, first);
     })
     .await;
 }

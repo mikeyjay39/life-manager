@@ -7,3 +7,4 @@ pub mod alert_router;
 pub mod alert_state;
 pub mod document_alert_orm_collection;
 pub mod due_alert_orm_scanner;
+pub mod reminder_email_orm_outbox;

@@ -11,6 +11,7 @@ use crate::{
         principal_terms_acceptance_service::PrincipalTermsAcceptanceService,
         principal_verify_email_service::PrincipalVerifyEmailService,
     },
+    domain::account_email_reader::AccountEmailReader,
     domain::email_sender::EmailSender,
     domain::email_token_service::EmailTokenService,
     domain::jwt_secret::jwt_secret,
@@ -34,11 +35,21 @@ pub struct AuthState {
     pub(crate) use_cases: Arc<AuthUseCases>,
     pub pool: Arc<Pool>,
     /// Outbound email port (log, capture, or Resend). Cloned into signup and password-reset use cases.
-    #[allow(dead_code)]
     pub(crate) email_sender: Arc<dyn EmailSender>,
     /// Public app base URL for email links (`APP_PUBLIC_BASE_URL`).
     #[allow(dead_code)]
     pub(crate) app_public_base_url: Option<String>,
+}
+
+impl AuthState {
+    /// The configured outbound email adapter, for the emails of the tenant.
+    pub fn email_sender(&self) -> Arc<dyn EmailSender> {
+        self.email_sender.clone()
+    }
+
+    pub fn account_email_reader(&self) -> Arc<dyn AccountEmailReader> {
+        Arc::new(PrincipalOrmCollection::new(self.pool.clone()))
+    }
 }
 
 pub struct AuthStateBuilder {

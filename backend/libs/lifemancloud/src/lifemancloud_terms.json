@@ -1,8 +1,8 @@
 {
-  "version": "2026-12-29",
+  "version": "2026-12-31",
   "title": "Terms of Service",
-  "last_updated": "2026-12-29",
-  "draft": false,
+  "last_updated": "2026-12-31",
+  "draft": true,
   "sections": [
     {
       "heading": "Acceptance of the terms",
@@ -31,6 +31,10 @@
     {
       "heading": "Third-party storage",
       "body": "When you use Proton Drive, files go directly between your browser and Proton. The app backend does not see the file bytes. Proton's own terms apply to the files that you keep in Proton Drive."
+    },
+    {
+      "heading": "Email reminders",
+      "body": "When you turn on alerts for a document, the app sends reminder emails to the email address of your account. Each email has the title of the document, its expiry date, and the days left. The email provider, Resend, receives your email address and this text to deliver the email. The email does not have the content or the file of the document. To stop these emails, turn off the alerts for the document. A reminder can be late or can fail. You are responsible for your own deadlines."
     },
     {
       "heading": "Account end and data removal",

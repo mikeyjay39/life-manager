@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use backend_utils::EmailAddress;
 use chrono::Utc;
 use deadpool_diesel::sqlite::Pool;
 use diesel::{ExpressionMethods, OptionalExtension, QueryDsl, RunQueryDsl, SelectableHelper};
@@ -9,6 +10,7 @@ use uuid::Uuid;
 use crate::domain::tenant::Tenant;
 use crate::{
     domain::{
+        account_email_reader::AccountEmailReader,
         principal::{
             CreateUserError, Principal, PrincipalReadError, PrincipalRepository,
             PrincipalWriteError, UpdatePasswordError,
@@ -317,6 +319,39 @@ impl PrincipalRepository for PrincipalOrmCollection {
     }
 }
 
+#[async_trait]
+impl AccountEmailReader for PrincipalOrmCollection {
+    async fn email_of(&self, user_id: Uuid) -> Result<Option<EmailAddress>, PrincipalReadError> {
+        let user_id = user_id.to_string();
+        let conn = self.pool.get().await.map_err(|e| {
+            tracing::error!("Failed to get database connection from pool: {}", e);
+            PrincipalReadError::Database
+        })?;
+
+        let username = conn
+            .interact(move |conn| {
+                auth_users::table
+                    .filter(auth_users::id.eq(user_id))
+                    .filter(auth_users::active.eq(true))
+                    .select(auth_users::username)
+                    .first::<String>(conn)
+                    .optional()
+            })
+            .await
+            .map_err(|e| {
+                tracing::error!("Database interact error: {}", e);
+                PrincipalReadError::Database
+            })?
+            .map_err(|e| {
+                tracing::error!("Failed to read the account name: {}", e);
+                PrincipalReadError::Database
+            })?;
+
+        // An account name such as `admin` is not an address, so there is no email.
+        Ok(username.and_then(|name| EmailAddress::parse(&name).ok()))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Once;
@@ -458,6 +493,37 @@ mod tests {
 
         // Then
         assert!(matches!(principal, Ok(None)));
+    }
+
+    #[tokio::test]
+    async fn given_accounts_when_reading_email_then_only_active_email_names_have_one() {
+        init_test_env();
+        // Given
+        let pool = fresh_test_pool();
+        run_migrations(pool.as_ref()).await.expect("run migrations");
+        let mut user_ids = Vec::new();
+        for (name, active) in [
+            ("user@example.com", true),
+            ("gone@example.com", false),
+            ("admin-name", true),
+        ] {
+            let user_id = insert_auth_user(&pool, name, "password", "lifemancloud", active)
+                .await
+                .expect("insert user");
+            user_ids.push(user_id);
+        }
+        user_ids.push(Uuid::new_v4());
+        let reader = PrincipalOrmCollection::new(pool);
+
+        // When
+        let mut emails = Vec::new();
+        for user_id in user_ids {
+            emails.push(reader.email_of(user_id).await.expect("read email"));
+        }
+
+        // Then
+        let active = EmailAddress::parse("user@example.com").ok();
+        assert_eq!(emails, [active, None, None, None]);
     }
 
     #[tokio::test]

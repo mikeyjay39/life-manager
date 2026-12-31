@@ -33,6 +33,7 @@ ts-rs = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+auth = { path = "../auth", features = ["test-support"] }
 tempfile = "3"
 tokio = { version = "1.47.1", features = ["test-util"] }
-tracing-test = "0.2"
+tracing-test = { version = "0.2", features = ["no-env-filter"] }

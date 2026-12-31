@@ -15,7 +15,11 @@ pub const SCAN_INTERVAL: Duration = Duration::from_secs(60 * 60);
 /// (start) --> [wait for tick: at once, then each hour] <---------+
 ///                          |                                    |
 ///                          v                                    |
-///                    [RunAlertScan]                             |
+///                [RunAlertScan: fire due lead days]             |
+///                          |                                    |
+///                          v                                    |
+///           [send the reminder emails, also after a             |
+///            failed fire step; see `SendReminderEmails`]        |
 ///                          |                                    |
 ///                     <succeeded?> --yes--> [log the counts] ---+
 ///                          |                                    |
@@ -43,7 +47,8 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use async_trait::async_trait;
-    use chrono::{NaiveDateTime, TimeDelta, Utc};
+    use auth::{EmailMessage, test_support::LogOnlyEmailSender};
+    use chrono::{NaiveDate, NaiveDateTime, TimeDelta, Utc};
     use tokio::sync::mpsc;
     use tokio::time::Instant;
     use tracing_test::traced_test;
@@ -52,14 +57,52 @@ mod tests {
     use super::*;
     use crate::application::alert::document_alert_repository::DocumentAlertRepository;
     use crate::application::alert::due_alert_scanner::{DueAlertScanner, FiredCount};
+    use crate::application::alert::reminder_email::PendingReminderEmail;
+    use crate::application::alert::reminder_email_outbox::{
+        ReminderEmailOutbox, SendOutcome, SendReminderError,
+    };
+    use crate::application::alert::send_reminder_emails_command::SendReminderEmails;
+    use crate::application::alert::send_reminder_emails_command::tests::FakeAccountEmails;
     use crate::application::document::document_repository::DocumentRepository;
     use crate::domain::alert::alert::Alert;
     use crate::domain::alert::lead_days::LeadDays;
     use crate::domain::document::Document;
     use crate::infrastructure::alert::document_alert_orm_collection::DocumentAlertOrmCollection;
     use crate::infrastructure::alert::due_alert_orm_scanner::DueAlertOrmScanner;
+    use crate::infrastructure::alert::reminder_email_orm_outbox::{
+        ReminderEmailOrmOutbox, SEND_TIMEOUT,
+    };
     use crate::infrastructure::document::document_orm_collection::DocumentOrmCollection;
     use crate::infrastructure::shared::sqlite_test_support::migrated_test_database;
+
+    /// Has no email to send, and needs no database, so the paused clock stays exact.
+    struct EmptyOutbox;
+
+    #[async_trait]
+    impl ReminderEmailOutbox for EmptyOutbox {
+        async fn pending(
+            &self,
+            _today: NaiveDate,
+        ) -> Result<Vec<PendingReminderEmail>, Box<dyn Error + Send + Sync>> {
+            Ok(Vec::new())
+        }
+
+        async fn send_once(
+            &self,
+            _reminder: &PendingReminderEmail,
+            _message: EmailMessage,
+            _now: NaiveDateTime,
+        ) -> Result<SendOutcome, SendReminderError> {
+            Ok(SendOutcome::NoLongerPending)
+        }
+    }
+
+    fn no_reminder_emails() -> SendReminderEmails {
+        SendReminderEmails {
+            outbox: Arc::new(EmptyOutbox),
+            account_emails: Arc::new(FakeAccountEmails::default()),
+        }
+    }
 
     /// Reports the time of each call. The first call fails.
     struct FailingOnceScanner {
@@ -92,6 +135,7 @@ mod tests {
 
         let job = spawn_alert_job(Arc::new(RunAlertScan {
             scanner: Arc::new(scanner),
+            reminder_emails: no_reminder_emails(),
         }));
 
         // The paused clock moves only when each task waits, so the times are exact.
@@ -120,12 +164,21 @@ mod tests {
 
         RunAlertScan {
             scanner: Arc::new(DueAlertOrmScanner::new(database.pool.clone())),
+            reminder_emails: SendReminderEmails {
+                outbox: Arc::new(ReminderEmailOrmOutbox::new(
+                    database.pool.clone(),
+                    Arc::new(LogOnlyEmailSender),
+                    SEND_TIMEOUT,
+                )),
+                account_emails: Arc::new(FakeAccountEmails::default()),
+            },
         }
         .execute_and_log(now)
         .await;
 
         assert!(logs_contain("Alert scan done"));
         assert!(logs_contain("fired=1"));
+        assert!(logs_contain("sent=1"));
         assert!(!logs_contain("Secret Passport"));
     }
 }
