@@ -41,9 +41,8 @@ fn parse_terms(json: &str) -> anyhow::Result<TermsDocument> {
 
 /// The Terms of Service of the lifemancloud tenant.
 ///
-/// `lifemancloud_terms.json` is the only source of the version and text in the backend.
-/// A new `version` makes every user accept again at next login. Until #419, keep it equal to
-/// `frontend/tenants/lifemancloud/terms.ts` and `e2e/helpers/terms.ts`.
+/// `lifemancloud_terms.json` is the only source of the version and text.
+/// A new `version` makes every user accept again at next login.
 pub fn lifemancloud_terms() -> anyhow::Result<TermsDocument> {
     load_terms(include_str!("lifemancloud_terms.json"))
 }

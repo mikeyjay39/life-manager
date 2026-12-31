@@ -252,7 +252,6 @@ describe('CarMaintenancePanel', () => {
       login: vi.fn(),
       signup: vi.fn(),
       isTermsPending: false,
-      pendingTermsVersion: null,
       acceptTerms: vi.fn(),
       cancelTermsPending: vi.fn(),
       isSignInAgainRequired: false,

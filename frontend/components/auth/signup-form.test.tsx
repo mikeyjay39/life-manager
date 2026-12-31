@@ -2,6 +2,8 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
 
 import { SignupForm } from '@/components/auth/signup-form';
+import type { TermsState } from '@/contexts/TermsContext';
+import { serverTerms } from '@/lib/terms/terms-test-utils';
 import { TenantThemeTestProvider } from '@/lib/tenant/TenantThemeContext';
 import { defaultResolvedTheme } from '@/lib/tenant/theme/defaults';
 
@@ -24,23 +26,42 @@ vi.mock('expo-router', async () => {
   };
 });
 
-const TERMS_VERSION = '2026-12-01';
+const TERMS_VERSION = '2027-01-01';
 const TERMS_ERROR = 'You must accept the Terms of Service.';
-const RELOAD_MESSAGE =
-  'The Terms of Service changed. Reload the page and accept the current version.';
+const OUTDATED_MESSAGE =
+  'The Terms of Service changed. Read and accept the current version.';
+
+const reload = vi.fn<() => Promise<void>>();
+
+function loaded(version = TERMS_VERSION): TermsState {
+  return { status: 'loaded', terms: { ...serverTerms('Terms of Service'), version } };
+}
 
 function renderSignupForm(
   onSubmit = vi.fn().mockResolvedValue({ success: true }),
-  termsVersion?: string
+  termsState?: TermsState
 ) {
+  const form = (state?: TermsState) => (
+    <TenantThemeTestProvider theme={defaultResolvedTheme}>
+      <SignupForm onSubmit={onSubmit} terms={state && { state, reload }} />
+    </TenantThemeTestProvider>
+  );
+  const view = render(form(termsState));
   return {
     onSubmit,
-    ...render(
-      <TenantThemeTestProvider theme={defaultResolvedTheme}>
-        <SignupForm onSubmit={onSubmit} termsVersion={termsVersion} />
-      </TenantThemeTestProvider>
-    ),
+    ...view,
+    setTermsState: (state: TermsState) => view.rerender(form(state)),
   };
+}
+
+function termsCheckboxState() {
+  return screen.getByRole('checkbox').props.accessibilityState;
+}
+
+function expectFieldsKept() {
+  expect(screen.getByLabelText('Email input').props.value).toBe('user@example.com');
+  expect(screen.getByLabelText('Password input').props.value).toBe('password123');
+  expect(screen.getByLabelText('Confirm password input').props.value).toBe('password123');
 }
 
 function fillValidFields() {
@@ -109,9 +130,9 @@ describe('SignupForm', () => {
   });
 
   describe('with Terms of Service', () => {
-    it('given terms version and unchecked box when submitting then shows terms error and does not submit', () => {
+    it('given loaded Terms and unchecked box when submitting then shows terms error and does not submit', () => {
       // Given
-      const { onSubmit } = renderSignupForm(undefined, TERMS_VERSION);
+      const { onSubmit } = renderSignupForm(undefined, loaded());
       fillValidFields();
 
       // When
@@ -122,9 +143,9 @@ describe('SignupForm', () => {
       expect(onSubmit).not.toHaveBeenCalled();
     });
 
-    it('given terms version and checked box when submitting then sends the terms version', async () => {
+    it('given loaded Terms and checked box when submitting then sends the terms version', async () => {
       // Given
-      const { onSubmit } = renderSignupForm(undefined, TERMS_VERSION);
+      const { onSubmit } = renderSignupForm(undefined, loaded());
       fillValidFields();
       fireEvent.press(screen.getByLabelText('Terms agreement checkbox'));
 
@@ -140,7 +161,7 @@ describe('SignupForm', () => {
 
     it('given box checked then unchecked when submitting then shows terms error again', () => {
       // Given
-      const { onSubmit } = renderSignupForm(undefined, TERMS_VERSION);
+      const { onSubmit } = renderSignupForm(undefined, loaded());
       fillValidFields();
       const box = screen.getByLabelText('Terms agreement checkbox');
       fireEvent.press(box);
@@ -155,7 +176,7 @@ describe('SignupForm', () => {
     });
 
     it('given empty form and unchecked box when submitting then shows all errors together', () => {
-      const { onSubmit } = renderSignupForm(undefined, TERMS_VERSION);
+      const { onSubmit } = renderSignupForm(undefined, loaded());
 
       fireEvent.press(screen.getByLabelText('Create account button'));
 
@@ -166,8 +187,8 @@ describe('SignupForm', () => {
       expect(onSubmit).not.toHaveBeenCalled();
     });
 
-    it('given terms version when rendered then exposes checkbox role, state, and a Terms link', () => {
-      renderSignupForm(undefined, TERMS_VERSION);
+    it('given loaded Terms when rendered then exposes checkbox role, state, and a Terms link', () => {
+      renderSignupForm(undefined, loaded());
 
       const box = screen.getByRole('checkbox');
       expect(box.props.accessibilityLabel).toBe('Terms agreement checkbox');
@@ -183,7 +204,7 @@ describe('SignupForm', () => {
       );
     });
 
-    it('given no terms version when submitting then has no checkbox and sends no version', async () => {
+    it('given no Terms when submitting then has no checkbox and sends no version', async () => {
       // Given
       const { onSubmit } = renderSignupForm();
       fillValidFields();
@@ -200,10 +221,74 @@ describe('SignupForm', () => {
       });
     });
 
-    it('given API reload message when submitting then shows it as the submit error', async () => {
+    it.each<[string, TermsState]>([
+      ['loading', { status: 'loading' }],
+      ['failed', { status: 'error', message: 'Could not load.' }],
+    ])('given Terms %s then disables the checkbox and does not submit', (_name, state) => {
       // Given
-      const onSubmit = vi.fn().mockResolvedValue({ success: false, error: RELOAD_MESSAGE });
-      renderSignupForm(onSubmit, TERMS_VERSION);
+      const { onSubmit } = renderSignupForm(undefined, state);
+      fillValidFields();
+
+      // When
+      fireEvent.press(screen.getByLabelText('Terms agreement checkbox'));
+      fireEvent.press(screen.getByLabelText('Create account button'));
+
+      // Then
+      expect(termsCheckboxState()).toEqual({ checked: false, disabled: true });
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it('given Terms loading then shows the loading state', () => {
+      renderSignupForm(undefined, { status: 'loading' });
+
+      expect(screen.getByLabelText('Loading the Terms of Service')).toBeTruthy();
+    });
+
+    it('given a load error when pressing Retry then reloads the Terms', () => {
+      renderSignupForm(undefined, { status: 'error', message: 'Could not load.' });
+
+      fireEvent.press(screen.getByLabelText('Retry loading the Terms of Service'));
+
+      expect(screen.getByText('Could not load.')).toBeTruthy();
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('given a checked box when the version changes then clears the box and keeps the fields', () => {
+      // Given
+      const { setTermsState } = renderSignupForm(undefined, loaded());
+      fillValidFields();
+      fireEvent.press(screen.getByLabelText('Terms agreement checkbox'));
+
+      // When
+      setTermsState({ status: 'loading' });
+      setTermsState(loaded('2027-02-01'));
+
+      // Then
+      expect(termsCheckboxState()).toEqual({ checked: false, disabled: false });
+      expectFieldsKept();
+    });
+
+    it('given a checked box when the same version loads again then keeps the box', () => {
+      // Given
+      const { setTermsState } = renderSignupForm(undefined, loaded());
+      fireEvent.press(screen.getByLabelText('Terms agreement checkbox'));
+
+      // When
+      setTermsState({ status: 'loading' });
+      setTermsState(loaded());
+
+      // Then
+      expect(termsCheckboxState()).toEqual({ checked: true, disabled: false });
+    });
+
+    it('given outdated Terms when submitting then shows the message, clears the box, and reloads', async () => {
+      // Given
+      const onSubmit = vi.fn().mockResolvedValue({
+        success: false,
+        error: OUTDATED_MESSAGE,
+        termsOutdated: true,
+      });
+      renderSignupForm(onSubmit, loaded());
       fillValidFields();
       fireEvent.press(screen.getByLabelText('Terms agreement checkbox'));
 
@@ -211,9 +296,10 @@ describe('SignupForm', () => {
       fireEvent.press(screen.getByLabelText('Create account button'));
 
       // Then
-      await waitFor(() => {
-        expect(screen.getByText(RELOAD_MESSAGE)).toBeTruthy();
-      });
+      expect(await screen.findByText(OUTDATED_MESSAGE)).toBeTruthy();
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(termsCheckboxState().checked).toBe(false);
+      expectFieldsKept();
     });
   });
 });

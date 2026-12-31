@@ -4,7 +4,6 @@ import DocumentManagerScreen from '@/tenants/lifemancloud/screens/DocumentManage
 import HealthScreen from '@/tenants/lifemancloud/screens/HealthScreen';
 import HomeScreen from '@/tenants/lifemancloud/screens/HomeScreen';
 import { lifemancloudTenantMeta } from '@/tenants/lifemancloud/meta';
-import { lifemancloudTerms } from '@/tenants/lifemancloud/terms';
 import { lifemancloudThemeAssets } from '@/tenants/lifemancloud/theme-assets';
 
 export const lifemancloudTenant: TenantModule = {
@@ -20,5 +19,4 @@ export const lifemancloudTenant: TenantModule = {
     Car: CarScreen,
   },
   hasTerms: true,
-  terms: lifemancloudTerms,
 };

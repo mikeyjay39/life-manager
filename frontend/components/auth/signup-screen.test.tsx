@@ -1,14 +1,16 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react-native';
+import { render, screen, waitFor } from '@testing-library/react-native';
 
 import SignupScreen from '@/app/signup';
 import { useAuth } from '@/contexts/AuthContext';
+import { TermsProvider } from '@/contexts/TermsContext';
+import { apiFetch } from '@/lib/api/client';
 import { TenantTestProvider } from '@/lib/tenant/TenantContext';
 import { TenantThemeTestProvider } from '@/lib/tenant/TenantThemeContext';
 import { defaultResolvedTheme } from '@/lib/tenant/theme/defaults';
 import type { TenantModule } from '@/lib/tenant/types';
 import { lifemancloudTenantMeta } from '@/tenants/lifemancloud/meta';
-import { lifemancloudTerms } from '@/tenants/lifemancloud/terms';
+import { termsResponse } from '@/lib/terms/terms-test-utils';
 
 // The test lives outside app/ so Expo Router does not load it as a route.
 vi.mock('expo-router', async () => {
@@ -25,18 +27,23 @@ vi.mock('@/contexts/AuthContext', () => ({
   useAuth: vi.fn(),
 }));
 
+vi.mock('@/lib/api/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api/client')>()),
+  apiFetch: vi.fn(),
+}));
+
 function renderSignupScreen(hasTerms: boolean) {
-  // The compiled copy stays in place, so only the flag changes the result.
   const tenant: TenantModule = {
     ...lifemancloudTenantMeta,
     screens: { Home: () => null },
     hasTerms,
-    terms: lifemancloudTerms,
   };
   return render(
     <TenantTestProvider tenant={tenant}>
       <TenantThemeTestProvider theme={defaultResolvedTheme}>
-        <SignupScreen />
+        <TermsProvider>
+          <SignupScreen />
+        </TermsProvider>
       </TenantThemeTestProvider>
     </TenantTestProvider>
   );
@@ -44,23 +51,29 @@ function renderSignupScreen(hasTerms: boolean) {
 
 describe('SignupScreen', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(apiFetch).mockImplementation(async () => termsResponse('Terms of Service'));
     vi.mocked(useAuth).mockReturnValue({
       signup: vi.fn(),
       isAuthenticated: false,
     } as unknown as ReturnType<typeof useAuth>);
   });
 
-  it('shows the Terms checkbox and link when the tenant has terms', () => {
+  it('loads the server Terms and enables the checkbox when the tenant has terms', async () => {
     renderSignupScreen(true);
 
-    expect(screen.getByLabelText('Terms agreement checkbox')).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByRole('checkbox').props.accessibilityState.disabled).toBe(false)
+    );
+    expect(apiFetch).toHaveBeenCalledWith('/auth/terms');
     expect(screen.getAllByTestId('link-/terms').length).toBeGreaterThan(0);
   });
 
-  it('shows no Terms checkbox or link when the tenant has no terms', () => {
+  it('shows no checkbox or link and sends no Terms request when the tenant has no terms', () => {
     renderSignupScreen(false);
 
     expect(screen.queryByLabelText('Terms agreement checkbox')).toBeNull();
     expect(screen.queryByTestId('link-/terms')).toBeNull();
+    expect(apiFetch).not.toHaveBeenCalled();
   });
 });

@@ -89,7 +89,7 @@ Domain, application, and infrastructure feature modules live under flat aggregat
 - Domain: `TermsPolicy` (`libs/auth/src/domain/terms_policy.rs`) holds the current Terms version of a tenant. A tenant without a policy (test-tenant) has no Terms.
 - `TermsDocument` (`domain/terms_document.rs`) holds the version and text. Give it to `AuthStateBuilder::with_terms`. The builder makes the `TermsPolicy` from its version, so login, signup, accept, and `GET /terms` use one version.
 - lifemancloud reads the document from `libs/lifemancloud/src/lifemancloud_terms.json` with `lifemancloud_terms()`. An invalid file makes `LifemancloudStateBuilder::build` fail, so the server does not start. Do not put the version in Rust code or tests.
-- Until #419, keep the JSON file equal to `frontend/tenants/lifemancloud/terms.ts`, and its `version` equal to `e2e/helpers/terms.ts`.
+- The JSON file is the only copy of the Terms. The app and the e2e tests read `GET /auth/terms`.
 - `GET /auth/terms` is public and sends `Cache-Control: no-store`. A tenant without Terms gets `404`.
 - Signup and accept return `AcceptedTermsError` (`infrastructure/accepted_terms_error.rs`). It gives `400 terms_outdated` for a version that is not current. Do not add this code to `AppError`.
 - Accept use case: `TermsAcceptanceService` port with the `PrincipalTermsAcceptanceService` implementation (`libs/auth/src/domain/`).
