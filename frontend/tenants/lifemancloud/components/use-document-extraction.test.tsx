@@ -3,7 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiFetch } from '@/lib/api/client';
 import { deleteCachedFile } from '@/lib/cached-file';
-import { captureScan, isScanAvailable } from '@/lib/document-scan';
+import { captureScan, isScanAvailable, type CropDecision } from '@/lib/document-scan';
 import { useDocumentExtraction } from './use-document-extraction';
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -419,6 +419,177 @@ describe('useDocumentExtraction', () => {
       mockGetDocumentAsync.mockResolvedValue({ canceled: true, assets: [] } as never);
       await runFileExtraction();
       expect(mockDeleteCachedFile).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('crop session', () => {
+    const photo = { uri: 'file:///cache/photo.jpg', width: 3024, height: 4032 };
+    const decisions: CropDecision[] = [];
+
+    // Stands for captureScan: it asks the crop screen until it gets no retake.
+    function mockCaptureWithCrop() {
+      mockCaptureScan.mockImplementation(async ({ cropPage }) => {
+        for (;;) {
+          const decision = await cropPage(photo);
+          decisions.push(decision);
+          if (decision.action === 'cancel') return { status: 'canceled' };
+          if (decision.action === 'use') return scanResult;
+        }
+      });
+    }
+
+    async function openCrop() {
+      mockCaptureWithCrop();
+      const view = await renderLoaded();
+      let run!: Promise<void>;
+      act(() => {
+        run = view.result.current.scanDocument();
+      });
+      return { ...view, run };
+    }
+
+    beforeEach(() => {
+      decisions.length = 0;
+    });
+
+    it('given a photo, when the crop step starts, then the session is open', async () => {
+      const { result } = await openCrop();
+
+      expect(result.current.cropSession).toEqual({ photo, waiting: false });
+      expect(mockApiFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('given an open crop, when the user confirms, then one request goes out and the session closes', async () => {
+      const { result, run } = await openCrop();
+
+      await act(async () => {
+        result.current.decideCrop({ action: 'use', region: null });
+        await run;
+      });
+
+      expect(result.current.cropSession).toBeNull();
+      expect(mockApiFetch).toHaveBeenCalledTimes(2);
+      expect(mockDeleteCachedFile).toHaveBeenCalledWith(scanUri);
+    });
+
+    it('given a retake, then the session stays open and waits, and a second decision does nothing', async () => {
+      mockCaptureScan.mockImplementation(async ({ cropPage }) => {
+        decisions.push(await cropPage(photo));
+        return new Promise(() => {});
+      });
+      const { result } = await renderLoaded();
+      act(() => {
+        void result.current.scanDocument();
+      });
+
+      await act(async () => {
+        result.current.decideCrop({ action: 'retake' });
+        result.current.decideCrop({ action: 'cancel' });
+      });
+
+      expect(decisions).toEqual([{ action: 'retake' }]);
+      expect(result.current.cropSession).toEqual({ photo, waiting: true });
+    });
+
+    it('given an open crop, when the user cancels, then no extract request goes out', async () => {
+      const { result, run } = await openCrop();
+
+      await act(async () => {
+        result.current.decideCrop({ action: 'cancel' });
+        await run;
+      });
+
+      expect(result.current.cropSession).toBeNull();
+      expect(result.current.feedback).toBeNull();
+      expect(mockApiFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['reset', 'unmount'] as const)(
+      'given an open crop, when %s runs, then the crop is canceled and no request goes out',
+      async (exit) => {
+        const { result, unmount, run } = await openCrop();
+
+        act(() => {
+          if (exit === 'reset') {
+            result.current.reset();
+          } else {
+            unmount();
+          }
+        });
+        await act(async () => {
+          await run;
+        });
+
+        expect(decisions).toEqual([{ action: 'cancel' }]);
+        expect(mockApiFetch).toHaveBeenCalledTimes(1);
+        if (exit === 'reset') {
+          expect(result.current.cropSession).toBeNull();
+        }
+      }
+    );
+
+    it.each(['reset', 'unmount'] as const)(
+      'given a %s while the camera is open, when the photo arrives, then no crop screen opens',
+      async (exit) => {
+        let openCamera!: () => void;
+        mockCaptureScan.mockImplementation(async ({ cropPage }) => {
+          await new Promise<void>((r) => {
+            openCamera = r;
+          });
+          decisions.push(await cropPage(photo));
+          return { status: 'canceled' };
+        });
+        const { result, unmount } = await renderLoaded();
+        let run!: Promise<void>;
+        act(() => {
+          run = result.current.scanDocument();
+        });
+        act(() => {
+          if (exit === 'reset') {
+            result.current.reset();
+          } else {
+            unmount();
+          }
+        });
+
+        await act(async () => {
+          openCamera();
+          await run;
+        });
+
+        expect(decisions).toEqual([{ action: 'cancel' }]);
+        if (exit === 'reset') {
+          expect(result.current.cropSession).toBeNull();
+        }
+      }
+    );
+
+    it('given the scan cannot be prepared, then it shows the message and sends no request', async () => {
+      mockCaptureScan.mockResolvedValue({ status: 'failed' });
+      const { result } = await renderLoaded();
+
+      await act(async () => {
+        await result.current.scanDocument();
+      });
+
+      expect(result.current.feedback).toEqual({
+        tone: 'error',
+        message: 'The scan could not be prepared. Try again.',
+      });
+      expect(mockApiFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('given a cropped file over the size limit, then it shows the size message and deletes it', async () => {
+      mockRoutes(() => json({ fields, limits }), () => json({ ...limits, max_file_bytes: 5 }));
+      const { result } = await renderLoaded();
+
+      await act(async () => {
+        await result.current.scanDocument();
+      });
+
+      expect(result.current.feedback?.message).toMatch(/is larger than/);
+      expect(mockApiFetch).toHaveBeenCalledTimes(1);
+      expect(mockDeleteCachedFile).toHaveBeenCalledWith(scanUri);
     });
   });
 });

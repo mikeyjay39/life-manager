@@ -1,54 +1,101 @@
-import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
 
-import type { CaptureScanResult } from './types';
+import { deleteCachedFile } from '@/lib/cached-file';
 
-export type { CapturedScan, CaptureScanResult } from './types';
+import { takeCameraPhoto, type CameraPhotoResult } from './camera-photo';
+import { capturedResult } from './captured-scan';
+import { cropPhoto, readUprightSize } from './photo-crop';
+import type { CaptureScanOptions, CaptureScanResult, CropRegion, ScanPhoto } from './types';
 
-// A 12 MP camera JPEG at 0.7 is about 2-4 MB. That is well under the default
-// max_file_bytes (10 MB). The form still checks the size.
-export const SCAN_JPEG_QUALITY = 0.7;
+export { SCAN_JPEG_QUALITY } from './scan-quality';
+export type {
+  CapturedScan,
+  CaptureScanOptions,
+  CaptureScanResult,
+  CropDecision,
+  CropRegion,
+  ScanPhoto,
+} from './types';
 
 export function isScanAvailable(): boolean {
   return Platform.OS !== 'web';
 }
 
-export async function captureScan(): Promise<CaptureScanResult> {
-  let result: ImagePicker.ImagePickerResult;
+async function takeFirstPhoto(): Promise<CameraPhotoResult | { status: 'permission_denied' }> {
   try {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) return { status: 'permission_denied' };
-    result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ['images'],
-      quality: SCAN_JPEG_QUALITY,
-      allowsEditing: false,
-      exif: false,
-    });
   } catch (err: unknown) {
-    // A device with no camera, or a simulator, throws here.
     console.warn('Camera capture is not available.', err);
     return { status: 'unsupported' };
   }
-
-  if (result.canceled || !result.assets?.length) return { status: 'canceled' };
-
-  const asset = result.assets[0];
-  const size = asset.fileSize ?? readFileSize(asset.uri);
-  // The expo-image-picker camera writes JPEG on iOS and Android (quality is JPEG
-  // compression). So this module adds no image converter. The backend rejects HEIC with 400.
-  return {
-    status: 'captured',
-    scan: { uri: asset.uri, name: `scan-${Date.now()}.jpg`, mimeType: 'image/jpeg', size },
-  };
+  return takeCameraPhoto();
 }
 
-// An unknown size must not lose the photo: the server also checks the size.
-function readFileSize(uri: string): number | undefined {
+async function measurePhoto(uri: string): Promise<ScanPhoto> {
+  return { uri, ...(await readUprightSize(uri)) };
+}
+
+// A crop failure must never give back the full photo: the user removed parts of
+// it for privacy.
+async function keepRegion(uri: string, region: CropRegion | null): Promise<CaptureScanResult> {
+  if (!region) return capturedResult(uri);
+  const croppedUri = await cropPhoto(uri, region);
+  await deleteCachedFile(uri);
+  return capturedResult(croppedUri);
+}
+
+// Deletes each photo that it does not return.
+async function cropTakenPhoto(
+  takenUri: string,
+  cropPage: CaptureScanOptions['cropPage']
+): Promise<CaptureScanResult> {
+  let uri = takenUri;
   try {
-    return new File(uri).size;
+    let photo = await measurePhoto(uri);
+    for (;;) {
+      const decision = await cropPage(photo);
+      if (decision.action === 'use') return await keepRegion(uri, decision.region);
+      if (decision.action === 'cancel') {
+        await deleteCachedFile(uri);
+        return { status: 'canceled' };
+      }
+      const retaken = await takeCameraPhoto();
+      // A canceled or failed retake shows the same photo again.
+      if (retaken.status !== 'taken') continue;
+      await deleteCachedFile(uri);
+      uri = retaken.uri;
+      photo = await measurePhoto(uri);
+    }
   } catch (err: unknown) {
-    console.warn('Could not read the scan file size.', err);
-    return undefined;
+    console.warn('Could not prepare the scan.', err);
+    await deleteCachedFile(uri);
+    return { status: 'failed' };
   }
+}
+
+/**
+ * Takes one photo and lets the caller crop it. The caller owns only the returned
+ * file. This function deletes all other photos.
+ *
+ * ```
+ * request permission -- denied -> permission_denied | throws -> unsupported
+ * take photo -- canceled -> canceled | throws -> unsupported
+ * measure photo -- throws -> delete photo -> failed
+ * cropPage(photo)
+ *   | cancel -> delete photo -> canceled
+ *   | retake -> take photo
+ *   |             taken -> delete the old photo -> measure -> cropPage(new)
+ *   |             canceled or failed -> cropPage(same photo)
+ *   | use, region null -> captured (original file)
+ *   | use, region -> cropPhoto -> delete original -> captured (cropped file)
+ *                    throws -> delete original -> failed
+ * (cropPage rejects -> delete photo -> failed)
+ * ```
+ */
+export async function captureScan({ cropPage }: CaptureScanOptions): Promise<CaptureScanResult> {
+  const first = await takeFirstPhoto();
+  if (first.status !== 'taken') return first;
+  return cropTakenPhoto(first.uri, cropPage);
 }

@@ -1414,6 +1414,31 @@ describe('DocumentCreateForm scan document', () => {
     expect(isDisabled('Scan Document')).toBe(false);
   });
 
+  it('given a photo when the user presses Use photo then one request has only the cropped JPEG', async () => {
+    const croppedUri = 'file:///cache/ImageManipulator/cropped.jpg';
+    mockCaptureScan.mockImplementation(async ({ cropPage }) => {
+      const decision = await cropPage({ uri: scanUri, width: 3000, height: 4000 });
+      return decision.action === 'use'
+        ? { status: 'captured', scan: { uri: croppedUri, name: 'scan-2.jpg', mimeType: 'image/jpeg' } }
+        : { status: 'canceled' };
+    });
+    const append = vi.spyOn(FormData.prototype, 'append').mockImplementation(() => {});
+    renderDocumentCreateForm();
+    await waitForLimitsLoaded();
+
+    pressScan();
+    fireEvent.press(await screen.findByLabelText('Use photo'));
+
+    await waitFor(() => {
+      expect(mockDeleteCachedFile).toHaveBeenCalledWith(croppedUri);
+    });
+    expect(append.mock.calls).toEqual([
+      ['file', { uri: croppedUri, name: 'scan-2.jpg', type: 'image/jpeg' }],
+    ]);
+    expect(screen.queryByLabelText('Use photo')).toBeNull();
+    append.mockRestore();
+  });
+
   it('given a capture in progress when the user taps twice then captureScan runs once', async () => {
     const capture = pendingResponse();
     mockCaptureScan.mockReturnValue(

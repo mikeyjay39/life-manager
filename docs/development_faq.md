@@ -233,6 +233,14 @@ For each APK:
 
 For `lifemancloud`, also scan a document with the camera. The permission text comes from the `expo-image-picker` plugin.
 
+Also do these crop checks on an iOS phone (Expo Go) and on Android (Expo Go and APK):
+
+- The crop screen opens after the camera closes, from the create form, the edit form, and the Car Manager forms.
+- A drag of each corner and of the rectangle works.
+- The sent image agrees with the rectangle, for a portrait photo and for a landscape photo.
+- Retake, camera cancel during a retake, and Android back work.
+- VoiceOver and TalkBack can use the buttons.
+
 For `test-tenant`, also do these checks:
 
 - Confirm that requests go to `https://test-tenant.jeszenka.com/test-tenant/api/v1`.
@@ -375,9 +383,18 @@ sqlite3 ./data/dev-test.db \
 
 ## Extract From File workflow
 
-The **Extract From File** button on `DocumentCreateForm` reads an image or PDF and fills the empty form fields. It works in create mode and draft mode, on web and native, with or without Proton. On native devices, the **Scan Document** button takes a photo with the camera and sends it the same way. The extract file or scan is not the attached file, and the backend does not store it. The user checks the fields and then submits the form with the normal create flow.
+The **Extract From File** button on `DocumentCreateForm` reads an image or PDF and fills the empty form fields. It works in create mode and draft mode, on web and native, with or without Proton. On native devices, the **Scan Document** button takes a photo with the camera. The user crops the photo, and the app sends it the same way. The extract file or scan is not the attached file, and the backend does not store it. The user checks the fields and then submits the form with the normal create flow.
 
 The edit form of an existing document (`DocumentList`) has the same two buttons and the same rules. It uses the same hook, `useDocumentExtraction`. It fills empty fields at once. It fills tags only when the tags field is empty. The extract file or scan never replaces the attached file. The list reads the extraction limits once, when it mounts. Close, cancel, save, or open of another document resets the banner and deletes the scan.
+
+The crop screen shows after the camera closes. The first rectangle is the full photo. The user drags the corners or the rectangle. It has four buttons:
+
+- **Use photo** sends the part inside the rectangle. The full rectangle sends the original photo.
+- **Full photo** sets the rectangle to the full photo again.
+- **Retake** opens the camera again. The new photo replaces the old one. If the user cancels the camera, the old photo stays.
+- **Cancel** (also native back) stops the scan. No request goes out, and no daily unit is used.
+
+If the crop fails, the form shows "The scan could not be prepared. Try again." and sends no request. The app never sends the uncropped photo after a crop failure.
 
 A filled field with a different extracted value is not replaced at once. The edit form opens the overwrite modal (`extraction-overwrite-modal.tsx`). The modal lists each changed field with a Before and an After value. All rows start checked. The user clears the rows to keep and taps **Replace selected**. **Cancel**, Escape on web, and native back close the modal and change nothing. The modal does not list a field when the extracted value is empty, or equal to the form value (after trim), or, for tags, differs only in order or letter case. The extraction already used one daily unit when the request ends, so cancel does not give the unit back. While the modal is open, Save, both extract buttons, and the Escape of the document modal are disabled. Close, cancel, save, or open of another document drops the proposal. The create form never opens this modal.
 
@@ -401,7 +418,10 @@ sequenceDiagram
   else Scan Document (native)
     User->>Form: Scan Document
     Form->>Camera: captureScan
-    Camera-->>Form: JPEG scan
+    Camera-->>Form: JPEG photo
+    Form->>User: crop screen
+    User->>Form: Use photo (or Retake, or Cancel: no request)
+    Form->>Device: crop on the device, delete the original photo
   end
   Form->>Form: check max_file_bytes, remaining_today
   Form->>Backend: POST /documents/extract (multipart file)
@@ -424,11 +444,13 @@ sequenceDiagram
 
 ### Picker cache cleanup
 
-On native devices, the file picker and the camera copy each file to the app cache folder. The app deletes these copies with `deleteCachedFile(uri)` from `lib/cached-file`. Use these rules:
+On native devices, the file picker, the camera, and the crop write each file to the app cache folder. The app deletes these copies with `deleteCachedFile(uri)` from `lib/cached-file`. Use these rules:
 
 - `deleteCachedFile` deletes a file only when its uri is under `Paths.cache.uri`. A file outside the cache belongs to the user, so the app keeps it.
 - A missing file is success. A delete failure logs `console.warn` and does not throw.
 - On web, `deleteCachedFile` does nothing, because the web picker makes no cache file.
+- A scan deletes each photo that it does not send: a canceled photo, a replaced photo after Retake, and the original photo after a crop. This also covers a crop failure, reset, and unmount.
+- The sent scan file is deleted when the extract request ends, or when the size check fails.
 - The Extract From File copy is deleted when the extract request ends. This covers success, HTTP error, thrown error, and size check failure.
 - A picked file that arrives after a reset or unmount is deleted at once, and no request goes out.
 - The attached file is owned by `usePickedFile`. It is deleted on replace (a different uri), Clear, successful save or submit, cancel, close, and unmount.
@@ -440,7 +462,7 @@ On native devices, the file picker and the camera copy each file to the app cach
 - The extract image (or the text of a PDF, or the page images of a scanned PDF) leaves the Proton boundary. The backend sends it to Cloudflare Workers AI.
 - Cloudflare does not use Workers AI content to train models, and it does not keep the content after the request ("zero data retention"). Cloudflare keeps only metadata such as the model, token counts, and latency. See the [Workers AI data usage](https://developers.cloudflare.com/workers-ai/platform/data-usage/) page.
 - Keep AI Gateway logging and caching off for this account. When they are on, Cloudflare stores the content.
-- The scan photo leaves the Proton boundary like any extract file. The app deletes the scan file from the device after use.
+- The crop runs on the device. The cropped image still leaves the Proton boundary, like any extract file. The app deletes the original photo and the cropped file from the device after use.
 - The backend does not store the extract file or the extracted text. It does not log them.
 - The attached file of the Document still follows the [Proton upload workflow](#upload-workflow) on web.
 
