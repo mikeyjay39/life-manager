@@ -23,5 +23,5 @@ export async function takeCameraPhoto(): Promise<CaptureScanResult> {
   if (result.canceled || !result.assets?.length) return { status: 'canceled' };
 
   const asset = result.assets[0];
-  return capturedResult(asset.uri, asset.fileSize);
+  return capturedResult(asset.uri, { knownSize: asset.fileSize });
 }

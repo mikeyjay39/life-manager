@@ -5,6 +5,13 @@ import DocumentScanner from 'react-native-document-scanner-plugin';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { captureScan, isScanAvailable, SCAN_JPEG_QUALITY } from './index';
+import { createScanPdfFile } from './scan-pdf-file';
+
+vi.mock('./scan-pdf-file', () => ({ createScanPdfFile: vi.fn() }));
+
+const NO_LIMITS = { maxPages: null, maxFileBytes: null };
+const PDF_URI = 'file:///cache/scan-1.pdf';
+const scan = () => captureScan(NO_LIMITS);
 
 const grantPermission = () =>
   vi.mocked(ImagePicker.requestCameraPermissionsAsync).mockResolvedValue({ granted: true } as never);
@@ -49,6 +56,8 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.mocked(ImagePicker.launchCameraAsync).mockReset();
   scanDocument.mockReset();
+  vi.mocked(createScanPdfFile).mockReset();
+  vi.mocked(createScanPdfFile).mockResolvedValue({ uri: PDF_URI, size: 500 });
   // By default the scanner fails, so the plain camera runs.
   scanDocument.mockRejectedValue(new Error('scanner failed'));
 });
@@ -65,7 +74,7 @@ describe('captureScan with the scanner', () => {
     mockFileSystem();
 
     // When
-    const result = await captureScan();
+    const result = await scan();
 
     // Then
     expect(result).toEqual({
@@ -75,9 +84,10 @@ describe('captureScan with the scanner', () => {
         name: expect.stringMatching(/^scan-\d+\.jpg$/),
         mimeType: 'image/jpeg',
         size: 4321,
+        skippedPageCount: 0,
       },
     });
-    expect(scanDocument).toHaveBeenCalledWith(expect.objectContaining({ maxNumDocuments: 1 }));
+    expect(createScanPdfFile).not.toHaveBeenCalled();
     expect(ImagePicker.launchCameraAsync).not.toHaveBeenCalled();
   });
 
@@ -87,7 +97,7 @@ describe('captureScan with the scanner', () => {
     scanDocument.mockResolvedValue({ status: 'cancel' } as never);
 
     // When / Then
-    await expect(captureScan()).resolves.toEqual({ status: 'canceled' });
+    await expect(scan()).resolves.toEqual({ status: 'canceled' });
     expect(ImagePicker.launchCameraAsync).not.toHaveBeenCalled();
   });
 
@@ -101,7 +111,7 @@ describe('captureScan with the scanner', () => {
     arrange();
 
     // When
-    const result = await captureScan();
+    const result = await scan();
 
     // Then
     expect(result).toMatchObject({ status: 'captured', scan: { uri: 'file:///cache/photo.jpg' } });
@@ -112,23 +122,80 @@ describe('captureScan with the scanner', () => {
     vi.mocked(ImagePicker.requestCameraPermissionsAsync).mockResolvedValue({ granted: false } as never);
 
     // When / Then
-    await expect(captureScan()).resolves.toEqual({ status: 'permission_denied' });
+    await expect(scan()).resolves.toEqual({ status: 'permission_denied' });
     expect(scanDocument).not.toHaveBeenCalled();
   });
 
-  it('given 3 scanned pages, when captureScan is called, then it returns page 1 and deletes pages 2 and 3', async () => {
+  const pageUris = (count: number) =>
+    Array.from({ length: count }, (_, index) => `file:///documents/${index + 1}.jpg`);
+
+  it('given 3 scanned pages, when captureScan is called, then it returns one PDF of the pages in order', async () => {
     // Given
     grantPermission();
-    mockScannedPages('file:///documents/1.jpg', 'file:///documents/2.jpg', 'file:///cache/3.jpg');
-    const { deleted, moved } = mockFileSystem();
+    mockScannedPages(...pageUris(3));
+    const { deleted } = mockFileSystem();
 
     // When
-    const result = await captureScan();
+    const result = await captureScan({ maxPages: 5, maxFileBytes: 1000 });
 
     // Then
-    expect(result).toMatchObject({ status: 'captured' });
-    expect(moved).toEqual(['file:///documents/1.jpg']);
-    expect(deleted).toEqual(['file:///documents/2.jpg', 'file:///cache/3.jpg']);
+    expect(result).toEqual({
+      status: 'captured',
+      scan: {
+        uri: PDF_URI,
+        name: expect.stringMatching(/^scan-\d+\.pdf$/),
+        mimeType: 'application/pdf',
+        size: 500,
+        skippedPageCount: 0,
+      },
+    });
+    expect(scanDocument).toHaveBeenCalledWith(expect.objectContaining({ maxNumDocuments: 5 }));
+    expect(createScanPdfFile).toHaveBeenCalledWith(pageUris(3), 1000);
+    expect(deleted).toEqual(pageUris(3));
+  });
+
+  it('given 6 pages and a limit of 5, when captureScan is called, then it keeps the first 5', async () => {
+    // Given
+    grantPermission();
+    mockScannedPages(...pageUris(6));
+    const { deleted } = mockFileSystem();
+
+    // When
+    const result = await captureScan({ maxPages: 5, maxFileBytes: null });
+
+    // Then
+    expect(createScanPdfFile).toHaveBeenCalledWith(pageUris(5), null);
+    expect(result).toMatchObject({ scan: { skippedPageCount: 1 } });
+    expect(deleted).toContain('file:///documents/6.jpg');
+    expect(deleted).toHaveLength(6);
+  });
+
+  it('given unknown limits, when captureScan is called, then it keeps all pages and sets no page limit', async () => {
+    // Given
+    grantPermission();
+    mockScannedPages(...pageUris(12));
+    mockFileSystem();
+
+    // When
+    const result = await scan();
+
+    // Then
+    expect(createScanPdfFile).toHaveBeenCalledWith(pageUris(12), null);
+    expect(result).toMatchObject({ scan: { skippedPageCount: 0 } });
+    expect(scanDocument.mock.calls[0][0]).not.toHaveProperty('maxNumDocuments');
+  });
+
+  it('given the PDF cannot be built, when captureScan is called, then it returns failed and deletes all files', async () => {
+    // Given
+    grantPermission();
+    mockScannedPages(...pageUris(3));
+    const { deleted } = mockFileSystem();
+    vi.mocked(createScanPdfFile).mockRejectedValue(new Error('no memory'));
+
+    // When / Then
+    await expect(captureScan({ maxPages: 2, maxFileBytes: null })).resolves.toEqual({ status: 'failed' });
+    expect(deleted.sort()).toEqual(pageUris(3));
+    expect(ImagePicker.launchCameraAsync).not.toHaveBeenCalled();
   });
 
   it('given a page outside the app cache, when captureScan is called, then the scan is in the cache', async () => {
@@ -138,7 +205,7 @@ describe('captureScan with the scanner', () => {
     const { moved } = mockFileSystem();
 
     // When
-    const result = await captureScan();
+    const result = await scan();
 
     // Then
     expect(moved).toEqual(['file:///documents/1.jpg']);
@@ -155,7 +222,7 @@ describe('captureScan with the scanner', () => {
     const { deleted } = mockFileSystem({ moveError: new Error('disk full') });
 
     // When / Then
-    await expect(captureScan()).resolves.toEqual({ status: 'unsupported' });
+    await expect(captureScan({ maxPages: 1, maxFileBytes: null })).resolves.toEqual({ status: 'unsupported' });
     expect(deleted).toEqual(['file:///documents/2.jpg', 'file:///documents/1.jpg']);
     expect(ImagePicker.launchCameraAsync).not.toHaveBeenCalled();
   });
@@ -167,11 +234,11 @@ describe('captureScan with the plain camera fallback', () => {
     grantPermission();
     mockPhoto({ uri: 'file:///a.jpg', fileSize: 1234 });
     // When
-    const result = await captureScan();
+    const result = await scan();
     // Then
     expect(result).toEqual({
       status: 'captured',
-      scan: { uri: 'file:///a.jpg', name: expect.stringMatching(/^scan-\d+\.jpg$/), mimeType: 'image/jpeg', size: 1234 },
+      scan: { uri: 'file:///a.jpg', name: expect.stringMatching(/^scan-\d+\.jpg$/), mimeType: 'image/jpeg', size: 1234, skippedPageCount: 0 },
     });
     expect(ImagePicker.launchCameraAsync).toHaveBeenCalledWith(
       expect.objectContaining({ quality: SCAN_JPEG_QUALITY, mediaTypes: ['images'] }),
@@ -184,7 +251,7 @@ describe('captureScan with the plain camera fallback', () => {
     mockPhoto({ uri: 'file:///a.jpg' });
     mockFile({ size: 999 });
     // When
-    const result = await captureScan();
+    const result = await scan();
     // Then
     expect(result).toMatchObject({ status: 'captured', scan: { size: 999 } });
   });
@@ -194,14 +261,14 @@ describe('captureScan with the plain camera fallback', () => {
     grantPermission();
     vi.mocked(ImagePicker.launchCameraAsync).mockResolvedValue({ canceled: true, assets: null } as never);
     // When / Then
-    await expect(captureScan()).resolves.toEqual({ status: 'canceled' });
+    await expect(scan()).resolves.toEqual({ status: 'canceled' });
   });
 
   it('given permission denied, when captureScan is called, then it returns permission_denied', async () => {
     // Given
     vi.mocked(ImagePicker.requestCameraPermissionsAsync).mockResolvedValue({ granted: false } as never);
     // When / Then
-    await expect(captureScan()).resolves.toEqual({ status: 'permission_denied' });
+    await expect(scan()).resolves.toEqual({ status: 'permission_denied' });
     expect(ImagePicker.launchCameraAsync).not.toHaveBeenCalled();
   });
 
@@ -210,7 +277,7 @@ describe('captureScan with the plain camera fallback', () => {
     grantPermission();
     vi.mocked(ImagePicker.launchCameraAsync).mockRejectedValue(new Error('no camera'));
     // When / Then
-    await expect(captureScan()).resolves.toEqual({ status: 'unsupported' });
+    await expect(scan()).resolves.toEqual({ status: 'unsupported' });
     expect(console.warn).toHaveBeenCalledWith('Camera capture is not available.', expect.any(Error));
   });
 });
@@ -220,7 +287,7 @@ describe('captureScan failures', () => {
     // Given
     vi.mocked(ImagePicker.requestCameraPermissionsAsync).mockRejectedValue(new Error('boom'));
     // When / Then
-    await expect(captureScan()).resolves.toEqual({ status: 'unsupported' });
+    await expect(scan()).resolves.toEqual({ status: 'unsupported' });
   });
 
   it('given the file size read throws, when the user takes a photo, then it returns the scan with no size', async () => {
@@ -231,7 +298,7 @@ describe('captureScan failures', () => {
       throw new Error('unreadable');
     });
     // When
-    const result = await captureScan();
+    const result = await scan();
     // Then
     expect(result).toMatchObject({ status: 'captured', scan: { uri: 'file:///a.jpg' } });
     expect(result).toHaveProperty('scan.size', undefined);

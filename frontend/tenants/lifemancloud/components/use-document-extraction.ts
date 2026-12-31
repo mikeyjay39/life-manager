@@ -22,6 +22,7 @@ const BYTES_PER_MEGABYTE = 1024 * 1024;
 const CAMERA_PERMISSION_MESSAGE =
   'Camera access is off. To scan a document, allow the camera for Lifemancloud in your device Settings.';
 const SCAN_UNSUPPORTED_MESSAGE = 'Scanning is not available on this device.';
+const SCAN_FAILED_MESSAGE = 'The scan could not be prepared. Try again.';
 
 /** One file to send to POST /documents/extract. */
 type ExtractSource = {
@@ -31,6 +32,8 @@ type ExtractSource = {
   size?: number;
   file?: File;
   origin: ExtractOrigin;
+  /** Shown when the server answers, because only then the file was sent. */
+  notice?: string;
 };
 
 function extractSourceFromAsset(asset: DocumentPickerAsset): ExtractSource {
@@ -44,8 +47,20 @@ function extractSourceFromAsset(asset: DocumentPickerAsset): ExtractSource {
   };
 }
 
-function extractSourceFromScan(scan: CapturedScan): ExtractSource {
+function skippedPagesNotice(sentPageCount: number, skippedPageCount: number): string {
+  const sent = sentPageCount === 1 ? 'page was' : `${sentPageCount} pages were`;
+  const skipped = skippedPageCount === 1 ? 'page was' : 'pages were';
+  return `Only the first ${sent} sent. ${skippedPageCount} ${skipped} not sent.`;
+}
+
+function extractSourceFromScan(scan: CapturedScan, maxPages: number | null): ExtractSource {
+  // Pages are skipped only when there is a limit, and then the file has that many pages.
+  const notice =
+    maxPages !== null && scan.skippedPageCount > 0
+      ? skippedPagesNotice(maxPages, scan.skippedPageCount)
+      : undefined;
   return {
+    notice,
     uri: scan.uri,
     name: scan.name,
     mimeType: scan.mimeType,
@@ -123,12 +138,14 @@ export type DocumentExtraction = {
   noExtractionsLeft: boolean;
   scanAvailable: boolean;
   feedback: ManagerFeedbackState;
+  /** Says which scanned pages were not sent. Separate from the banner, which can be null. */
+  scanNotice: string | null;
   dismissFeedback: () => void;
   showFeedback: (feedback: ManagerFeedbackState) => void;
   reloadLimits: () => Promise<void>;
   extractFromFile: () => Promise<void>;
   scanDocument: () => Promise<void>;
-  /** Clears the banner and `extracting`. Deletes the scan unless a request is in flight. */
+  /** Clears the banner, the notice, and `extracting`. Deletes the scan unless a request is in flight. */
   reset: () => void;
   /** Deletes the current scan unless a request is in flight. Keeps the banner. */
   discardScan: () => void;
@@ -142,19 +159,21 @@ export type DocumentExtraction = {
  * Form        Hook                 Picker/Camera     API                 deleteCachedFile
  *  |--press-->|                         |               |                    |
  *  |          |--busy or blocked? return                |                    |
- *  |          |--clear banner           |               |                    |
- *  |          |--pick / captureScan---->|               |                    |
- *  |          |<--asset | scan | canceled | denied       |                    |
+ *  |          |--clear banner, notice   |               |                    |
+ *  |          |--scan: busy             |               |                    |
+ *  |          |--pick / captureScan(limits)------------>|                    |
+ *  |          |<--asset | scan | canceled | denied | failed                  |
  *  |          |--too large? error banner (scan: delete)-------------------->|
  *  |          |--POST /documents/extract (file part)--->|                    |
  *  |          |<--200 { fields, limits } | error body    |                    |
  *  |          |--unmounted? skip all. Apply limits.     |                    |
  *  |          |--stale (reset)? skip fields and banner  |                    |
+ *  |<-notice--|  (scan with skipped pages)              |                    |
  *  |<--onFieldsExtracted(fields, origin)--|               |                    |
  *  |--banner->|                         |               |                    |
  *  |          |--stale pick (reset, unmount)? delete the asset, no request ->|
  *  |          |--request ends: extract file or scan ----------------------->|
- *  |--reset()-|--clear banner; no request in flight? ---------------------->|
+ *  |--reset()-|--clear banner, notice; no request in flight? ---------------------->|
  *  |--unmount-|--no request in flight? ------------------------------------>|
  * ```
  * The extract file and the scan are not the attached file of the document.
@@ -168,6 +187,7 @@ export function useDocumentExtraction({
   const [activeSource, setActiveSource] = useState<ExtractOrigin['kind'] | null>(null);
   const [limits, setLimits] = useState<ExtractionLimitsDto | null>(null);
   const [feedback, setFeedback] = useState<ManagerFeedbackState>(null);
+  const [scanNotice, setScanNotice] = useState<string | null>(null);
   const mountedRef = useRef(true);
   const extractingRef = useRef(false);
   const scanUriRef = useRef<string | null>(null);
@@ -240,6 +260,7 @@ export function useDocumentExtraction({
   const reset = useCallback(() => {
     generationRef.current += 1;
     setFeedback(null);
+    setScanNotice(null);
     setActiveSource(null);
     discardScan();
   }, [discardScan]);
@@ -263,6 +284,9 @@ export function useDocumentExtraction({
     }
     // The server uses a unit also for a stale request, so its limits still apply.
     const stale = generation !== generationRef.current;
+    if (!stale) {
+      setScanNotice(source.notice ?? null);
+    }
     if (!response.ok) {
       // Errors after the daily reserve carry the new limits; earlier errors
       // did not change the count, so the current limits stay.
@@ -341,8 +365,9 @@ export function useDocumentExtraction({
     }
   };
 
-  const runScanExtraction = async (authToken: string, generation: number) => {
-    const result = await captureScan();
+  const captureAndExtractScan = async (authToken: string, generation: number) => {
+    const maxPages = limits?.max_pdf_pages ?? null;
+    const result = await captureScan({ maxPages, maxFileBytes: limits?.max_file_bytes ?? null });
     const { status } = result;
     const stale = !mountedRef.current || generation !== generationRef.current;
     if (stale) {
@@ -360,15 +385,33 @@ export function useDocumentExtraction({
       case 'unsupported':
         setFeedback({ tone: 'error', message: SCAN_UNSUPPORTED_MESSAGE });
         return;
+      case 'failed':
+        setFeedback({ tone: 'error', message: SCAN_FAILED_MESSAGE });
+        return;
       case 'captured':
         scanUriRef.current = result.scan.uri;
         try {
-          await extractFromSource(extractSourceFromScan(result.scan), authToken, generation);
+          const source = extractSourceFromScan(result.scan, maxPages);
+          await extractFromSource(source, authToken, generation);
         } finally {
           deleteCurrentScan();
         }
         return;
       default: status satisfies never;
+    }
+  };
+
+  // Busy starts before the capture: the app builds the PDF after the scanner closes.
+  const runScanExtraction = async (authToken: string, generation: number) => {
+    setBusy(true);
+    setActiveSource('scan');
+    try {
+      await captureAndExtractScan(authToken, generation);
+    } finally {
+      if (mountedRef.current) {
+        setBusy(false);
+        setActiveSource(null);
+      }
     }
   };
 
@@ -381,6 +424,7 @@ export function useDocumentExtraction({
     }
     extractingRef.current = true;
     setFeedback(null);
+    setScanNotice(null);
     try {
       if (!token) {
         setFeedback({ tone: 'error', message: 'No authentication token available.' });
@@ -401,6 +445,7 @@ export function useDocumentExtraction({
     noExtractionsLeft,
     scanAvailable: isScanAvailable(),
     feedback,
+    scanNotice,
     dismissFeedback: () => setFeedback(null),
     showFeedback: setFeedback,
     reloadLimits: loadExtractionLimits,

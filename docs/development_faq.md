@@ -432,7 +432,7 @@ sqlite3 ./data/dev-test.db \
 
 ## Extract From File workflow
 
-The **Extract From File** button on `DocumentCreateForm` reads an image or PDF and fills the empty form fields. It works in create mode and draft mode, on web and native, with or without Proton. On native devices, the **Scan Document** button takes a photo of one page and sends it the same way. The extract file or scan is not the attached file, and the backend does not store it. The user checks the fields and then submits the form with the normal create flow.
+The **Extract From File** button on `DocumentCreateForm` reads an image or PDF and fills the empty form fields. It works in create mode and draft mode, on web and native, with or without Proton. On native devices, the **Scan Document** button scans one or more pages and sends them the same way. The extract file or scan is not the attached file, and the backend does not store it. The user checks the fields and then submits the form with the normal create flow.
 
 The edit form of an existing document (`DocumentList`) has the same two buttons and the same rules. It uses the same hook, `useDocumentExtraction`. It fills empty fields at once. It fills tags only when the tags field is empty. The extract file or scan never replaces the attached file. The list reads the extraction limits once, when it mounts. Close, cancel, save, or open of another document resets the banner and deletes the scan.
 
@@ -440,11 +440,27 @@ A filled field with a different extracted value is not replaced at once. The edi
 
 ### Scan Document
 
-`captureScan` (`frontend/lib/document-scan/`) gets the camera permission first. Then it opens the system document scanner for one page (`react-native-document-scanner-plugin`: Google ML Kit on Android, Apple VisionKit on iOS). The scanner finds the page edges, crops the photo on the device, and lets the user adjust the crop. The app sends the file that the scanner returns.
+`captureScan` (`frontend/lib/document-scan/`) gets the camera permission first. Then it opens the system document scanner (`react-native-document-scanner-plugin`: Google ML Kit on Android, Apple VisionKit on iOS). The scanner finds the page edges, crops each photo on the device, and lets the user adjust the crop.
 
+- One page: the app sends the JPEG that the scanner returns.
+- More pages: the app makes each page smaller, compresses it as JPEG, and makes one PDF with `pdf-lib`. Each PDF page has one JPEG and no text. The app sends one request, so the scan uses one daily unit.
 - When the user cancels the scanner, the app sends no request and opens no camera.
-- When the scanner is missing (Expo Go) or fails, the app takes a plain camera photo with `expo-image-picker`. It has no crop.
+- When the scanner is missing (Expo Go) or fails, the app takes one plain camera photo with `expo-image-picker`. It has no crop.
 - When camera permission is denied, the app shows the permission message and opens no scanner.
+- When the app cannot build the PDF, it shows an error banner and sends no request.
+
+#### Page limit and compression
+
+- The page limit is `max_pdf_pages` from the extraction limits. The app sends only the first pages and shows a notice with the number of pages that it did not send. When the limits request failed, the app sends all pages, and the server applies its limit.
+- Android stops the scanner at the limit. iOS ignores the limit, so the app removes the extra pages.
+- The app has two compression levels: a long edge of 2000 px at JPEG quality 0.7, then 1400 px at 0.5. It uses the second level only when the PDF is larger than `max_file_bytes`. It never makes a page larger.
+- When the PDF is still too large, the app shows the size message and sends no request.
+
+`backend/tests/resources/app_scan_3_pages.pdf` is a PDF that the app code made. A frontend test and a backend test use it, so the two sides stay in agreement. To write it again, run this command in `frontend/`:
+
+```bash
+UPDATE_SCAN_PDF_FIXTURE=1 npx vitest run lib/document-scan/scan-pdf.test.ts
+```
 
 ### Sequence
 
@@ -466,9 +482,13 @@ sequenceDiagram
     User->>Form: Extract From File (image or PDF)
   else Scan Document (native)
     User->>Form: Scan Document
-    Form->>Scanner: captureScan (one page)
-    alt scanner returns a page
+    Form->>Scanner: captureScan (page limit, file size limit)
+    alt scanner returns one page
       Scanner-->>Form: cropped JPEG
+    else scanner returns more pages
+      Scanner-->>Form: cropped JPEGs
+      Form->>Form: keep the first max_pdf_pages, compress, make one PDF
+      Form->>Device: delete the page files
     else scanner is missing or fails
       Form->>Camera: take a photo
       Camera-->>Form: full JPEG
@@ -486,6 +506,7 @@ sequenceDiagram
   Backend-->>Form: ExtractDocumentResponseDto { fields, limits }
   Form->>Form: mergeExtractedFields (fill empty fields only)
   Form->>Form: update remaining_today from limits (no second GET)
+  Form->>Form: show the notice when pages were not sent
   opt Extract file or scan (native)
     Form->>Device: deleteCachedFile(uri)
   end
@@ -500,7 +521,8 @@ On native devices, the file picker, the camera, and the document scanner put eac
 - `deleteCachedFile` deletes a file only when its uri is under `Paths.cache.uri`. A file outside the cache belongs to the user, so the app keeps it.
 - A missing file is success. A delete failure logs `console.warn` and does not throw.
 - The scanner can write outside the cache: iOS writes to the Documents folder. `captureScan` moves that file into the cache, so `deleteCachedFile` can delete it.
-- When the scanner returns more than one page, `captureScan` uses page 1 and deletes the other files. iOS ignores the page limit.
+- `captureScan` deletes the pages over the limit at once. It deletes the other page files and the compressed copies when the PDF is built or fails.
+- The PDF or the single JPEG is deleted when the extract request ends, and on reset and unmount.
 - When the app stops during a scan, or the iOS scanner fails after it wrote a page, a file can stay on the device.
 - On web, `deleteCachedFile` does nothing, because the web picker makes no cache file.
 - The Extract From File copy is deleted when the extract request ends. This covers success, HTTP error, thrown error, and size check failure.

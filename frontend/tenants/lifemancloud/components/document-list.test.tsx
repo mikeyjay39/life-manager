@@ -1152,7 +1152,7 @@ describe('DocumentList edit form extraction', () => {
   const scanUri = 'file:///cache/ImagePicker/scan.jpg';
   const scanResult = {
     status: 'captured',
-    scan: { uri: scanUri, name: 'scan-1.jpg', mimeType: 'image/jpeg', size: 1000 },
+    scan: { uri: scanUri, name: 'scan-1.jpg', mimeType: 'image/jpeg', size: 1000, skippedPageCount: 0 },
   } as Awaited<ReturnType<typeof captureScan>>;
 
   function extractResponse() {
@@ -1250,7 +1250,7 @@ describe('DocumentList edit form extraction', () => {
       expect(screen.getByDisplayValue('Extracted content')).toBeTruthy();
     });
     expect(screen.getByDisplayValue('Doc A')).toBeTruthy();
-    expect(screen.getByText(/from the scanned page/)).toBeTruthy();
+    expect(screen.getByText(/from the scan/)).toBeTruthy();
     await waitFor(() => {
       expect(mockDeleteCachedFile).toHaveBeenCalledWith(scanUri);
     });

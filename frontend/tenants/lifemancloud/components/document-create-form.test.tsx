@@ -1263,7 +1263,7 @@ describe('DocumentCreateForm scan document', () => {
   const scanUri = 'file:///cache/ImagePicker/scan.jpg';
   const scanResult = {
     status: 'captured',
-    scan: { uri: scanUri, name: 'scan-1.jpg', mimeType: 'image/jpeg', size: 1000 },
+    scan: { uri: scanUri, name: 'scan-1.jpg', mimeType: 'image/jpeg', size: 1000, skippedPageCount: 0 },
   } as Awaited<ReturnType<typeof captureScan>>;
   const fullExtraction = {
     title: 'Home insurance',
@@ -1311,7 +1311,7 @@ describe('DocumentCreateForm scan document', () => {
       expect(screen.getByTestId('extract-feedback-success')).toBeTruthy();
     });
     expect(screen.getByPlaceholderText('Document title').props.value).toBe('Home insurance');
-    expect(screen.getByText(/the scanned page/)).toBeTruthy();
+    expect(screen.getByText(/the scan/)).toBeTruthy();
     expect(callsTo('/documents/extract')).toHaveLength(1);
     const body = callsTo('/documents/extract')[0][1]?.body as FormData;
     expect(body.has('file')).toBe(true);
@@ -1352,13 +1352,13 @@ describe('DocumentCreateForm scan document', () => {
   it('given a photo over max_file_bytes then shows the size message, sends no request, and deletes the scan', async () => {
     mockCaptureScan.mockResolvedValue({
       status: 'captured',
-      scan: { uri: scanUri, name: 'scan-1.jpg', mimeType: 'image/jpeg', size: defaultLimits.max_file_bytes + 1 },
+      scan: { uri: scanUri, name: 'scan-1.jpg', mimeType: 'image/jpeg', size: defaultLimits.max_file_bytes + 1, skippedPageCount: 0 },
     });
     renderDocumentCreateForm();
     await waitForLimitsLoaded();
     pressScan();
     await waitFor(() => {
-      expect(screen.getByText(/^The scanned page is larger than/)).toBeTruthy();
+      expect(screen.getByText(/^The scan is larger than/)).toBeTruthy();
     });
     expect(callsTo('/documents/extract')).toHaveLength(0);
     expect(mockDeleteCachedFile).toHaveBeenCalledWith(scanUri);

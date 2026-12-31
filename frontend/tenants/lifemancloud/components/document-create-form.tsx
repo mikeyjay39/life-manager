@@ -133,7 +133,8 @@ async function readResponseOrThrow(response: Response): Promise<string> {
  *         (busy guard; disabled when remaining_today = 0)
  *     --> Extract: pick image or PDF | cancel --> [*]
  *     --> Scan: captureScan | canceled --> [*]
- *                           | permission_denied / unsupported --> error banner --> [*]
+ *                           | permission_denied / unsupported / failed --> error banner --> [*]
+ *                           | pages over max_pdf_pages --> not sent; notice when the server answers
  *     --> size > max_file_bytes --> error banner --> (extract file or scan: deleteCachedFile) --> [*]
  *     --> POST /documents/extract (Submit disabled; fields editable)
  *         | unmounted --> ignore --> [*]

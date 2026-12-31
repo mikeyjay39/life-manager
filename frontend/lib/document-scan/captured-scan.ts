@@ -4,7 +4,10 @@ import type { CaptureScanResult } from './types';
 
 // The scanner (ML Kit, VisionKit) and the expo-image-picker camera all write JPEG
 // on iOS and Android. So this module adds no image converter. The backend rejects HEIC with 400.
-export function capturedResult(uri: string, knownSize?: number): CaptureScanResult {
+export function capturedResult(
+  uri: string,
+  { knownSize, skippedPageCount = 0 }: { knownSize?: number; skippedPageCount?: number } = {}
+): CaptureScanResult {
   return {
     status: 'captured',
     scan: {
@@ -12,6 +15,7 @@ export function capturedResult(uri: string, knownSize?: number): CaptureScanResu
       name: `scan-${Date.now()}.jpg`,
       mimeType: 'image/jpeg',
       size: knownSize ?? readFileSize(uri),
+      skippedPageCount,
     },
   };
 }

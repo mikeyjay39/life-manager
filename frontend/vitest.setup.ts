@@ -28,6 +28,11 @@ vi.mock('react-native-document-scanner-plugin', () => ({
   default: { scanDocument: vi.fn() },
   ResponseType: { ImageFilePath: 'imageFilePath', Base64: 'base64' },
 }));
+/** Avoid expo-modules-core when tests import @/lib/document-scan. */
+vi.mock('expo-image-manipulator', () => ({
+  ImageManipulator: { manipulate: vi.fn() },
+  SaveFormat: { JPEG: 'jpeg' },
+}));
 vi.mock('expo-file-system', () => ({
   File: vi.fn().mockImplementation(function () {
     return { exists: false, size: 0, delete: vi.fn() };

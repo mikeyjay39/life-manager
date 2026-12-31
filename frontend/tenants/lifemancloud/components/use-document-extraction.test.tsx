@@ -51,7 +51,7 @@ const fields = {
 const scanUri = 'file:///cache/scan.jpg';
 const scanResult = {
   status: 'captured',
-  scan: { uri: scanUri, name: 'scan.jpg', mimeType: 'image/jpeg', size: 1000 },
+  scan: { uri: scanUri, name: 'scan.jpg', mimeType: 'image/jpeg', size: 1000, skippedPageCount: 0 },
 } as Awaited<ReturnType<typeof captureScan>>;
 const successBanner = { tone: 'success', message: 'applied' } as const;
 
@@ -334,6 +334,166 @@ describe('useDocumentExtraction', () => {
       await run;
     });
     expect(mockDeleteCachedFile).toHaveBeenCalledTimes(1);
+  });
+
+  describe('scan with more pages', () => {
+    const pdfUri = 'file:///cache/scan-1.pdf';
+    const sixPageLimits = { ...limits, max_pdf_pages: 5 };
+    const pdfResult = (overrides: { size?: number; skippedPageCount?: number } = {}) =>
+      ({
+        status: 'captured',
+        scan: {
+          uri: pdfUri,
+          name: 'scan-1.pdf',
+          mimeType: 'application/pdf',
+          size: 1000,
+          skippedPageCount: 1,
+          ...overrides,
+        },
+      }) as Awaited<ReturnType<typeof captureScan>>;
+
+    const extractCalls = () =>
+      mockApiFetch.mock.calls.filter(([path]) => path === '/documents/extract');
+
+    async function scanWithFivePageLimit() {
+      mockRoutes(
+        () => json({ fields, limits: sixPageLimits }),
+        () => json(sixPageLimits)
+      );
+      const view = await renderLoaded();
+      await act(async () => {
+        await view.result.current.scanDocument();
+      });
+      return view;
+    }
+
+    it('given a PDF scan, when scanned, then it sends one request with the PDF and deletes it', async () => {
+      mockCaptureScan.mockResolvedValue(pdfResult({ skippedPageCount: 0 }));
+      const append = vi.spyOn(FormData.prototype, 'append');
+
+      const { result } = await scanWithFivePageLimit();
+
+      expect(mockCaptureScan).toHaveBeenCalledWith({
+        maxPages: 5,
+        maxFileBytes: limits.max_file_bytes,
+      });
+      expect(extractCalls()).toHaveLength(1);
+      expect(append).toHaveBeenCalledTimes(1);
+      expect(append).toHaveBeenCalledWith('file', {
+        uri: pdfUri,
+        name: 'scan-1.pdf',
+        type: 'application/pdf',
+      });
+      expect(mockDeleteCachedFile).toHaveBeenCalledWith(pdfUri);
+      expect(result.current.scanNotice).toBeNull();
+      append.mockRestore();
+    });
+
+    it('given a skipped page, when the handler returns no banner, then the notice stays until reset', async () => {
+      mockCaptureScan.mockResolvedValue(pdfResult());
+      mockRoutes(
+        () => json({ fields, limits: sixPageLimits }),
+        () => json(sixPageLimits)
+      );
+      const { result } = renderHook(() =>
+        useDocumentExtraction({ onFieldsExtracted: () => null, blocked: false })
+      );
+      await waitFor(() => {
+        expect(result.current.limits).not.toBeNull();
+      });
+
+      await act(async () => {
+        await result.current.scanDocument();
+      });
+
+      expect(result.current.feedback).toBeNull();
+      expect(result.current.scanNotice).toBe(
+        'Only the first 5 pages were sent. 1 page was not sent.'
+      );
+      act(() => {
+        result.current.reset();
+      });
+      expect(result.current.scanNotice).toBeNull();
+    });
+
+    it('given a notice, when the next extraction starts, then the notice clears', async () => {
+      mockCaptureScan.mockResolvedValue(pdfResult({ skippedPageCount: 2 }));
+      const { result } = await scanWithFivePageLimit();
+      expect(result.current.scanNotice).toBe(
+        'Only the first 5 pages were sent. 2 pages were not sent.'
+      );
+
+      await act(async () => {
+        await result.current.extractFromFile();
+      });
+
+      expect(result.current.scanNotice).toBeNull();
+    });
+
+    it('given a PDF over the size limit, when scanned, then it sends no request and shows no notice', async () => {
+      mockCaptureScan.mockResolvedValue(pdfResult({ size: limits.max_file_bytes + 1 }));
+
+      const { result } = await scanWithFivePageLimit();
+
+      expect(extractCalls()).toHaveLength(0);
+      expect(result.current.feedback?.message).toBe('The scan is larger than 10 MB.');
+      expect(result.current.scanNotice).toBeNull();
+      expect(result.current.busy).toBe(false);
+      expect(mockDeleteCachedFile).toHaveBeenCalledWith(pdfUri);
+    });
+
+    it('given the scan cannot be built, when scanned, then it shows an error and sends no request', async () => {
+      mockCaptureScan.mockResolvedValue({ status: 'failed' });
+
+      const { result } = await scanWithFivePageLimit();
+
+      expect(result.current.feedback).toEqual({
+        tone: 'error',
+        message: 'The scan could not be prepared. Try again.',
+      });
+      expect(extractCalls()).toHaveLength(0);
+      expect(result.current.busy).toBe(false);
+      expect(result.current.extracting).toBe(false);
+    });
+
+    it('given a capture in progress, then the hook is busy, and a cancel clears it', async () => {
+      let cancel!: () => void;
+      mockCaptureScan.mockReturnValue(
+        new Promise((r) => {
+          cancel = () => r({ status: 'canceled' });
+        })
+      );
+      const { result } = await renderLoaded();
+      let run!: Promise<void>;
+      act(() => {
+        run = result.current.scanDocument();
+      });
+      expect(result.current.busy).toBe(true);
+      expect(result.current.activeSource).toBe('scan');
+
+      await act(async () => {
+        cancel();
+        await run;
+      });
+
+      expect(result.current.busy).toBe(false);
+      expect(result.current.activeSource).toBeNull();
+    });
+
+    it('given unknown limits, when scanned, then it asks for all pages', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      mockRoutes(
+        () => json({ fields, limits }),
+        () => new Response('error', { status: 500 })
+      );
+      const { result } = renderExtraction();
+
+      await act(async () => {
+        await result.current.scanDocument();
+      });
+
+      expect(mockCaptureScan).toHaveBeenCalledWith({ maxPages: null, maxFileBytes: null });
+    });
   });
 
   describe('extract file cleanup', () => {

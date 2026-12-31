@@ -8,7 +8,7 @@ export type PageScanResult =
   | { status: 'unavailable' };
 
 // Opens the system document scanner, which finds, crops, and straightens each page.
-export async function scanPages(maxPages: number): Promise<PageScanResult> {
+export async function scanPages(maxPages: number | null): Promise<PageScanResult> {
   // Expo Go has no native scanner. The package throws at import then, and Metro reports
   // a module load error as fatal, also inside a try. So ask for the native module first.
   if (!TurboModuleRegistry.get('DocumentScanner')) return { status: 'unavailable' };
@@ -20,7 +20,8 @@ export async function scanPages(maxPages: number): Promise<PageScanResult> {
     );
     const response = await DocumentScanner.scanDocument({
       croppedImageQuality: SCAN_JPEG_QUALITY * 100,
-      maxNumDocuments: maxPages,
+      // With no value, the native module sets no page limit.
+      ...(maxPages === null ? {} : { maxNumDocuments: maxPages }),
       responseType: ResponseType.ImageFilePath,
     });
     const paths = response.scannedImages ?? [];

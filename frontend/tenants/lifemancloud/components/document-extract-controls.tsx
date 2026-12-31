@@ -37,6 +37,11 @@ export function DocumentExtractControls({ extraction, disabled }: DocumentExtrac
           fontSize: 14,
           color: palette.icon,
         },
+        scanNotice: {
+          fontSize: 14,
+          color: palette.text,
+          marginBottom: 8,
+        },
       }),
     [palette]
   );
@@ -81,6 +86,11 @@ export function DocumentExtractControls({ extraction, disabled }: DocumentExtrac
             testID={`extract-feedback-${feedback.tone}`}
           />
         </View>
+      ) : null}
+      {extraction.scanNotice ? (
+        <Text style={styles.scanNotice} testID="extract-scan-notice">
+          {extraction.scanNotice}
+        </Text>
       ) : null}
     </>
   );
