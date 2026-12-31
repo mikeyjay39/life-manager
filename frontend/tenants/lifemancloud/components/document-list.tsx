@@ -38,9 +38,11 @@ import type { ProtonPreviewResult } from '@/lib/proton-drive/types';
 import DocumentGrid, { DOCUMENT_GRID_WIDTH } from './document-grid';
 import DocumentProtonPreview from './document-proton-preview';
 import { formatDisplayDate as formatLocaleDisplayDate } from '@/lib/format/display';
+import { DocumentAlertsControl } from './document-alerts-control';
 import { DocumentExtractControls } from './document-extract-controls';
 import { ExtractionOverwriteModal } from './extraction-overwrite-modal';
 import { useDocumentExtraction } from './use-document-extraction';
+import { useDocumentAlerts } from './use-document-alerts';
 import { usePickedFile } from './use-picked-file';
 import {
   applyExtractionOverwrites,
@@ -126,7 +128,16 @@ export default function DocumentList({
   const [deleteDialogVisible, setDeleteDialogVisible] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [overwriteProposal, setOverwriteProposal] = useState<ExtractionOverwrite[] | null>(null);
+  const [clearDateDialogVisible, setClearDateDialogVisible] = useState(false);
+  const [alertsDialogVisible, setAlertsDialogVisible] = useState(false);
   const { feedback, showSuccess, showError, dismiss, clearError } = useManagerFeedback();
+  const alerts = useDocumentAlerts({
+    documentId: selected?.id ?? null,
+    expireDate: selected?.expire_date ?? null,
+  });
+  /** Also true while the state is not known, so that no reminder is lost without a question. */
+  const mayHaveReminders = alerts.status !== 'ready' || alerts.busy || alerts.enabled;
+  const remindersKnownOn = alerts.status === 'ready' && alerts.enabled;
   // The extract merge runs after an await, so it reads the latest values here.
   const editValuesRef = useRef<DocumentFormInput>({
     title: '',
@@ -450,6 +461,7 @@ export default function DocumentList({
     setDeleteDialogVisible(false);
     setDeleting(false);
     setOverwriteProposal(null);
+    setClearDateDialogVisible(false);
     dismiss();
     resetExtraction();
   }, [dismiss, resetExtraction]);
@@ -460,9 +472,13 @@ export default function DocumentList({
     closeModal();
   }, [saving, closeModal]);
 
-  // Skip while ConfirmDialog owns Escape (delete confirm).
+  // Skip while a dialog owns Escape.
   useWebEscapeClose(
-    selected !== null && !deleteDialogVisible && overwriteProposal === null,
+    selected !== null &&
+      !deleteDialogVisible &&
+      !clearDateDialogVisible &&
+      !alertsDialogVisible &&
+      overwriteProposal === null,
     requestClose
   );
 
@@ -680,40 +696,102 @@ export default function DocumentList({
     }
   };
 
+  /** Gives the values to save, or `null` after it shows why it cannot save. */
+  const validateEdit = () => {
+    if (!token || !selected) {
+      showError('No authentication token available.');
+      return null;
+    }
+    if (!editTitle.trim() || !editContent.trim()) {
+      showError('Please enter a title and content.');
+      return null;
+    }
+    if (isWeb && pickedFile && !protonSession) {
+      showError('Connect Proton Drive before uploading a file on web.');
+      return null;
+    }
+
+    const issuedDate = parseOptionalDateInput(editIssuedDateInput);
+    if (!issuedDate.ok) {
+      showError('Issue date must be in YYYY-MM-DD format.');
+      return null;
+    }
+    const expireDate = parseOptionalDateInput(editExpireDateInput);
+    if (!expireDate.ok) {
+      showError('Expire date must be in YYYY-MM-DD format.');
+      return null;
+    }
+
+    return {
+      token,
+      document: selected,
+      tags: parseTags(editTagsInput),
+      issuedDate: issuedDate.value,
+      expireDate: expireDate.value,
+    };
+  };
+
+  /**
+   * Asks before a save that deletes reminders. It asks at Save and not on a field
+   * change, because a web date input is empty while the user edits one part of it.
+   *
+   * ```text
+   * User -> DocumentList : Save
+   * DocumentList -> DocumentList : validateEdit
+   * alt invalid
+   *   DocumentList --> User : error banner
+   * else expiry date cleared and the Document may have reminders
+   *   DocumentList -> ConfirmDialog : show
+   *   alt Confirm
+   *     DocumentList -> API : saveEdit
+   *   else Cancel
+   *     DocumentList -> DocumentList : restore the saved expiry date (no request)
+   *   end
+   * else
+   *   DocumentList -> API : saveEdit
+   * end
+   * ```
+   */
+  const handleSave = async () => {
+    clearError();
+    extraction.discardScan();
+    const edit = validateEdit();
+    if (!edit) {
+      return;
+    }
+    if (edit.expireDate === null && edit.document.expire_date && mayHaveReminders) {
+      setClearDateDialogVisible(true);
+      return;
+    }
+    await saveEdit(edit);
+  };
+
+  const confirmClearDate = () => {
+    setClearDateDialogVisible(false);
+    const edit = validateEdit();
+    if (edit) {
+      void saveEdit(edit);
+    }
+  };
+
+  const cancelClearDate = () => {
+    setClearDateDialogVisible(false);
+    setEditExpireDateInput(formatIsoDateForInput(selected?.expire_date));
+  };
+
   /**
    * Saves document edits via one of three API paths:
    *   web + new file + Proton  -> PUT /documents/json/{id} (after Proton upload)
    *   new file (native)        -> PUT /documents/{id} multipart
    *   metadata only            -> PUT /documents/json/{id}
    */
-  const handleSave = async () => {
-    clearError();
-    extraction.discardScan();
-    if (!token || !selected) {
-      showError('No authentication token available.');
-      return;
-    }
-    if (!editTitle.trim() || !editContent.trim()) {
-      showError('Please enter a title and content.');
-      return;
-    }
-    if (isWeb && pickedFile && !protonSession) {
-      showError('Connect Proton Drive before uploading a file on web.');
-      return;
-    }
-
-    const tags = parseTags(editTagsInput);
-    const issuedDate = parseOptionalDateInput(editIssuedDateInput);
-    if (!issuedDate.ok) {
-      showError('Issue date must be in YYYY-MM-DD format.');
-      return;
-    }
-    const expireDate = parseOptionalDateInput(editExpireDateInput);
-    if (!expireDate.ok) {
-      showError('Expire date must be in YYYY-MM-DD format.');
-      return;
-    }
-
+  const saveEdit = async ({
+    token,
+    document,
+    tags,
+    issuedDate,
+    expireDate,
+  }: NonNullable<ReturnType<typeof validateEdit>>) => {
     setSaving(true);
     try {
       let response: Response;
@@ -726,8 +804,8 @@ export default function DocumentList({
           title: editTitle.trim(),
           content: editContent.trim(),
           tags,
-          issued_date: issuedDate.value,
-          expire_date: expireDate.value,
+          issued_date: issuedDate,
+          expire_date: expireDate,
           storage: {
             provider: storage.provider,
             share_id: storage.shareId,
@@ -737,7 +815,7 @@ export default function DocumentList({
           },
         };
 
-        response = await apiFetch(`/documents/json/${selected.id}`, {
+        response = await apiFetch(`/documents/json/${document.id}`, {
           method: 'PUT',
           headers: {
             Authorization: `Bearer ${token}`,
@@ -751,8 +829,8 @@ export default function DocumentList({
           title: editTitle.trim(),
           content: editContent.trim(),
           tags,
-          issued_date: issuedDate.value,
-          expire_date: expireDate.value,
+          issued_date: issuedDate,
+          expire_date: expireDate,
           storage: null,
         };
         const formData = new FormData();
@@ -767,7 +845,7 @@ export default function DocumentList({
           } as any);
         }
 
-        response = await apiFetch(`/documents/${selected.id}`, {
+        response = await apiFetch(`/documents/${document.id}`, {
           method: 'PUT',
           headers: {
             Authorization: `Bearer ${token}`,
@@ -780,12 +858,12 @@ export default function DocumentList({
           title: editTitle.trim(),
           content: editContent.trim(),
           tags,
-          issued_date: issuedDate.value,
-          expire_date: expireDate.value,
+          issued_date: issuedDate,
+          expire_date: expireDate,
           storage: null,
         };
 
-        response = await apiFetch(`/documents/json/${selected.id}`, {
+        response = await apiFetch(`/documents/json/${document.id}`, {
           method: 'PUT',
           headers: {
             Authorization: `Bearer ${token}`,
@@ -1041,6 +1119,16 @@ export default function DocumentList({
                     <Text style={styles.metaLabel}>Expires: </Text>
                     {formatDisplayDate(selected?.expire_date)}
                   </Text>
+                  {selected ? (
+                    <DocumentAlertsControl
+                      key={selected.id}
+                      alerts={alerts}
+                      hasExpireDate={Boolean(selected.expire_date)}
+                      onSuccess={showSuccess}
+                      onError={showError}
+                      onDialogVisibleChange={setAlertsDialogVisible}
+                    />
+                  ) : null}
                   {selected?.storage?.provider === 'proton_drive' ? (
                     <DocumentProtonPreview
                       storage={selected.storage}
@@ -1063,7 +1151,12 @@ export default function DocumentList({
                     variant="outline"
                     label={saving ? 'Saving…' : 'Save'}
                     onPress={() => void handleSave()}
-                    disabled={saving || extraction.extracting || overwriteProposal !== null}
+                    disabled={
+                      saving ||
+                      extraction.extracting ||
+                      overwriteProposal !== null ||
+                      clearDateDialogVisible
+                    }
                     accessibilityLabel="Save document"
                     style={styles.modalActionButton}
                     labelStyle={styles.modalActionText}
@@ -1140,6 +1233,18 @@ export default function DocumentList({
           overwrites={overwriteProposal ?? []}
           onConfirm={confirmOverwrites}
           onCancel={cancelOverwrites}
+        />
+        <ConfirmDialog
+          visible={clearDateDialogVisible}
+          title="Clear the expiry date?"
+          message={
+            remindersKnownOn
+              ? 'The reminders of this document will be deleted.'
+              : 'Any reminders of this document will be deleted.'
+          }
+          destructive
+          onConfirm={confirmClearDate}
+          onCancel={cancelClearDate}
         />
       </Modal>
       <ConfirmDialog

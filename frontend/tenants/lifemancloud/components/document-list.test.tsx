@@ -11,6 +11,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { deleteCachedFile } from '@/lib/cached-file';
 import { captureScan, isScanAvailable } from '@/lib/document-scan';
 import * as loadProton from '@/lib/proton-drive/load-proton.web';
+import { alertsResponse } from './document-alerts-test-utils';
 
 vi.mock('@react-native-community/datetimepicker', async () => {
   const ReactLib = await import('react');
@@ -1717,4 +1718,174 @@ describe('DocumentList edit form overwrite modal', () => {
       Object.defineProperty(Platform, 'OS', { configurable: true, get: () => originalOs });
     }
   });
+});
+
+describe('DocumentList reminders', () => {
+  const datedDoc = {
+    id: 'doc-1',
+    title: 'Passport',
+    content: 'Body text',
+    tags: [],
+    created_at: '2026-07-11T00:00:00',
+    issued_date: null,
+    expire_date: '2030-01-01T00:00:00',
+  };
+  const CLEAR_TITLE = 'Clear the expiry date?';
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockUseAuth.mockReturnValue(defaultAuth());
+    mockUseProtonConnect.mockReturnValue({
+      session: null,
+      isSupported: false,
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+      isConnecting: false,
+    });
+    mockIsScanAvailable.mockReturnValue(true);
+    mockApiRoutes({
+      other: () => new Response(JSON.stringify({ ...datedDoc, expire_date: null })),
+    });
+  });
+
+  /** Routes `authenticatedFetch` by path: the list and the alerts of the Document. */
+  function mockDocumentAndAlerts(alerts: () => Response) {
+    mockAuthenticatedFetch.mockImplementation(async (path) =>
+      path.endsWith('/alerts') ? alerts() : new Response(JSON.stringify([datedDoc]))
+    );
+  }
+
+  async function openDocument(alerts: () => Response = () => alertsResponse([90, 7])) {
+    mockDocumentAndAlerts(alerts);
+    renderDocumentList();
+    await waitFor(() => {
+      expect(screen.getByText('Passport')).toBeTruthy();
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText('Open document Passport'));
+    });
+  }
+
+  async function saveWithClearedDate() {
+    fireEvent.press(screen.getByLabelText('Edit document'));
+    fireEvent.press(screen.getByLabelText('Clear Expire date'));
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText('Save document'));
+    });
+  }
+
+  function alertSwitch() {
+    return screen.getByLabelText('Remind me before it expires');
+  }
+
+  function withWebKeyboard(run: (pressEscape: () => Promise<void>) => Promise<void>) {
+    return async () => {
+      const originalOs = Platform.OS;
+      const listeners = new Set<(event: { key: string; preventDefault: () => void }) => void>();
+      mockWebPlatform();
+      vi.stubGlobal('window', {
+        ...window,
+        addEventListener: (_type: string, handler: never) => listeners.add(handler),
+        removeEventListener: (_type: string, handler: never) => listeners.delete(handler),
+      });
+      try {
+        await run(async () => {
+          await act(async () => {
+            [...listeners].forEach((handler) =>
+              handler({ key: 'Escape', preventDefault: vi.fn() })
+            );
+          });
+        });
+      } finally {
+        vi.unstubAllGlobals();
+        Object.defineProperty(Platform, 'OS', { configurable: true, get: () => originalOs });
+      }
+    };
+  }
+
+  it('given a Document with an expiry date when opened then its reminders show', async () => {
+    await openDocument();
+
+    expect(screen.getByText('90 days')).toBeTruthy();
+    expect(alertSwitch().props.value).toBe(true);
+  });
+
+  it('given alerts on when the date is cleared and confirmed then it saves and the switch is off', async () => {
+    await openDocument();
+    await saveWithClearedDate();
+    expect(screen.getByText(CLEAR_TITLE)).toBeTruthy();
+    expect(screen.getByText('The reminders of this document will be deleted.')).toBeTruthy();
+    expect(saveCalls()).toHaveLength(0);
+
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText('Confirm'));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Edit document')).toBeTruthy();
+    });
+    expect(JSON.parse(String(saveCalls()[0][1]?.body)).expire_date).toBeNull();
+    expect(alertSwitch().props.value).toBe(false);
+    expect(alertSwitch().props.disabled).toBe(true);
+  });
+
+  it('given the clear dialog when canceled then no request goes out and the date is back', async () => {
+    await openDocument();
+    await saveWithClearedDate();
+    const requestsBefore = mockAuthenticatedFetch.mock.calls.length;
+
+    fireEvent.press(screen.getByLabelText('Cancel'));
+
+    expect(screen.queryByText(CLEAR_TITLE)).toBeNull();
+    expect(screen.getByLabelText('Clear Expire date')).toBeTruthy();
+    expect(saveCalls()).toHaveLength(0);
+    expect(mockAuthenticatedFetch.mock.calls).toHaveLength(requestsBefore);
+    fireEvent.press(screen.getByLabelText('Cancel edit'));
+    expect(alertSwitch().props.value).toBe(true);
+  });
+
+  it('given alerts off when the date is cleared then it saves without a dialog', async () => {
+    await openDocument(() => alertsResponse([]));
+
+    await saveWithClearedDate();
+
+    expect(screen.queryByText(CLEAR_TITLE)).toBeNull();
+    expect(saveCalls()).toHaveLength(1);
+  });
+
+  it('given reminders that did not load when the date is cleared then it asks', async () => {
+    await openDocument(() => new Response('boom', { status: 500 }));
+
+    await saveWithClearedDate();
+
+    expect(screen.getByText('Any reminders of this document will be deleted.')).toBeTruthy();
+    expect(saveCalls()).toHaveLength(0);
+  });
+
+  it(
+    'given the clear dialog when Escape is pressed then the Document stays open',
+    withWebKeyboard(async (pressEscape) => {
+      await openDocument();
+      await saveWithClearedDate();
+
+      await pressEscape();
+
+      expect(screen.queryByText(CLEAR_TITLE)).toBeNull();
+      expect(screen.getByText('Edit document')).toBeTruthy();
+    })
+  );
+
+  it(
+    'given the last reminder dialog when Escape is pressed then the Document stays open',
+    withWebKeyboard(async (pressEscape) => {
+      await openDocument(() => alertsResponse([7]));
+      fireEvent.press(screen.getByLabelText('Remove 7-day reminder'));
+
+      await pressEscape();
+
+      expect(screen.queryByText('Turn off reminders?')).toBeNull();
+      expect(screen.getByText('7 days')).toBeTruthy();
+    })
+  );
 });
