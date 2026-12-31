@@ -193,6 +193,7 @@ For manager lists and read-only detail views, prefer `lib/format/display.ts` —
 
 - Base URL and device notes: [../docs/agents/api.md](../docs/agents/api.md)
 - Native APK builds use `eas.json`. Each tenant has exactly one APK profile: `production-apk` (`lifemancloud`) and `test-tenant-apk` (`test-tenant`). Keep the full prod origin of the tenant there, not an empty URL. `eas-config.test.ts` guards this.
+- The `development` profile in `eas.json` makes an Android development build for tenant `lifemancloud`. It is not an APK profile. `EXPO_PUBLIC_DEV_BUILD=true` gives it the identity `Lifemancloud Dev` (`com.lifemancloud.dev`, scheme `lifemancloud-dev`). Never set the flag in an APK profile. Only this build keeps the `expo-dev-client` link scheme. `eas-config.test.ts` and `app.config.test.ts` guard this. See [Test on a phone (development build)](../docs/development_faq.md#test-on-a-phone-development-build).
 - Each package id has its own keystore. The owner must back up each one. See [Build an Android APK](../docs/development_faq.md#build-an-android-apk-production).
 - The root `.easignore` controls the EAS upload. `eas-upload.test.ts` guards it against secret files.
 - Agents must never run a command that uploads to Expo or EAS (`eas build`, `eas update`, `eas submit`, `eas env:push`, `eas secret`, `expo publish`).
