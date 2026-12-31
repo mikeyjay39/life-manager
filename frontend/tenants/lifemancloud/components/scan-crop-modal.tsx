@@ -99,6 +99,8 @@ function CropEditor({ session, onDecide }: CropEditorProps) {
           <>
             <Image
               source={{ uri: photo.uri }}
+              // The default is a disk cache. It would keep a copy that the scan cleanup misses.
+              cachePolicy="none"
               style={[styles.absolute, photoRect]}
               accessibilityLabel="Photo of the document"
               testID="scan-crop-image"

@@ -86,6 +86,13 @@ describe('ScanCropModal', () => {
     });
   });
 
+  it('given a photo, then the image does not keep a cached copy', () => {
+    renderCrop();
+    layoutStage();
+
+    expect(screen.getByTestId('scan-crop-image').props.cachePolicy).toBe('none');
+  });
+
   it('given the first rectangle, when the user confirms, then there is no region', () => {
     const { onDecide } = renderCrop();
     layoutStage();
