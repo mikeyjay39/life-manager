@@ -1,8 +1,11 @@
 import appJson from './app.json';
 import easJson from './eas.json';
+import { getRegisteredTenantMetas, getTenantMetaById } from '@/lib/tenant/registry';
 import { lifemancloudTenantMeta } from '@/tenants/lifemancloud/meta';
+import { testTenantMeta } from '@/tenants/test-tenant/meta';
 
 const productionApk = easJson.build['production-apk'];
+const testTenantApk = easJson.build['test-tenant-apk'];
 
 describe('eas.json production-apk profile', () => {
   it('builds an APK', () => {
@@ -30,6 +33,87 @@ describe('eas.json production-apk profile', () => {
     // When the tenant is read
     // Then it equals the tenant meta id
     expect(productionApk.env.EXPO_PUBLIC_TENANT).toBe(lifemancloudTenantMeta.id);
+  });
+});
+
+describe('eas.json test-tenant-apk profile', () => {
+  it('builds an APK for the test tenant', () => {
+    // Given the test-tenant-apk profile
+    // When its values are read
+    // Then they are the exact build type and env
+    expect(testTenantApk).toEqual({
+      android: { buildType: 'apk' },
+      env: {
+        EXPO_PUBLIC_API_BASE_URL: 'https://test-tenant.jeszenka.com',
+        EXPO_PUBLIC_TENANT: testTenantMeta.id,
+      },
+    });
+  });
+
+  it('gives the test tenant API v1 base', () => {
+    // Given the test-tenant-apk origin
+    const origin = testTenantApk.env.EXPO_PUBLIC_API_BASE_URL;
+
+    // When the tenant API prefix is added
+    // Then it is the prod API v1 base of the test tenant
+    expect(`${origin}${testTenantMeta.apiV1Prefix}`).toBe(
+      'https://test-tenant.jeszenka.com/test-tenant/api/v1'
+    );
+  });
+});
+
+describe.each(Object.entries(easJson.build))('eas.json %s profile rules', (_name, profile) => {
+  const tenant = getTenantMetaById(profile.env.EXPO_PUBLIC_TENANT);
+  const apiBaseUrl = profile.env.EXPO_PUBLIC_API_BASE_URL;
+
+  it('builds an APK', () => {
+    // Given the profile
+    // When the build type is read
+    // Then it is apk
+    expect(profile.android.buildType).toBe('apk');
+  });
+
+  it('uses a registered tenant', () => {
+    // Given the profile env
+    // When the tenant is found in the registry
+    // Then it exists
+    expect(tenant).toBeDefined();
+  });
+
+  it('uses a full https origin of that tenant', () => {
+    // Given the API base URL
+    // When it is parsed
+    const url = new URL(apiBaseUrl);
+
+    // Then it is an https origin with no path or trailing slash
+    expect(url.protocol).toBe('https:');
+    expect(apiBaseUrl).toBe(url.origin);
+    // And the hostname belongs to the tenant
+    expect(tenant?.hostnames).toContain(url.hostname);
+  });
+
+  it('has only public env keys', () => {
+    // Given the profile env. eas.json is in git, so it must not hold secrets.
+    // When the keys are read
+    // Then each one is public
+    expect(Object.keys(profile.env).filter((key) => !key.startsWith('EXPO_PUBLIC_'))).toEqual([]);
+  });
+});
+
+describe('eas.json tenant coverage', () => {
+  it('has exactly one APK profile for each registered tenant', () => {
+    // Given the profiles and the tenant registry
+    // When the tenant ids are compared
+    const profileTenants = Object.values(easJson.build).map(
+      (profile) => profile.env.EXPO_PUBLIC_TENANT
+    );
+
+    // Then they are the same, with no duplicate
+    expect(profileTenants.sort()).toEqual(
+      getRegisteredTenantMetas()
+        .map((meta) => meta.id)
+        .sort()
+    );
   });
 });
 

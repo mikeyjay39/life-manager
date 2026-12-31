@@ -158,15 +158,24 @@ The script points Metro and the API at your LAN IP address. The browser on `loca
 
 ## Build an Android APK (production)
 
-Build a standalone APK. It uses the prod backend `https://lifemancloud.com` and tenant `lifemancloud`. It needs no Expo Go and no dev server.
+Build a standalone APK. It uses the prod backend of one tenant. It needs no Expo Go and no dev server.
+
+Each tenant has exactly one APK profile:
+
+| Tenant | Profile | App name | Package id | API origin |
+|---|---|---|---|---|
+| `lifemancloud` | `production-apk` | Lifemancloud | `com.lifemancloud` | `https://lifemancloud.com` |
+| `test-tenant` | `test-tenant-apk` | Test Tenant | `com.lifemancloud.testtenant` | `https://test-tenant.jeszenka.com` |
 
 Config:
 
-- Profile `production-apk` in `frontend/eas.json`.
+- The profiles are in `frontend/eas.json`.
 - `frontend/app-variants.json` is the variant list. It has the app name, scheme, Android package id, icons, splash image, and camera text of each tenant.
 - `frontend/app.config.ts` selects the variant with `EXPO_PUBLIC_TENANT`. It ignores spaces around the value. An empty or missing value selects `lifemancloud`.
 - An unknown tenant id stops the config with an error. The error names the id and the known tenant ids.
-- The package id of `lifemancloud` is `com.lifemancloud`. Do not change it after a Play Store release.
+- All tenants are in the bundle of each APK. The profile selects the active tenant.
+- All tenants use one EAS project and one Expo slug.
+- Do not change a package id after a release. Android installs a new package id as a different app.
 - A native build needs the full origin in `EXPO_PUBLIC_API_BASE_URL`. An empty value works only on web behind the gateway.
 - `frontend/eas-config.test.ts` and `frontend/app.config.test.ts` guard these values.
 - `.easignore` limits the EAS upload to `frontend/`. It also excludes env, key, cert, and keystore files, and `certs/` folders. Keep it. Without it, EAS uploads the decrypted env files.
@@ -178,15 +187,27 @@ Config:
 
 The build runs on Expo servers. You do not need Java or the Android SDK.
 
-1. Create a free Expo account. The free plan has a monthly build limit.
+1. Create a free Expo account. The free plan has a monthly build limit. Each tenant APK uses one build.
 2. Go to the frontend folder: `cd frontend`.
 3. Install the dependencies: `npm ci`.
 4. Log in: `npx eas-cli login`.
-5. Start the build: `npx eas-cli build --platform android --profile production-apk`.
-6. On the first build, answer yes when eas-cli asks to generate a new Android keystore.
-7. Wait for the build. Copy the APK download link.
+5. Start the build of one tenant: `npx eas-cli build --platform android --profile <profile>`.
+   - Lifemancloud: `npx eas-cli build --platform android --profile production-apk`.
+   - Test Tenant: `npx eas-cli build --platform android --profile test-tenant-apk`.
+6. On the first build of a new package id, eas-cli asks to generate a new Android keystore. Answer yes.
+7. Back up the new keystore.
+8. Wait for the build. Copy the APK download link.
 
-EAS stores the keystore. Updates must use the same key, so keep a backup: `npx eas-cli credentials`.
+### Keystores
+
+Each package id has its own keystore. EAS stores the keystores. An update must use the same keystore as the installed app.
+
+The owner must back up **each** keystore:
+
+1. Run `npx eas-cli credentials`.
+2. Select Android, then the profile of the tenant.
+3. Download the keystore and its passwords.
+4. Keep the backup out of the repo.
 
 The EAS project id is in `expo.extra.eas.projectId` in `frontend/app.json`. If you use a different Expo account, replace it.
 
@@ -207,10 +228,28 @@ Neither option is tested.
 
 ### Checks
 
+For each APK:
+
 - Log in against prod.
-- Confirm that the tenant is `lifemancloud`.
-- Scan a document with the camera. The permission text comes from the `expo-image-picker` plugin.
+- Confirm that the tenant is the tenant of the profile.
 - Confirm that requests succeed. Native requests send no browser `Origin`, so CORS does not apply.
+
+For `lifemancloud`, also scan a document with the camera. The permission text comes from the `expo-image-picker` plugin.
+
+For `test-tenant`, also do these checks:
+
+- Confirm that requests go to `https://test-tenant.jeszenka.com/test-tenant/api/v1`.
+- Confirm that no Terms step shows.
+
+For two apps on one phone, install both APKs. Then confirm that both apps are there with different names.
+
+### Add an APK for a new tenant
+
+1. Add an item in `frontend/app-variants.json`. Use a unique package id and a unique scheme.
+2. Add a profile in `frontend/eas.json`.
+3. In `frontend/`, run `npm run test:run`.
+4. Check the config: `EXPO_PUBLIC_TENANT=<id> npx expo config --type public`.
+5. The owner builds the APK and backs up the new keystore.
 
 Out of scope: Play Store release (AAB, signing key, listing) and iOS builds.
 

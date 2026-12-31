@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import appConfig from './app.config';
 import appVariants from './app-variants.json';
 import appJson from './app.json';
+import easJson from './eas.json';
 import { getRegisteredTenantMetas } from '@/lib/tenant/registry';
 
 const readConfig = (tenant: string | undefined) => {
@@ -118,6 +119,27 @@ describe('app.config identity', () => {
 
     // Then the empty value stays
     expect(config.extra?.apiUrl).toBe('');
+  });
+});
+
+describe('eas.json profile identities', () => {
+  it('gives each profile its own app, so that Android can install them together', () => {
+    // Given the env of each profile
+    const configs = Object.values(easJson.build).map(({ env }) => {
+      Object.entries(env).forEach(([key, value]) => vi.stubEnv(key, value));
+      // When the Expo config is read
+      return appConfig();
+    });
+    expect(configs.length).toBeGreaterThan(1);
+
+    // Then the names, schemes, and package ids are different
+    for (const values of [
+      configs.map((config) => config.name),
+      configs.map((config) => config.scheme),
+      configs.map((config) => config.android?.package),
+    ]) {
+      expect(new Set(values).size).toBe(configs.length);
+    }
   });
 });
 
