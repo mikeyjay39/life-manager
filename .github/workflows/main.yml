@@ -79,6 +79,8 @@ jobs:
           filters: |
             frontend:
               - 'frontend/**'
+              - '.easignore'
+              - '.gitattributes'
               - '.github/workflows/main.yml'
             backend_unit:
               - 'backend/**'

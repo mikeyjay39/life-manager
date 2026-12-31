@@ -33,28 +33,7 @@ describe('eas.json production-apk profile', () => {
   });
 });
 
-describe('app.json names', () => {
-  it('shows the product name and uses the matching scheme', () => {
-    // Given app.json
-    // When the app name and the URL scheme are read
-    // Then they use Lifemancloud
-    expect(appJson.expo.name).toBe('Lifemancloud');
-    expect(appJson.expo.scheme).toBe('lifemancloud');
-  });
-
-  it('names Lifemancloud in the camera permission prompt', () => {
-    // Given app.json
-    // When the image picker options are read
-    const imagePicker = appJson.expo.plugins.find(
-      (plugin) => Array.isArray(plugin) && plugin[0] === 'expo-image-picker'
-    );
-
-    // Then the prompt uses Lifemancloud
-    expect(imagePicker?.[1]).toMatchObject({
-      cameraPermission: 'Allow Lifemancloud to use the camera to scan documents.',
-    });
-  });
-
+describe('product names', () => {
   it('shows Lifemancloud as the tenant name', () => {
     // Given the tenant meta
     // When the display name is read
@@ -67,14 +46,5 @@ describe('app.json names', () => {
     // When the slug is read
     // Then it uses the product name
     expect(appJson.expo.slug).toBe('lifemancloud');
-  });
-});
-
-describe('app.json android package', () => {
-  it('sets the package id', () => {
-    // Given app.json
-    // When the Android package is read
-    // Then it is the fixed id. The id cannot change after a Play Store release.
-    expect(appJson.expo.android.package).toBe('com.lifemancloud');
   });
 });

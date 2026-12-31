@@ -31,6 +31,8 @@ cd frontend && npm ci && npm run test:run
 npm run lint   # if frontend changed
 ```
 
+`frontend/eas-upload.test.ts` fails when a secret file can get into the EAS upload, so the CI `frontend` path filter also includes `.easignore` and `.gitattributes`.
+
 **Playwright e2e (top-level `e2e/`, CI job `e2e-tests`):** owns `@playwright/test` under `e2e/` (not Vitest). Boots **docker-dev** (`lifemancloud_dev` + `frontend_dev` only). Images build on the runner (or local host); do **not** pull ECR for e2e. Mail: `EMAIL_PROVIDER=capture` (`file` is an alias) with a unique `EMAIL_CAPTURE_DIR` under `backend/data/` — never Resend; not body-redacted `log`. Read verify/reset links from the captured `.eml` files. `APP_PUBLIC_BASE_URL` is the e2e frontend origin. Alloy/Grafana are optional and skipped. Unique `COMPOSE_PROJECT_NAME` / ports / capture path per run. Wait/retry on `GET /api/health` (`up` / `"up"`) and the frontend URL before tests.
 
 Chromium: run `npm run playwright:install` in `e2e/` (local and CI). Browsers are **not** committed in git.

@@ -163,10 +163,16 @@ Build a standalone APK. It uses the prod backend `https://lifemancloud.com` and 
 Config:
 
 - Profile `production-apk` in `frontend/eas.json`.
-- `android.package` is `com.lifemancloud` in `frontend/app.json`. Do not change it after a Play Store release.
+- `frontend/app-variants.json` is the variant list. It has the app name, scheme, Android package id, icons, splash image, and camera text of each tenant.
+- `frontend/app.config.ts` selects the variant with `EXPO_PUBLIC_TENANT`. It ignores spaces around the value. An empty or missing value selects `lifemancloud`.
+- An unknown tenant id stops the config with an error. The error names the id and the known tenant ids.
+- The package id of `lifemancloud` is `com.lifemancloud`. Do not change it after a Play Store release.
 - A native build needs the full origin in `EXPO_PUBLIC_API_BASE_URL`. An empty value works only on web behind the gateway.
-- `frontend/eas-config.test.ts` guards these values.
-- `.easignore` limits the EAS upload to `frontend/`. Keep it. Without it, EAS uploads the decrypted env files.
+- `frontend/eas-config.test.ts` and `frontend/app.config.test.ts` guard these values.
+- `.easignore` limits the EAS upload to `frontend/`. It also excludes env, key, cert, and keystore files, and `certs/` folders. Keep it. Without it, EAS uploads the decrypted env files.
+- `frontend/eas-upload.test.ts` guards the upload.
+- Do not add a second `.easignore`.
+- Do not set `EAS_NO_VCS` or `EAS_PROJECT_ROOT`. They change which files EAS uploads, and the test does not cover that.
 
 ### Build (EAS cloud)
 
