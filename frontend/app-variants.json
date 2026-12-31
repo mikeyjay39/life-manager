@@ -1,0 +1,32 @@
+[
+  {
+    "tenantId": "lifemancloud",
+    "name": "Lifemancloud",
+    "scheme": "lifemancloud",
+    "androidPackage": "com.lifemancloud",
+    "icon": "./assets/images/icon.png",
+    "androidAdaptiveIcon": {
+      "backgroundColor": "#56C4F5",
+      "foregroundImage": "./assets/images/android-icon-foreground.png",
+      "backgroundImage": "./assets/images/android-icon-background.png",
+      "monochromeImage": "./assets/images/android-icon-monochrome.png"
+    },
+    "splashImage": "./assets/images/splash-icon.png",
+    "cameraPermission": "Allow Lifemancloud to use the camera to scan documents."
+  },
+  {
+    "tenantId": "test-tenant",
+    "name": "Test Tenant",
+    "scheme": "testtenant",
+    "androidPackage": "com.lifemancloud.testtenant",
+    "icon": "./assets/images/icon.png",
+    "androidAdaptiveIcon": {
+      "backgroundColor": "#56C4F5",
+      "foregroundImage": "./assets/images/android-icon-foreground.png",
+      "backgroundImage": "./assets/images/android-icon-background.png",
+      "monochromeImage": "./assets/images/android-icon-monochrome.png"
+    },
+    "splashImage": "./assets/images/splash-icon.png",
+    "cameraPermission": "Allow Test Tenant to use the camera to scan documents."
+  }
+]

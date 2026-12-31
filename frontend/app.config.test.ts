@@ -1,0 +1,179 @@
+/// <reference types="node" />
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import appConfig from './app.config';
+import appVariants from './app-variants.json';
+import appJson from './app.json';
+import { getRegisteredTenantMetas } from '@/lib/tenant/registry';
+
+const readConfig = (tenant: string | undefined) => {
+  vi.stubEnv('EXPO_PUBLIC_TENANT', tenant);
+  return appConfig();
+};
+
+const findPlugins = (tenant: string | undefined, name: string) =>
+  (readConfig(tenant).plugins ?? []).filter(
+    (plugin) => (Array.isArray(plugin) ? plugin[0] : plugin) === name
+  );
+
+const pluginOptions = (tenant: string | undefined, name: string) => {
+  const [plugin] = findPlugins(tenant, name);
+  return Array.isArray(plugin) ? plugin[1] : undefined;
+};
+
+const SHARED_ADAPTIVE_ICON = {
+  backgroundColor: '#56C4F5',
+  foregroundImage: './assets/images/android-icon-foreground.png',
+  backgroundImage: './assets/images/android-icon-background.png',
+  monochromeImage: './assets/images/android-icon-monochrome.png',
+};
+
+const FRONTEND_ROOT = path.dirname(fileURLToPath(import.meta.url));
+const TENANT_VALUES = [undefined, 'lifemancloud', 'test-tenant'];
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe('app.config identity', () => {
+  it.each([undefined, '', '   ', 'lifemancloud'])(
+    'gives the Lifemancloud identity when the tenant is %j',
+    (tenant) => {
+      // Given EXPO_PUBLIC_TENANT
+      // When the Expo config is read
+      const config = readConfig(tenant);
+
+      // Then the identity is Lifemancloud
+      expect(config).toMatchObject({
+        name: 'Lifemancloud',
+        scheme: 'lifemancloud',
+        icon: './assets/images/icon.png',
+        android: { package: 'com.lifemancloud' },
+      });
+      expect(config.android?.adaptiveIcon).toEqual(SHARED_ADAPTIVE_ICON);
+      expect(pluginOptions(tenant, 'expo-splash-screen')).toMatchObject({
+        image: './assets/images/splash-icon.png',
+      });
+      expect(pluginOptions(tenant, 'expo-image-picker')).toMatchObject({
+        cameraPermission: 'Allow Lifemancloud to use the camera to scan documents.',
+      });
+    }
+  );
+
+  it('ignores spaces around the tenant id', () => {
+    // Given a tenant id with spaces
+    const tenant = ' test-tenant ';
+
+    // When the Expo config is read
+    const config = readConfig(tenant);
+
+    // Then the identity is Test Tenant
+    expect(config).toMatchObject({
+      name: 'Test Tenant',
+      scheme: 'testtenant',
+      android: { package: 'com.lifemancloud.testtenant' },
+      extra: { tenant: 'test-tenant' },
+    });
+    expect(pluginOptions(tenant, 'expo-image-picker')).toMatchObject({
+      cameraPermission: 'Allow Test Tenant to use the camera to scan documents.',
+    });
+  });
+
+  it('fails for an unknown tenant and names the known tenants', () => {
+    // Given an unknown tenant id
+    // When the Expo config is read
+    // Then the error names it and the known ids
+    expect(() => readConfig('nobody')).toThrow(/"nobody".*lifemancloud, test-tenant/);
+  });
+
+  it.each(TENANT_VALUES)('keeps the shared settings for tenant %j', (tenant) => {
+    // Given EXPO_PUBLIC_TENANT
+    // When the Expo config is read
+    const config = readConfig(tenant);
+
+    // Then the EAS project and the plugin options do not change
+    expect(config.slug).toBe('lifemancloud');
+    expect(config.extra?.eas.projectId).toBe(appJson.expo.extra.eas.projectId);
+    expect(config.android).toMatchObject({ edgeToEdgeEnabled: true });
+    expect(pluginOptions(tenant, 'expo-splash-screen')).toMatchObject({
+      imageWidth: 200,
+      resizeMode: 'contain',
+      dark: { backgroundColor: '#000000' },
+    });
+    expect(pluginOptions(tenant, 'expo-image-picker')).toMatchObject({
+      photosPermission: false,
+      microphonePermission: false,
+    });
+    expect(findPlugins(tenant, '@react-native-community/datetimepicker')).toHaveLength(1);
+  });
+
+  it('keeps an explicit empty API base URL', () => {
+    // Given an empty API base URL
+    vi.stubEnv('EXPO_PUBLIC_API_BASE_URL', '');
+
+    // When the Expo config is read
+    const config = appConfig();
+
+    // Then the empty value stays
+    expect(config.extra?.apiUrl).toBe('');
+  });
+});
+
+describe('app variant list', () => {
+  const tenants = getRegisteredTenantMetas();
+
+  it('has exactly one variant for each registered tenant', () => {
+    // Given the variant list and the tenant registry
+    // When the tenant ids are compared
+    // Then they are the same, with no duplicate
+    expect(appVariants.map((variant) => variant.tenantId).sort()).toEqual(
+      tenants.map((tenant) => tenant.id).sort()
+    );
+  });
+
+  it.each(['androidPackage', 'scheme'] as const)('has a unique %s for each variant', (field) => {
+    // Given the variant list
+    // When the values are collected
+    const values = appVariants.map((variant) => variant[field]);
+
+    // Then no value repeats
+    expect(new Set(values).size).toBe(values.length);
+  });
+
+  it('uses the tenant display name as the app name', () => {
+    for (const tenant of tenants) {
+      // Given a registered tenant
+      // When its variant is found
+      const variant = appVariants.find((item) => item.tenantId === tenant.id);
+
+      // Then the names are equal
+      expect(variant?.name).toBe(tenant.displayName);
+    }
+  });
+
+  it('points to image files that exist', () => {
+    // Given the image paths of all variants
+    const images = appVariants.flatMap(({ icon, splashImage, androidAdaptiveIcon }) => [
+      icon,
+      splashImage,
+      androidAdaptiveIcon.foregroundImage,
+      androidAdaptiveIcon.backgroundImage,
+      androidAdaptiveIcon.monochromeImage,
+    ]);
+
+    // When each path is checked
+    // Then the file exists
+    expect(images.filter((image) => !existsSync(path.join(FRONTEND_ROOT, image)))).toEqual([]);
+  });
+
+  it('is loaded without the @/ path alias', () => {
+    // Given app.config.ts. Expo cannot resolve the alias, but Vitest can.
+    const source = readFileSync(path.join(FRONTEND_ROOT, 'app.config.ts'), 'utf8');
+
+    // When the imports are read
+    // Then none uses the alias
+    expect(source).not.toMatch(/from '@\//);
+  });
+});

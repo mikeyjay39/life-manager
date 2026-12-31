@@ -37,6 +37,8 @@ Use `@/` path alias (`tsconfig.json`).
 
 - Each tenant exports a `TenantModule` from `tenants/<id>/config.ts` (mirrors backend `TenantMount`).
 - Register hostnames and mount metadata in `lib/tenant/registry.ts`.
+- Each registered tenant also needs one item in `app-variants.json`. It sets the native app identity. `app.config.ts` selects the item with `EXPO_PUBLIC_TENANT`. `app.config.test.ts` guards the list.
+- Do not use the `@/` alias in `app.config.ts`. Expo cannot resolve it.
 - `TenantProvider` resolves the active tenant at bootstrap (hostname on web, env on native) and configures the API client prefix.
 - `useTenant()` exposes `tenant.displayName`, `tenant.screens.Home`, optional `tenant.screens.Documents`, optional `tenant.screens.Health`, optional `tenant.screens.Car`, and `tenant.apiV1Prefix`.
 - **Home** is the manager hub (icon tiles only). Document create/list/Proton live under **Document Manager** (`screens.Documents`), not on Home.
@@ -191,6 +193,8 @@ For manager lists and read-only detail views, prefer `lib/format/display.ts` —
 
 - Base URL and device notes: [../docs/agents/api.md](../docs/agents/api.md)
 - Native APK builds use the `production-apk` profile in `eas.json`. Keep the full prod origin there, not an empty URL. `eas-config.test.ts` guards it. See [Build an Android APK](../docs/development_faq.md#build-an-android-apk-production).
+- The root `.easignore` controls the EAS upload. `eas-upload.test.ts` guards it against secret files.
+- Agents must never run a command that uploads to Expo or EAS (`eas build`, `eas update`, `eas submit`, `eas env:push`, `eas secret`, `expo publish`).
 - `API_BASE_URL` — server origin (e.g. `http://localhost:3000` in dev, empty for same-origin prod)
 - Build API paths with `apiV1('/documents')` from `@/lib/api/client` — prefix comes from the active tenant via `configureApiClient`
 - Do not hard-code `/lifemancloud` or `/api/v1` in components
