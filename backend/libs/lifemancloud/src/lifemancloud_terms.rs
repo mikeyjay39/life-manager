@@ -128,8 +128,20 @@ mod tests {
     }
 
     #[test]
-    fn given_terms_file_when_reading_then_is_final() {
-        assert!(!given_terms().draft());
+    fn given_terms_file_when_reading_then_is_a_draft_for_owner_review() {
+        assert!(given_terms().draft());
+    }
+
+    #[test]
+    fn given_terms_file_when_reading_then_tells_about_scan_pages_and_crop() {
+        let terms = given_terms();
+
+        assert!(body_of(&terms, "AI and OCR use").contains(
+            "you take a photo of each page with the camera of your device. \
+             You can crop each photo on your device. \
+             The app sends the scanned pages to Cloudflare Workers AI, \
+             and then deletes them from your device."
+        ));
     }
 
     #[test]

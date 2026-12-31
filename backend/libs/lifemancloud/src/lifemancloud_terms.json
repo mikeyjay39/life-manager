@@ -1,8 +1,8 @@
 {
-  "version": "2026-12-29",
+  "version": "2026-12-31",
   "title": "Terms of Service",
-  "last_updated": "2026-12-29",
-  "draft": false,
+  "last_updated": "2026-12-31",
+  "draft": true,
   "sections": [
     {
       "heading": "Acceptance of the terms",
@@ -26,7 +26,7 @@
     },
     {
       "heading": "AI and OCR use",
-      "body": "When you use \"Extract From File\", the app sends the image or the PDF text to Cloudflare Workers AI. When you use \"Scan Document\", you take a photo with the camera of your device. The app sends that photo to Cloudflare Workers AI, and then deletes it from your device. Cloudflare does not train on this content and does not keep it. AI output can be wrong. You must check each field before you save."
+      "body": "When you use \"Extract From File\", the app sends the image or the PDF text to Cloudflare Workers AI. When you use \"Scan Document\", you take a photo of each page with the camera of your device. You can crop each photo on your device. The app sends the scanned pages to Cloudflare Workers AI, and then deletes them from your device. Cloudflare does not train on this content and does not keep it. AI output can be wrong. You must check each field before you save."
     },
     {
       "heading": "Third-party storage",
