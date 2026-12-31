@@ -85,7 +85,8 @@ test.describe('Document reminders', () => {
       // Escape cancels only the dialog. The Document and its edit form stay.
       await saveWithClearedDate(page);
       await screenshotProof(page, testInfo, 'document-alerts-clear-dialog.png');
-      await page.keyboard.press('Escape');
+      // A real key press has a gap between keydown and keyup.
+      await page.keyboard.press('Escape', { delay: 150 });
       await expect(page.getByText(CLEAR_TITLE)).toHaveCount(0);
       await expect(visibleLabel(page, 'Expire date')).toHaveValue(expireDate);
       await visibleLabel(page, 'Cancel edit').click();

@@ -1863,6 +1863,17 @@ describe('DocumentList reminders', () => {
     expect(saveCalls()).toHaveLength(0);
   });
 
+  // react-native-web calls onRequestClose on the Escape keyup. A dialog closes on the
+  // keydown, so the keyup would then close the Document.
+  it(
+    'given the web platform then the Document modal does not close itself on Escape',
+    withWebKeyboard(async () => {
+      await openDocument();
+
+      expect(screen.UNSAFE_getAllByType(Modal)[0].props.onRequestClose).toBeUndefined();
+    })
+  );
+
   it(
     'given the clear dialog when Escape is pressed then the Document stays open',
     withWebKeyboard(async (pressEscape) => {

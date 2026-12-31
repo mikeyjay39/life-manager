@@ -1003,7 +1003,9 @@ export default function DocumentList({
         visible={selected !== null}
         animationType="fade"
         transparent
-        onRequestClose={requestClose}
+        // Web uses useWebEscapeClose only. react-native-web calls this on the Escape keyup,
+        // after a dialog closed on the keydown, and that would close the Document too.
+        onRequestClose={isWeb ? undefined : requestClose}
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
