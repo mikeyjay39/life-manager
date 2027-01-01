@@ -10,7 +10,8 @@ use crate::domain::alert::lead_days::LeadDays;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RemoveLeadDayOutcome {
-    /// The Document has no Alert, or the Alert does not have the lead day.
+    /// The user has no Alert on the Document, or the Alert does not have the
+    /// lead day.
     NotFound,
     Removed(Alert),
     /// The lead day was the last one, so the Alert does not exist now.
@@ -36,10 +37,12 @@ pub trait DocumentAlertRepository: Send + Sync {
         lead_days: LeadDays,
     ) -> Result<Option<Alert>, Box<dyn Error>>;
 
-    /// Deletes the Alert when it has no lead day after the removal.
+    /// Deletes the Alert when it has no lead day after the removal. Changes
+    /// only an Alert of the user.
     async fn remove_lead_day(
         &self,
         document_id: &Uuid,
+        user_id: &Uuid,
         lead_days: LeadDays,
     ) -> Result<RemoveLeadDayOutcome, Box<dyn Error>>;
 
@@ -153,10 +156,14 @@ pub(crate) mod tests {
         async fn remove_lead_day(
             &self,
             document_id: &Uuid,
+            user_id: &Uuid,
             lead_days: LeadDays,
         ) -> Result<RemoveLeadDayOutcome, Box<dyn Error>> {
             let mut alerts = self.alerts.lock().await;
-            let Some(alert) = alerts.get_mut(document_id) else {
+            let Some(alert) = alerts
+                .get_mut(document_id)
+                .filter(|alert| alert.user_id == *user_id)
+            else {
                 return Ok(RemoveLeadDayOutcome::NotFound);
             };
             let mut rows = alert.lead_days().to_vec();

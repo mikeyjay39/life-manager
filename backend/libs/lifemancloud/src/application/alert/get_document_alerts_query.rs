@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use backend_utils::AppResult;
+use backend_utils::{AppError, AppResult};
 use uuid::Uuid;
 
 use crate::application::alert::alert_use_cases::AlertUseCases;
@@ -23,13 +23,20 @@ impl GetDocumentAlertsQuery {
 
     /// `None` when alerts are off for the Document.
     pub async fn execute(self) -> AppResult<Option<Alert>> {
-        self.use_cases
-            .load_owned_document(&self.document_id, &self.user_id)
-            .await?;
-        Ok(self
-            .use_cases
-            .document_alert_repository
-            .find_by_document(&self.document_id)
-            .await?)
+        let (document, alert) = tokio::join!(
+            self.use_cases
+                .load_owned_document(&self.document_id, &self.user_id),
+            // The error is converted here because `Box<dyn Error>` is not `Send`.
+            async {
+                self.use_cases
+                    .document_alert_repository
+                    .find_by_document(&self.document_id)
+                    .await
+                    .map_err(AppError::from)
+            },
+        );
+        // The owner check is first: use the Alert only after it passes.
+        document?;
+        alert
     }
 }

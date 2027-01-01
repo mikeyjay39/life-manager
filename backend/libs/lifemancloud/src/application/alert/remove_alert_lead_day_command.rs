@@ -32,13 +32,10 @@ impl RemoveAlertLeadDayCommand {
 
     /// `None` when the lead day was the last one and alerts are off now.
     pub async fn execute(self) -> AppResult<Option<Alert>> {
-        self.use_cases
-            .load_owned_document(&self.document_id, &self.user_id)
-            .await?;
         match self
             .use_cases
             .document_alert_repository
-            .remove_lead_day(&self.document_id, self.lead_days)
+            .remove_lead_day(&self.document_id, &self.user_id, self.lead_days)
             .await?
         {
             RemoveLeadDayOutcome::NotFound => Err(AppError::NotFound),

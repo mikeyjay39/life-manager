@@ -92,13 +92,28 @@ fn add_lead_day_of_document(
     load_alert(conn, &alert_id)
 }
 
+fn find_owned_alert_id(
+    conn: &mut SqliteConnection,
+    document_id: &str,
+    user_id: &str,
+) -> QueryResult<Option<String>> {
+    document_alerts::table
+        .inner_join(alerts::table)
+        .filter(document_alerts::document_id.eq(document_id))
+        .filter(alerts::user_id.eq(user_id))
+        .select(document_alerts::alert_id)
+        .first(conn)
+        .optional()
+}
+
 /// Callers own the transaction.
 fn remove_lead_day_of_document(
     conn: &mut SqliteConnection,
     document_id: &str,
+    user_id: &str,
     lead_days: LeadDays,
 ) -> QueryResult<RemoveLeadDayOutcome> {
-    let Some(alert_id) = find_alert_id(conn, document_id)? else {
+    let Some(alert_id) = find_owned_alert_id(conn, document_id, user_id)? else {
         return Ok(RemoveLeadDayOutcome::NotFound);
     };
     let removed = diesel::delete(alert_lead_days::table.find((&alert_id, lead_days.value())))
@@ -299,13 +314,14 @@ impl DocumentAlertRepository for DocumentAlertOrmCollection {
     async fn remove_lead_day(
         &self,
         document_id: &Uuid,
+        user_id: &Uuid,
         lead_days: LeadDays,
     ) -> Result<RemoveLeadDayOutcome, Box<dyn Error>> {
-        let document_id = document_id.to_string();
+        let (document_id, user_id) = (document_id.to_string(), user_id.to_string());
         // IMMEDIATE, so two removals cannot both see a lead day that stays.
         self.interact(move |conn| {
             conn.immediate_transaction(|conn| {
-                remove_lead_day_of_document(conn, &document_id, lead_days)
+                remove_lead_day_of_document(conn, &document_id, &user_id, lead_days)
             })
         })
         .await
@@ -549,12 +565,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn given_another_user_when_lead_day_removed_then_not_found_and_no_row_changes() {
+        let database = migrated_test_database().await;
+        let (repository, document, _) = given_fired_alert(&database).await;
+        let before = repository.find_by_document(&document.id).await.unwrap();
+
+        let outcome = repository
+            .remove_lead_day(&document.id, &Uuid::new_v4(), lead(30))
+            .await
+            .unwrap();
+
+        assert_eq!(outcome, RemoveLeadDayOutcome::NotFound);
+        assert_eq!(
+            repository.find_by_document(&document.id).await.unwrap(),
+            before
+        );
+    }
+
+    #[tokio::test]
     async fn given_two_lead_days_when_both_removed_then_alert_is_deleted() {
         let database = migrated_test_database().await;
         let (repository, document, _) = given_fired_alert(&database).await;
 
         let first = repository
-            .remove_lead_day(&document.id, lead(30))
+            .remove_lead_day(&document.id, &document.user_id, lead(30))
             .await
             .unwrap();
         assert!(matches!(
@@ -563,14 +597,14 @@ mod tests {
         ));
         assert_eq!(
             repository
-                .remove_lead_day(&document.id, lead(30))
+                .remove_lead_day(&document.id, &document.user_id, lead(30))
                 .await
                 .unwrap(),
             RemoveLeadDayOutcome::NotFound
         );
         assert_eq!(
             repository
-                .remove_lead_day(&document.id, lead(7))
+                .remove_lead_day(&document.id, &document.user_id, lead(7))
                 .await
                 .unwrap(),
             RemoveLeadDayOutcome::AlertDeleted

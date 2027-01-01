@@ -39,15 +39,21 @@ impl AddAlertLeadDayCommand {
     /// Returns the Alert with the lead day. `NotFound` when alerts are off.
     pub async fn execute(self) -> AppResult<Alert> {
         let lead_days = self.lead_days;
-        let document = self
-            .use_cases
-            .load_owned_document(&self.document_id, &self.user_id)
-            .await?;
         let repository = &self.use_cases.document_alert_repository;
-        let alert = repository
-            .find_by_document(&self.document_id)
-            .await?
-            .ok_or(AppError::NotFound)?;
+        let (document, alert) = tokio::join!(
+            self.use_cases
+                .load_owned_document(&self.document_id, &self.user_id),
+            // The error is converted here because `Box<dyn Error>` is not `Send`.
+            async {
+                repository
+                    .find_by_document(&self.document_id)
+                    .await
+                    .map_err(AppError::from)
+            },
+        );
+        // The owner check is first: use the Alert only after it passes.
+        let document = document?;
+        let alert = alert?.ok_or(AppError::NotFound)?;
         // Before the date check: a repeated call must succeed, also after the
         // lead time passed.
         if alert
