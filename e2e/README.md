@@ -27,7 +27,7 @@ npm run playwright:install   # downloads Chromium (local + CI)
 npm run stack:up             # generate .e2e.env, build, start lifemancloud_dev + frontend_dev
 npm run stack:wait           # wait/retry GET /api/health and FRONTEND_URL
 npm run test:e2e             # run Playwright
-npm run stack:down           # tear down Compose project
+npm run stack:down           # remove containers, volumes, and images of the Compose project
 ```
 
 ## Chromium
@@ -122,6 +122,14 @@ queries the copy. The mail helpers use the same fallback (`helpers/docker.ts`).
 `scripts/generate-env.sh` sets a unique `COMPOSE_PROJECT_NAME`, ports, and
 capture subdirectory from `GITHUB_RUN_ID` (or the local PID). Alloy is not
 started for e2e. Stack images build locally on the runner or host (no ECR).
+
+`stack:down` removes the containers, the named volumes, and the local images of
+the project in `.e2e.env`. The SQLite files in `backend/data` (bind mount) and
+the Docker build cache stay. `--keep-stack` keeps all of these items until you
+run `npm run stack:down`. A second `stack:up` overwrites `.e2e.env`. Then
+`stack:down` finds only the newest run. Do not set `COMPOSE_PROJECT_NAME` to the
+name of a different stack (for example `lifemancloud`). `stack:down` deletes the
+volumes of that project.
 
 ## Artifacts
 
