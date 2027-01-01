@@ -31,8 +31,9 @@ if [[ -n "${EMAIL_CAPTURE_DIR:-}" ]]; then
   echo "Cleared container capture dir ${EMAIL_CAPTURE_DIR}"
 fi
 
+# Each local run has a new project name, so no later run uses these volumes and images again.
 docker compose -f "$COMPOSE_FILE" --env-file "$ENV_PATH" --profile docker-dev \
-  down --remove-orphans || true
+  down --remove-orphans --volumes --rmi local || true
 
 if [[ -n "${EMAIL_CAPTURE_DIR_HOST:-}" && -d "${EMAIL_CAPTURE_DIR_HOST}" ]]; then
   rm -rf -- "${EMAIL_CAPTURE_DIR_HOST}"
