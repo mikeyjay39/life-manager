@@ -17,9 +17,9 @@ backend/
       migrations/         # Author SQL here; agents apply it only to a throwaway DB
     lifemancloud/
       src/lifemancloud_tenant.rs  # LifemancloudTenant (TenantMount impl)
-      src/domain/           # By aggregate: car/, document/, health/
-      src/application/      # By aggregate: car/, document/, health/
-      src/infrastructure/ # By aggregate: car/, document/, health/ + shared/
+      src/domain/           # By aggregate: alert/, car/, document/, health/
+      src/application/      # By aggregate: alert/, car/, document/, health/
+      src/infrastructure/ # By aggregate: alert/, car/, document/, health/ + shared/
       src/schema.rs       # Generated: regenerate from a throwaway DB (see Diesel / SQLite); never hand-edit
       migrations/         # Author SQL here; agents apply it only to a throwaway DB
     test-tenant/
@@ -59,7 +59,7 @@ New features: `domain` / `application` first, then `infrastructure/<aggregate>/`
 
 In-memory `<Aggregate>Collection` repositories (for example `CarCollection`, `DocumentCollection`) are test fakes of the repository port. Define each one in a `#[cfg(test)] pub(crate) mod tests` at the end of its port file, `application/<aggregate>/<aggregate>_repository.rs`. Tests in any layer import it from there, for example `crate::application::car::car_repository::tests::CarCollection`. Do not put them in their own module files or in product code. Product code uses the `*OrmCollection` adapters.
 
-Domain, application, and infrastructure feature modules live under flat aggregate folders (`…/car`, `…/document`, `…/health`). Import as `crate::<layer>::<aggregate>::<module>::…` (for example `crate::domain::health::health_member::HealthMember`, `crate::application::car::create_car_command::CreateCarCommand`, `crate::infrastructure::health::health_member_handler::…`). The car and document domain aggregate roots re-export their primary types at `crate::domain::car::…` and `crate::domain::document::…`.
+Domain, application, and infrastructure feature modules live under flat aggregate folders (`…/alert`, `…/car`, `…/document`, `…/health`). Import as `crate::<layer>::<aggregate>::<module>::…` (for example `crate::domain::health::health_member::HealthMember`, `crate::application::car::create_car_command::CreateCarCommand`, `crate::infrastructure::health::health_member_handler::…`). The car and document domain aggregate roots re-export their primary types at `crate::domain::car::…` and `crate::domain::document::…`.
 
 ## Auth crate layers
 
