@@ -143,7 +143,6 @@ A delete of an `alerts` row cascades to the other three tables.
 | `DocumentAlertsWriter` (`document/`) | `DocumentAlertsOrmCollection` | Document update and delete, in one transaction with the Alert |
 | `DueAlertScanner` (`alert/`) | `DueAlertOrmScanner` | Fire and retire, in one `BEGIN IMMEDIATE` transaction |
 | `ReminderEmailOutbox` (`alert/`) | `ReminderEmailOrmOutbox` | List pending emails, send one, record it |
-| `Clock` (`alert/`) | `SystemClock` (`shared/`) | Current UTC time |
 
 The email step also uses `EmailSender` and `AccountEmailReader` from the `auth` crate ([Auth email](#auth-email-port)).
 
