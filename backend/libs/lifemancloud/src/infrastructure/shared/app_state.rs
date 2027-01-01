@@ -32,7 +32,6 @@ use crate::{
         shared::db::{create_connection_pool, create_connection_pool_from_url, run_migrations},
         shared::pdf_reader_adapter::LopdfPdfReader,
         shared::reqwest_http_client::ReqwestHttpClient,
-        shared::system_clock::SystemClock,
     },
 };
 
@@ -127,7 +126,6 @@ impl LifemancloudStateBuilder {
             None => Arc::new(AlertUseCases {
                 document_repository: document_use_cases.document_repository.clone(),
                 document_alert_repository: Arc::new(DocumentAlertOrmCollection::new(pool.clone())),
-                clock: Arc::new(SystemClock),
             }),
         };
         let car_use_cases = match deps.car_use_cases {

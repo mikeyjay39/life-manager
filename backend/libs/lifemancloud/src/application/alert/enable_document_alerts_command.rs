@@ -1,14 +1,13 @@
 use std::sync::Arc;
 
 use backend_utils::{AppError, AppResult};
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveDateTime};
 use uuid::Uuid;
 
 use crate::application::alert::alert_use_cases::AlertUseCases;
-use crate::application::alert::default_lead_days::DEFAULT_LEAD_DAYS;
 use crate::domain::alert::alert::Alert;
 use crate::domain::alert::alert_error::AlertError;
-use crate::domain::alert::lead_days::LeadDays;
+use crate::domain::alert::lead_days::{DEFAULT_LEAD_DAYS, LeadDays};
 
 const NO_EXPIRE_DATE_MESSAGE: &str = "Set an expiry date before you turn on alerts.";
 const TOO_CLOSE_MESSAGE: &str = "The expiry date is too close for these reminders.";
@@ -16,7 +15,9 @@ const TOO_CLOSE_MESSAGE: &str = "The expiry date is too close for these reminder
 pub struct EnableDocumentAlertsCommand {
     document_id: Uuid,
     user_id: Uuid,
-    requested_lead_days: Option<Vec<i32>>,
+    requested_lead_days: Option<Vec<LeadDays>>,
+    /// UTC.
+    now: NaiveDateTime,
     use_cases: Arc<AlertUseCases>,
 }
 
@@ -24,35 +25,40 @@ impl EnableDocumentAlertsCommand {
     pub fn new(
         document_id: Uuid,
         user_id: Uuid,
-        requested_lead_days: Option<Vec<i32>>,
+        requested_lead_days: Option<Vec<LeadDays>>,
+        now: NaiveDateTime,
         use_cases: Arc<AlertUseCases>,
     ) -> Self {
         Self {
             document_id,
             user_id,
             requested_lead_days,
+            now,
             use_cases,
         }
     }
 
     /// Returns the Alert of the Document. Creates it when the Document has none.
     pub async fn execute(self) -> AppResult<Alert> {
-        let Some(document) = self
-            .use_cases
-            .document_repository
-            .load_owned_document(&self.document_id, &self.user_id)
-            .await
-        else {
+        let (document, existing) = tokio::join!(
+            self.use_cases
+                .document_repository
+                .load_owned_document(&self.document_id, &self.user_id),
+            // The error is converted here because `Box<dyn Error>` is not `Send`.
+            async {
+                self.use_cases
+                    .document_alert_repository
+                    .find_by_document(&self.document_id)
+                    .await
+                    .map_err(AppError::from)
+            },
+        );
+        let Some(document) = document else {
             return Err(AppError::NotFound);
         };
         // Before the date checks: a repeated call must succeed, also after
         // some lead times of the Alert passed.
-        if let Some(existing) = self
-            .use_cases
-            .document_alert_repository
-            .find_by_document(&self.document_id)
-            .await?
-        {
+        if let Some(existing) = existing? {
             return Ok(existing);
         }
         let Some(expire_date) = document.expire_date else {
@@ -69,27 +75,22 @@ impl EnableDocumentAlertsCommand {
 
     /// An Alert with the requested lead times that are not past.
     fn new_upcoming_alert(&self, expire_on: NaiveDate) -> AppResult<Alert> {
-        let now = self.use_cases.clock.now();
         let requested = self
             .requested_lead_days
             .as_deref()
-            .unwrap_or(&DEFAULT_LEAD_DAYS)
-            .iter()
-            .map(|&days| LeadDays::try_new(days))
-            .collect::<Result<Vec<_>, _>>()
-            // Checks the whole request, also the lead times that are past.
-            .and_then(|lead_days| Alert::new(self.user_id, now, &lead_days))
-            .map_err(validation_error)?;
+            .unwrap_or(&DEFAULT_LEAD_DAYS);
+        // Checks the whole request, also the lead times that are past.
+        let requested = Alert::new(self.user_id, self.now, requested).map_err(validation_error)?;
         let upcoming: Vec<LeadDays> = requested
             .lead_days()
             .iter()
             .map(|row| row.lead_days)
-            .filter(|lead_days| lead_days.due_on(expire_on) >= now.date())
+            .filter(|lead_days| lead_days.due_on(expire_on) >= self.now.date())
             .collect();
         if upcoming.is_empty() {
             return Err(AppError::Validation(TOO_CLOSE_MESSAGE.to_string()));
         }
-        Alert::new(self.user_id, now, &upcoming).map_err(validation_error)
+        Alert::new(self.user_id, self.now, &upcoming).map_err(validation_error)
     }
 }
 
@@ -102,7 +103,6 @@ mod tests {
     use chrono::{NaiveDateTime, TimeDelta};
 
     use super::*;
-    use crate::application::alert::clock::tests::FixedClock;
     use crate::application::alert::document_alert_repository::tests::DocumentAlertCollection;
     use crate::application::document::document_repository::DocumentRepository;
     use crate::application::document::document_repository::tests::DocumentCollection;
@@ -113,6 +113,10 @@ mod tests {
             .unwrap()
             .and_hms_opt(12, 0, 0)
             .unwrap()
+    }
+
+    fn lead(days: i32) -> LeadDays {
+        LeadDays::try_new(days).unwrap()
     }
 
     struct Given {
@@ -140,7 +144,6 @@ mod tests {
             let use_cases = Arc::new(AlertUseCases {
                 document_repository: Arc::new(documents),
                 document_alert_repository: alerts.clone(),
-                clock: Arc::new(FixedClock(now())),
             });
             Self {
                 use_cases,
@@ -154,7 +157,8 @@ mod tests {
             EnableDocumentAlertsCommand::new(
                 self.document_id,
                 user_id,
-                lead_days,
+                lead_days.map(|days| days.into_iter().map(lead).collect()),
+                now(),
                 self.use_cases.clone(),
             )
             .execute()
@@ -246,14 +250,8 @@ mod tests {
 
     #[tokio::test]
     async fn given_invalid_lead_days_when_enabled_then_validation_and_no_alert() {
-        // The last two cases hold only past lead days, which are still checked.
-        for lead_days in [
-            vec![30, 30],
-            vec![7, -1],
-            vec![],
-            vec![90, 90],
-            vec![90, 3651],
-        ] {
+        // The last case holds only past lead days, which are still checked.
+        for lead_days in [vec![30, 30], vec![], vec![90, 90]] {
             let given = Given::document(Some(20)).await;
 
             let message = validation_message(given.enable(Some(lead_days.clone())).await);

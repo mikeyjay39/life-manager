@@ -49,7 +49,6 @@ mod tests {
     use chrono::NaiveDate;
 
     use super::*;
-    use crate::application::alert::clock::tests::FixedClock;
     use crate::application::alert::document_alert_repository::DocumentAlertRepository;
     use crate::application::alert::document_alert_repository::tests::DocumentAlertCollection;
     use crate::application::document::document_repository::DocumentRepository;
@@ -73,14 +72,9 @@ mod tests {
             let documents = DocumentCollection::new();
             documents.save_document(document).await.expect("save");
             let alerts = Arc::new(DocumentAlertCollection::default());
-            let now = NaiveDate::from_ymd_opt(2026, 12, 31)
-                .unwrap()
-                .and_hms_opt(12, 0, 0)
-                .unwrap();
             let use_cases = Arc::new(AlertUseCases {
                 document_repository: Arc::new(documents),
                 document_alert_repository: alerts.clone(),
-                clock: Arc::new(FixedClock(now)),
             });
             Self {
                 use_cases,
@@ -94,7 +88,10 @@ mod tests {
             let given = Self::document().await;
             let alert = Alert::new(
                 given.user_id,
-                given.use_cases.clock.now(),
+                NaiveDate::from_ymd_opt(2026, 12, 31)
+                    .unwrap()
+                    .and_hms_opt(12, 0, 0)
+                    .unwrap(),
                 &[LeadDays::try_new(7).unwrap()],
             )
             .unwrap();
