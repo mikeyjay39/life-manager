@@ -8,6 +8,15 @@ pub const MAX_LEAD_DAYS: i32 = 3650;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct LeadDays(i32);
 
+/// Lead times of a new Alert when the caller does not choose any.
+pub const DEFAULT_LEAD_DAYS: [LeadDays; 5] = [
+    LeadDays(90),
+    LeadDays(60),
+    LeadDays(30),
+    LeadDays(7),
+    LeadDays(1),
+];
+
 impl LeadDays {
     pub fn try_new(days: i32) -> Result<Self, AlertError> {
         if !(0..=MAX_LEAD_DAYS).contains(&days) {

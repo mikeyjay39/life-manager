@@ -75,8 +75,40 @@ pub(in crate::infrastructure) fn insert_documents_with_tags(
     Ok(())
 }
 
+/// Updates one Document row and replaces its tag links on `conn`.
+///
+/// Callers own the transaction, so an Alert write can join it.
+pub(in crate::infrastructure) fn update_document_row(
+    conn: &mut SqliteConnection,
+    document: &Document,
+) -> QueryResult<DocumentEntity> {
+    let (storage_provider, storage_share_id, storage_node_id, storage_filename, storage_mime_type) =
+        storage_columns_from_ref(&document.storage);
+    let update_entity = UpdateDocumentEntity {
+        title: document.title.clone(),
+        content: document.content.clone(),
+        issued_date: document.issued_date,
+        expire_date: document.expire_date,
+        storage_provider,
+        storage_share_id,
+        storage_node_id,
+        storage_filename,
+        storage_mime_type,
+    };
+    let updated_doc =
+        diesel::update(documents::table.filter(documents::id.eq(document.id.to_string())))
+            .set(&update_entity)
+            .returning(DocumentEntity::as_returning())
+            .get_result::<DocumentEntity>(conn)?;
+    replace_document_tags(conn, &updated_doc.id, document.get_tags())?;
+    Ok(updated_doc)
+}
+
 /// Returns `document` with the dates that the database stored.
-fn document_with_saved_dates(document: &Document, saved_doc: &DocumentEntity) -> Document {
+pub(in crate::infrastructure) fn document_with_saved_dates(
+    document: &Document,
+    saved_doc: &DocumentEntity,
+) -> Document {
     Document::with_id(
         document.id,
         &document.title,
@@ -335,68 +367,23 @@ impl DocumentRepository for DocumentOrmCollection {
 
     async fn update_document(&self, document: Document) -> Result<Document, Box<dyn Error>> {
         let conn = self.pool.get().await?;
-        let (
-            storage_provider,
-            storage_share_id,
-            storage_node_id,
-            storage_filename,
-            storage_mime_type,
-        ) = storage_columns_from_ref(&document.storage);
-        let update_entity = UpdateDocumentEntity {
-            title: document.title.clone(),
-            content: document.content.clone(),
-            issued_date: document.issued_date,
-            expire_date: document.expire_date,
-            storage_provider,
-            storage_share_id,
-            storage_node_id,
-            storage_filename,
-            storage_mime_type,
-        };
-        let tag_names = document.get_tags().clone();
-        let tag_names_for_return = tag_names.clone();
-        let doc_id = document.id;
-        let doc_id_str = document.id.to_string();
-        let title = document.title.clone();
-        let content = document.content.clone();
-        let user_id = document.user_id;
-        let storage = document.storage.clone();
+        let document_for_update = document.clone();
 
         let result = conn
             .interact(move |conn| -> QueryResult<DocumentEntity> {
-                conn.transaction(|conn| {
-                    let updated_doc =
-                        diesel::update(documents::table.filter(documents::id.eq(&doc_id_str)))
-                            .set(&update_entity)
-                            .returning(DocumentEntity::as_returning())
-                            .get_result::<DocumentEntity>(conn)?;
-                    replace_document_tags(conn, &updated_doc.id, &tag_names)?;
-                    Ok(updated_doc)
-                })
+                conn.transaction(|conn| update_document_row(conn, &document_for_update))
             })
             .await;
 
         match result {
-            Ok(success) => match success {
-                Ok(saved_doc) => {
-                    tracing::info!("Document updated with ID: {}", doc_id);
-                    Ok(Document::with_id(
-                        doc_id,
-                        &title,
-                        &content,
-                        user_id,
-                        tag_names_for_return,
-                        saved_doc.created_at,
-                        saved_doc.issued_date,
-                        saved_doc.expire_date,
-                        storage,
-                    ))
-                }
-                Err(e) => {
-                    tracing::error!("Error updating document: {}", e);
-                    Err(Box::new(e))
-                }
-            },
+            Ok(Ok(saved_doc)) => {
+                tracing::info!("Document updated with ID: {}", document.id);
+                Ok(document_with_saved_dates(&document, &saved_doc))
+            }
+            Ok(Err(e)) => {
+                tracing::error!("Error updating document: {}", e);
+                Err(Box::new(e))
+            }
             Err(e) => {
                 tracing::error!("Error updating document: {}", e);
                 Err(Box::new(e))
@@ -415,33 +402,6 @@ impl DocumentRepository for DocumentOrmCollection {
                 user_id
             );
             None
-        }
-    }
-
-    async fn delete_document(&self, id: Uuid) -> Result<bool, Box<dyn std::error::Error>> {
-        tracing::info!("Deleting document with ID: {}", id);
-        let conn = self.pool.get().await?;
-        let id_str = id.to_string();
-
-        let result = conn
-            .interact(move |conn| -> QueryResult<usize> {
-                diesel::delete(documents::table.filter(documents::id.eq(id_str))).execute(conn)
-            })
-            .await;
-
-        match result {
-            Ok(Ok(rows)) => {
-                tracing::info!("Document delete affected {} row(s) for ID: {}", rows, id);
-                Ok(rows > 0)
-            }
-            Ok(Err(e)) => {
-                tracing::error!("Error deleting document: {}", e);
-                Err(Box::new(e))
-            }
-            Err(e) => {
-                tracing::error!("Error deleting document: {}", e);
-                Err(Box::new(e))
-            }
         }
     }
 }
