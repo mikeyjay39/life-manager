@@ -22,7 +22,7 @@ pub(crate) mod tests {
     use std::sync::Arc;
 
     use super::*;
-    use crate::application::document::document_repository::tests::DocumentCollection;
+    use crate::domain::document::document_repository::tests::DocumentCollection;
 
     /// In-memory `DocumentWriteModel` on the Documents of a `DocumentCollection`.
     pub(crate) struct InMemoryDocumentWriteModel(pub(crate) Arc<DocumentCollection>);

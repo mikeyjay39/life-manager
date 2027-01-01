@@ -146,8 +146,8 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::application::health::health_member_repository::tests::HealthMemberCollection;
     use crate::application::health::health_member_use_cases::HealthMemberUseCases;
+    use crate::domain::health::health_member_repository::tests::HealthMemberCollection;
     use auth::Tenant;
 
     fn test_auth_user() -> AuthUser {

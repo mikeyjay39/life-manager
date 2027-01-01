@@ -239,19 +239,19 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::application::car::car_maintenance_event_repository::tests::CarMaintenanceEventCollection;
     use crate::application::car::car_maintenance_event_use_cases::CarMaintenanceEventUseCases;
-    use crate::application::car::car_repository::CarRepository;
-    use crate::application::car::car_repository::tests::CarCollection;
+    use crate::domain::car::car_maintenance_event_repository::tests::CarMaintenanceEventCollection;
+    use crate::domain::car::car_repository::CarRepository;
+    use crate::domain::car::car_repository::tests::CarCollection;
     use crate::domain::car::{Car, CarProfileInput};
     use async_trait::async_trait;
 
     use crate::application::car::car_maintenance_event_documents_writer::CarMaintenanceEventDocumentsWriter;
-    use crate::application::car::car_maintenance_event_repository::CarMaintenanceEventRepository;
-    use crate::application::document::document_repository::DocumentRepository;
-    use crate::application::document::document_repository::tests::DocumentCollection;
     use crate::domain::car::car_maintenance_event::CarMaintenanceEvent;
+    use crate::domain::car::car_maintenance_event_repository::CarMaintenanceEventRepository;
     use crate::domain::document::Document;
+    use crate::domain::document::document_repository::DocumentRepository;
+    use crate::domain::document::document_repository::tests::DocumentCollection;
     use crate::domain::document::document_storage_ref::STORAGE_PROVIDER_PROTON_DRIVE;
     use crate::infrastructure::document::document_api_types::{
         CreateDocumentCommandDto, DocumentStorageRefDto,

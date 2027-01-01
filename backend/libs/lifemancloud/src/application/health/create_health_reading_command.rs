@@ -4,17 +4,13 @@ use backend_utils::{AppError, AppResult};
 use chrono::NaiveDate;
 use uuid::Uuid;
 
-use crate::{
-    application::{
-        health::health_member_repository::HealthMemberRepository,
-        health::health_reading_repository::{
-            DuplicateHealthReadingDate, HealthReadingRepository, InactiveHealthMemberForReading,
-            MissingHealthMemberForReading,
-        },
-    },
-    domain::{
-        health::health_member::HealthMemberId,
-        health::health_reading::{HealthReading, HealthReadingVitals},
+use crate::domain::health::{
+    health_member::HealthMemberId,
+    health_member_repository::HealthMemberRepository,
+    health_reading::{HealthReading, HealthReadingVitals},
+    health_reading_repository::{
+        DuplicateHealthReadingDate, HealthReadingRepository, InactiveHealthMemberForReading,
+        MissingHealthMemberForReading,
     },
 };
 

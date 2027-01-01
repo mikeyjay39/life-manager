@@ -4,7 +4,6 @@ use async_trait::async_trait;
 use chrono::NaiveDateTime;
 use uuid::Uuid;
 
-use crate::application::alert::fired_alert::FiredAlert;
 use crate::domain::alert::alert::Alert;
 use crate::domain::alert::alert_id::AlertId;
 use crate::domain::alert::lead_days::LeadDays;
@@ -47,14 +46,6 @@ pub trait DocumentAlertRepository: Send + Sync {
         lead_days: LeadDays,
     ) -> Result<RemoveLeadDayOutcome, Box<dyn Error>>;
 
-    /// Lead days of the user that fired, are not dismissed, and are not
-    /// snoozed at `now`. The earliest expiry date is first.
-    async fn list_fired(
-        &self,
-        user_id: &Uuid,
-        now: NaiveDateTime,
-    ) -> Result<Vec<FiredAlert>, Box<dyn Error>>;
-
     /// False when the user has no such lead day that fired.
     async fn dismiss(
         &self,
@@ -81,14 +72,14 @@ pub(crate) mod tests {
     use tokio::sync::Mutex;
 
     use super::*;
-    use crate::domain::alert::alert_lead_day::{AlertLeadDay, LeadDayState};
+    use crate::domain::alert::alert_lead_day::AlertLeadDay;
     use crate::domain::document::Document;
 
     /// In-memory `DocumentAlertRepository` for tests in any layer.
     #[derive(Default)]
     pub(crate) struct DocumentAlertCollection {
         pub(crate) alerts: Mutex<HashMap<Uuid, Alert>>,
-        /// The Documents that `list_fired` reads the title and date from.
+        /// The Documents that the fired list reads the title and date from.
         pub(crate) documents: Mutex<HashMap<Uuid, Document>>,
     }
 
@@ -178,38 +169,6 @@ pub(crate) mod tests {
             }
             *alert = with_lead_days(alert, rows);
             Ok(RemoveLeadDayOutcome::Removed(alert.clone()))
-        }
-
-        async fn list_fired(
-            &self,
-            user_id: &Uuid,
-            now: NaiveDateTime,
-        ) -> Result<Vec<FiredAlert>, Box<dyn Error>> {
-            let alerts = self.alerts.lock().await;
-            let documents = self.documents.lock().await;
-            let mut fired = Vec::new();
-            for (document_id, alert) in alerts.iter().filter(|(_, a)| a.user_id == *user_id) {
-                let Some(document) = documents.get(document_id) else {
-                    continue;
-                };
-                let Some(expire_date) = document.expire_date else {
-                    continue;
-                };
-                for row in alert.lead_days() {
-                    if let LeadDayState::Active { fired_at } = row.state(now) {
-                        fired.push(FiredAlert {
-                            alert_id: alert.id,
-                            document_id: *document_id,
-                            document_title: document.title.clone(),
-                            expire_date,
-                            lead_days: row.lead_days,
-                            fired_at,
-                        });
-                    }
-                }
-            }
-            fired.sort_by_key(|item| (item.expire_date, item.lead_days));
-            Ok(fired)
         }
 
         async fn dismiss(

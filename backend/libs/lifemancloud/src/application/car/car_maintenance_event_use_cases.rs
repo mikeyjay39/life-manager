@@ -1,9 +1,12 @@
 use std::sync::Arc;
 
-use crate::application::{
-    car::car_maintenance_event_documents_writer::CarMaintenanceEventDocumentsWriter,
-    car::car_maintenance_event_repository::CarMaintenanceEventRepository,
-    car::car_repository::CarRepository, document::document_repository::DocumentRepository,
+use crate::application::car::car_maintenance_event_documents_writer::CarMaintenanceEventDocumentsWriter;
+use crate::domain::{
+    car::{
+        car_maintenance_event_repository::CarMaintenanceEventRepository,
+        car_repository::CarRepository,
+    },
+    document::document_repository::DocumentRepository,
 };
 
 #[derive(Clone)]

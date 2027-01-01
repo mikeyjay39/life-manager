@@ -4,12 +4,9 @@ use backend_utils::{AppError, AppResult};
 use chrono::NaiveDate;
 use uuid::Uuid;
 
-use crate::{
-    application::{
-        health::doctor_visit_repository::DoctorVisitRepository,
-        health::health_member_repository::HealthMemberRepository,
-    },
-    domain::{health::doctor_visit::DoctorVisit, health::health_member::HealthMemberId},
+use crate::domain::health::{
+    doctor_visit::DoctorVisit, doctor_visit_repository::DoctorVisitRepository,
+    health_member::HealthMemberId, health_member_repository::HealthMemberRepository,
 };
 
 pub struct ListDoctorVisitsQuery {

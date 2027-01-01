@@ -139,6 +139,7 @@ impl LifemancloudStateBuilder {
             None => Arc::new(AlertUseCases {
                 document_repository: document_use_cases.document_repository.clone(),
                 document_alert_repository: Arc::new(DocumentAlertOrmCollection::new(pool.clone())),
+                fired_alert_reader: Arc::new(DocumentAlertOrmCollection::new(pool.clone())),
             }),
         };
         let alert_scan = Arc::new(RunAlertScan {

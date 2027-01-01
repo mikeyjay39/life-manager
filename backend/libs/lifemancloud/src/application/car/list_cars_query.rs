@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use uuid::Uuid;
 
-use crate::{application::car::car_repository::CarRepository, domain::car::Car};
+use crate::domain::car::{Car, car_repository::CarRepository};
 
 pub struct ListCarsQuery {
     user_id: Uuid,

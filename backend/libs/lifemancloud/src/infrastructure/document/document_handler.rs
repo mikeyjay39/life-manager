@@ -378,11 +378,11 @@ pub async fn get_documents_by_title(
 mod tests {
     use std::sync::Arc;
 
-    use crate::application::document::document_repository::DocumentRepository;
-    use crate::application::document::document_repository::tests::DocumentCollection;
     use crate::application::document::document_use_cases::DocumentUseCases;
     use crate::application::document::document_use_cases::tests::given_document_use_cases;
     use crate::domain::document::Document;
+    use crate::domain::document::document_repository::DocumentRepository;
+    use crate::domain::document::document_repository::tests::DocumentCollection;
     use crate::domain::document::document_storage_ref::STORAGE_PROVIDER_PROTON_DRIVE;
 
     use crate::infrastructure::document::document_api_types::DocumentStorageRefDto;

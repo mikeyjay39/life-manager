@@ -3,11 +3,10 @@ use std::sync::Arc;
 use backend_utils::{AppError, AppResult};
 use uuid::Uuid;
 
-use crate::{
-    application::document::{
-        document_repository::DocumentRepository, document_write_model::DocumentWriteModel,
-    },
-    domain::{document::Document, document::uploaded_document_input::UploadedDocumentInput},
+use crate::application::document::document_write_model::DocumentWriteModel;
+use crate::domain::document::{
+    Document, document_repository::DocumentRepository,
+    uploaded_document_input::UploadedDocumentInput,
 };
 
 pub struct UpdateDocumentCommand {
@@ -76,8 +75,8 @@ mod tests {
     use chrono::NaiveDate;
 
     use super::*;
-    use crate::application::document::document_repository::tests::DocumentCollection;
     use crate::application::document::document_write_model::tests::InMemoryDocumentWriteModel;
+    use crate::domain::document::document_repository::tests::DocumentCollection;
 
     /// A stored Document and the result of one update by `user_id`.
     async fn update_as(user_id: Option<Uuid>) -> AppResult<Document> {

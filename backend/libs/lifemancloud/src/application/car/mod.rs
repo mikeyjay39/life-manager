@@ -1,8 +1,6 @@
 pub mod car_documents_writer;
 pub mod car_maintenance_event_documents_writer;
-pub mod car_maintenance_event_repository;
 pub mod car_maintenance_event_use_cases;
-pub mod car_repository;
 pub mod car_use_cases;
 pub mod create_car_command;
 pub mod create_car_maintenance_event_command;

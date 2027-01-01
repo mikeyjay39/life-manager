@@ -4,9 +4,9 @@ use backend_utils::{AppError, AppResult};
 use chrono::NaiveDate;
 use uuid::Uuid;
 
-use crate::{
-    application::health::health_member_repository::HealthMemberRepository,
-    domain::health::health_member::{HealthMember, HealthMemberId},
+use crate::domain::health::{
+    health_member::{HealthMember, HealthMemberId},
+    health_member_repository::HealthMemberRepository,
 };
 
 pub struct UpdateHealthMemberCommand {

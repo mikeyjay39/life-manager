@@ -8,20 +8,18 @@ use diesel::{
 };
 use uuid::Uuid;
 
-use crate::{
-    application::health::health_reading_repository::{
+use crate::domain::health::{
+    health_member::HealthMemberId,
+    health_reading::{HealthReading, HealthReadingId},
+    health_reading_repository::{
         DuplicateHealthReadingDate, HealthReadingRepository, InactiveHealthMemberForReading,
         MissingHealthMemberForReading, MissingHealthReading,
     },
-    domain::{
-        health::health_member::HealthMemberId,
-        health::health_reading::{HealthReading, HealthReadingId},
-    },
-    infrastructure::health::health_reading_entity::{
-        HealthReadingEntity, NewHealthReadingEntity, UpdateHealthReadingEntity,
-    },
-    schema::{health_members, health_readings},
 };
+use crate::infrastructure::health::health_reading_entity::{
+    HealthReadingEntity, NewHealthReadingEntity, UpdateHealthReadingEntity,
+};
+use crate::schema::{health_members, health_readings};
 
 /// Local failure for the save transaction (Diesel + domain checks).
 enum SaveTxError {

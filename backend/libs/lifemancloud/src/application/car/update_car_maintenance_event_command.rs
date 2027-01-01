@@ -4,20 +4,21 @@ use backend_utils::{AppError, AppResult};
 use chrono::NaiveDate;
 use uuid::Uuid;
 
-use crate::{
-    application::{
-        car::car_maintenance_event_documents_writer::CarMaintenanceEventDocumentsWriter,
-        car::car_maintenance_event_repository::{
+use crate::application::car::{
+    car_maintenance_event_documents_writer::CarMaintenanceEventDocumentsWriter,
+    create_car_maintenance_event_command::verify_owned_receipt, document_link::DocumentLink,
+};
+use crate::domain::{
+    car::{
+        car_maintenance_event::{
+            CarMaintenanceEvent, CarMaintenanceEventId, CarMaintenanceEventInput,
+            CarMaintenanceEventType,
+        },
+        car_maintenance_event_repository::{
             CarMaintenanceEventRepository, MissingCarMaintenanceEvent,
         },
-        car::create_car_maintenance_event_command::verify_owned_receipt,
-        car::document_link::DocumentLink,
-        document::document_repository::DocumentRepository,
     },
-    domain::car::car_maintenance_event::{
-        CarMaintenanceEvent, CarMaintenanceEventId, CarMaintenanceEventInput,
-        CarMaintenanceEventType,
-    },
+    document::document_repository::DocumentRepository,
 };
 
 /// Updates mutable fields on an owned CarMaintenanceEvent.

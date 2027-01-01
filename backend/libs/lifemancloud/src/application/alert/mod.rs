@@ -1,12 +1,11 @@
 pub mod add_alert_lead_day_command;
-pub mod alert_repository;
 pub mod alert_use_cases;
 pub mod disable_document_alerts_command;
 pub mod dismiss_alert_command;
-pub mod document_alert_repository;
 pub mod due_alert_scanner;
 pub mod enable_document_alerts_command;
 pub mod fired_alert;
+pub mod fired_alert_reader;
 pub mod get_document_alerts_query;
 pub mod list_fired_alerts_query;
 pub mod reminder_email;

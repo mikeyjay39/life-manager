@@ -129,7 +129,6 @@ mod tests {
     use axum::response::IntoResponse;
     use uuid::Uuid;
 
-    use crate::application::document::document_repository::tests::DocumentCollection;
     use crate::application::document::document_use_cases::DocumentUseCases;
     use crate::application::document::document_use_cases::tests::given_document_use_cases;
     use crate::application::document::extraction_limits::ExtractionLimits;
@@ -138,6 +137,7 @@ mod tests {
     };
     use crate::domain::document::document_extractor::tests::FakeDocumentExtractor;
     use crate::domain::document::document_extractor::{DocumentExtractionError, RawDocumentFields};
+    use crate::domain::document::document_repository::tests::DocumentCollection;
 
     use super::*;
     use auth::Tenant;

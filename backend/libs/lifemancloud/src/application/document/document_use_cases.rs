@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
-use crate::application::document::document_repository::DocumentRepository;
 use crate::application::document::document_write_model::DocumentWriteModel;
 use crate::application::document::extraction_limits::ExtractionLimitsReader;
 use crate::application::document::extraction_usage::ExtractionUsage;
 use crate::domain::document::document_extractor::DocumentExtractor;
+use crate::domain::document::document_repository::DocumentRepository;
 use crate::domain::document::pdf_reader::PdfReader;
 
 #[derive(Clone)]
@@ -22,12 +22,12 @@ pub struct DocumentUseCases {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::application::document::document_repository::tests::DocumentCollection;
     use crate::application::document::document_write_model::tests::InMemoryDocumentWriteModel;
     use crate::application::document::extraction_limits::tests::{
         FixedExtractionLimits, SEEDED_LIMITS,
     };
     use crate::application::document::extraction_usage::tests::InMemoryExtractionUsage;
+    use crate::domain::document::document_repository::tests::DocumentCollection;
     use crate::domain::document::pdf_reader::tests::FakePdfReader;
 
     /// Fakes for every port, with no extractor. Override fields as needed.

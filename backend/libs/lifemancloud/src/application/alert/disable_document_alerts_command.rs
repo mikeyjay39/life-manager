@@ -44,13 +44,13 @@ mod tests {
     use chrono::NaiveDate;
 
     use super::*;
-    use crate::application::alert::document_alert_repository::DocumentAlertRepository;
-    use crate::application::alert::document_alert_repository::tests::DocumentAlertCollection;
-    use crate::application::document::document_repository::DocumentRepository;
-    use crate::application::document::document_repository::tests::DocumentCollection;
     use crate::domain::alert::alert::Alert;
+    use crate::domain::alert::document_alert_repository::DocumentAlertRepository;
+    use crate::domain::alert::document_alert_repository::tests::DocumentAlertCollection;
     use crate::domain::alert::lead_days::LeadDays;
     use crate::domain::document::Document;
+    use crate::domain::document::document_repository::DocumentRepository;
+    use crate::domain::document::document_repository::tests::DocumentCollection;
 
     struct Given {
         use_cases: Arc<AlertUseCases>,
@@ -70,6 +70,7 @@ mod tests {
             let use_cases = Arc::new(AlertUseCases {
                 document_repository: Arc::new(documents),
                 document_alert_repository: alerts.clone(),
+                fired_alert_reader: alerts.clone(),
             });
             Self {
                 use_cases,

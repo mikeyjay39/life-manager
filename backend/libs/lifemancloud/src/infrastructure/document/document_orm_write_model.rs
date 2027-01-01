@@ -88,13 +88,13 @@ mod tests {
     use chrono::{NaiveDate, NaiveDateTime};
 
     use super::*;
-    use crate::application::alert::document_alert_repository::DocumentAlertRepository;
-    use crate::application::document::document_repository::DocumentRepository;
     use crate::application::document::update_document_command::UpdateDocumentCommand;
     use crate::domain::alert::alert::Alert;
     use crate::domain::alert::alert_lead_day::LeadDayState;
     use crate::domain::alert::delivery_channel::DeliveryChannel;
+    use crate::domain::alert::document_alert_repository::DocumentAlertRepository;
     use crate::domain::alert::lead_days::LeadDays;
+    use crate::domain::document::document_repository::DocumentRepository;
     use crate::domain::document::uploaded_document_input::UploadedDocumentInput;
     use crate::infrastructure::alert::alert_orm_collection::insert_alert_delivery;
     use crate::infrastructure::alert::document_alert_orm_collection::DocumentAlertOrmCollection;

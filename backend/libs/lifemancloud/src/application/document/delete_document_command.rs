@@ -3,8 +3,8 @@ use std::sync::Arc;
 use backend_utils::{AppResponse, app_result::ApiResult};
 use uuid::Uuid;
 
-use crate::application::document::document_repository::DocumentRepository;
 use crate::application::document::document_write_model::DocumentWriteModel;
+use crate::domain::document::document_repository::DocumentRepository;
 
 pub struct DeleteDocumentCommand {
     document_id: Uuid,

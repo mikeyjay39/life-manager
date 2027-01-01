@@ -4,15 +4,11 @@ use backend_utils::{AppError, AppResult};
 use chrono::NaiveDate;
 use uuid::Uuid;
 
-use crate::{
-    application::{
-        car::car_maintenance_event_repository::CarMaintenanceEventRepository,
-        car::car_repository::CarRepository,
-    },
-    domain::{
-        car::CarId,
-        car::car_maintenance_event::{CarMaintenanceEvent, CarMaintenanceEventType},
-    },
+use crate::domain::car::{
+    CarId,
+    car_maintenance_event::{CarMaintenanceEvent, CarMaintenanceEventType},
+    car_maintenance_event_repository::CarMaintenanceEventRepository,
+    car_repository::CarRepository,
 };
 
 pub struct ListCarMaintenanceEventsQuery {

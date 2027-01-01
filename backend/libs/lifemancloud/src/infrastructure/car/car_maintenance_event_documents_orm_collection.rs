@@ -101,26 +101,22 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::{
-        application::car::{
-            car_maintenance_event_repository::{
-                CarMaintenanceEventRepository, InactiveCarForMaintenanceEvent,
-                MissingCarMaintenanceEvent,
-            },
-            car_repository::CarRepository,
+    use crate::domain::car::{
+        Car, CarProfileInput,
+        car_maintenance_event::{CarMaintenanceEventInput, CarMaintenanceEventType},
+        car_maintenance_event_repository::{
+            CarMaintenanceEventRepository, InactiveCarForMaintenanceEvent,
+            MissingCarMaintenanceEvent,
         },
-        domain::car::{
-            Car, CarProfileInput,
-            car_maintenance_event::{CarMaintenanceEventInput, CarMaintenanceEventType},
+        car_repository::CarRepository,
+    };
+    use crate::infrastructure::{
+        car::{
+            car_maintenance_event_orm_collection::CarMaintenanceEventOrmCollection,
+            car_orm_collection::CarOrmCollection,
         },
-        infrastructure::{
-            car::{
-                car_maintenance_event_orm_collection::CarMaintenanceEventOrmCollection,
-                car_orm_collection::CarOrmCollection,
-            },
-            shared::sqlite_test_support::{
-                assert_no_document_rows, count_rows, migrated_test_database,
-            },
+        shared::sqlite_test_support::{
+            assert_no_document_rows, count_rows, migrated_test_database,
         },
     };
 

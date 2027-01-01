@@ -32,7 +32,7 @@ impl ListFiredAlertsQuery {
     pub async fn execute(self) -> AppResult<FiredAlerts> {
         let items = self
             .use_cases
-            .document_alert_repository
+            .fired_alert_reader
             .list_fired(&self.user_id, self.now)
             .await?;
         Ok(FiredAlerts {

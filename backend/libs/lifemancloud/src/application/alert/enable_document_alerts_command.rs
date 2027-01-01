@@ -100,10 +100,10 @@ mod tests {
     use chrono::{NaiveDateTime, TimeDelta};
 
     use super::*;
-    use crate::application::alert::document_alert_repository::tests::DocumentAlertCollection;
-    use crate::application::document::document_repository::DocumentRepository;
-    use crate::application::document::document_repository::tests::DocumentCollection;
+    use crate::domain::alert::document_alert_repository::tests::DocumentAlertCollection;
     use crate::domain::document::Document;
+    use crate::domain::document::document_repository::DocumentRepository;
+    use crate::domain::document::document_repository::tests::DocumentCollection;
 
     fn now() -> NaiveDateTime {
         NaiveDate::from_ymd_opt(2026, 12, 31)
@@ -141,6 +141,7 @@ mod tests {
             let use_cases = Arc::new(AlertUseCases {
                 document_repository: Arc::new(documents),
                 document_alert_repository: alerts.clone(),
+                fired_alert_reader: alerts.clone(),
             });
             Self {
                 use_cases,

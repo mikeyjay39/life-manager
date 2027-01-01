@@ -9,20 +9,18 @@ use diesel::{
 };
 use uuid::Uuid;
 
-use crate::{
-    application::health::doctor_visit_repository::{
+use crate::domain::health::{
+    doctor_visit::{DoctorVisit, DoctorVisitId},
+    doctor_visit_repository::{
         DoctorVisitRepository, InactiveHealthMemberForVisit, MissingDoctorVisit,
         MissingHealthMemberForVisit,
     },
-    domain::{
-        health::doctor_visit::{DoctorVisit, DoctorVisitId},
-        health::health_member::HealthMemberId,
-    },
-    infrastructure::health::doctor_visit_entity::{
-        DoctorVisitEntity, NewDoctorVisitEntity, UpdateDoctorVisitEntity,
-    },
-    schema::{doctor_visits, health_members},
+    health_member::HealthMemberId,
 };
+use crate::infrastructure::health::doctor_visit_entity::{
+    DoctorVisitEntity, NewDoctorVisitEntity, UpdateDoctorVisitEntity,
+};
+use crate::schema::{doctor_visits, health_members};
 
 /// Local failure for a write transaction (Diesel + domain checks).
 enum WriteTxError {

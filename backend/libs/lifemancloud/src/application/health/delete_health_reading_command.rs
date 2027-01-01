@@ -3,11 +3,9 @@ use std::sync::Arc;
 use backend_utils::{AppError, AppResult};
 use uuid::Uuid;
 
-use crate::{
-    application::health::health_reading_repository::{
-        HealthReadingRepository, MissingHealthReading,
-    },
-    domain::health::health_reading::HealthReadingId,
+use crate::domain::health::{
+    health_reading::HealthReadingId,
+    health_reading_repository::{HealthReadingRepository, MissingHealthReading},
 };
 
 /// Hard-deletes an owned HealthReading. Missing or other user's id → NotFound.

@@ -7,14 +7,14 @@ use diesel::{
 };
 use uuid::Uuid;
 
-use crate::{
-    application::health::health_member_repository::HealthMemberRepository,
-    domain::health::health_member::{HealthMember, HealthMemberId},
-    infrastructure::health::health_member_entity::{
-        HealthMemberEntity, NewHealthMemberEntity, UpdateHealthMemberEntity,
-    },
-    schema::health_members,
+use crate::domain::health::{
+    health_member::{HealthMember, HealthMemberId},
+    health_member_repository::HealthMemberRepository,
 };
+use crate::infrastructure::health::health_member_entity::{
+    HealthMemberEntity, NewHealthMemberEntity, UpdateHealthMemberEntity,
+};
+use crate::schema::health_members;
 
 #[derive(Clone)]
 pub struct HealthMemberOrmCollection {
