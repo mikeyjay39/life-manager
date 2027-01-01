@@ -26,9 +26,9 @@ use crate::{
         car::car_maintenance_event_documents_orm_collection::CarMaintenanceEventDocumentsOrmCollection,
         car::car_maintenance_event_orm_collection::CarMaintenanceEventOrmCollection,
         car::car_orm_collection::CarOrmCollection,
-        document::document_alerts_orm_collection::DocumentAlertsOrmCollection,
         document::document_extraction_orm_collection::DocumentExtractionOrmCollection,
         document::document_orm_collection::DocumentOrmCollection,
+        document::document_orm_write_model::DocumentOrmWriteModel,
         health::doctor_visit_orm_collection::DoctorVisitOrmCollection,
         health::health_member_orm_collection::HealthMemberOrmCollection,
         health::health_reading_orm_collection::HealthReadingOrmCollection,
@@ -198,7 +198,7 @@ fn default_document_use_cases(pool: Arc<Pool>) -> DocumentUseCases {
     let extraction = Arc::new(DocumentExtractionOrmCollection::new(pool.clone()));
     DocumentUseCases {
         document_repository: Arc::new(DocumentOrmCollection::new(pool.clone())),
-        document_alerts_writer: Arc::new(DocumentAlertsOrmCollection::new(pool)),
+        document_write_model: Arc::new(DocumentOrmWriteModel::new(pool)),
         extraction_limits_reader: extraction.clone(),
         extraction_usage: extraction,
         document_extractor: default_document_extractor(),

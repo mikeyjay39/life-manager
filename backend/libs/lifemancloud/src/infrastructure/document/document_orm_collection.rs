@@ -365,32 +365,6 @@ impl DocumentRepository for DocumentOrmCollection {
         }
     }
 
-    async fn update_document(&self, document: Document) -> Result<Document, Box<dyn Error>> {
-        let conn = self.pool.get().await?;
-        let document_for_update = document.clone();
-
-        let result = conn
-            .interact(move |conn| -> QueryResult<DocumentEntity> {
-                conn.transaction(|conn| update_document_row(conn, &document_for_update))
-            })
-            .await;
-
-        match result {
-            Ok(Ok(saved_doc)) => {
-                tracing::info!("Document updated with ID: {}", document.id);
-                Ok(document_with_saved_dates(&document, &saved_doc))
-            }
-            Ok(Err(e)) => {
-                tracing::error!("Error updating document: {}", e);
-                Err(Box::new(e))
-            }
-            Err(e) => {
-                tracing::error!("Error updating document: {}", e);
-                Err(Box::new(e))
-            }
-        }
-    }
-
     async fn load_owned_document(&self, id: &Uuid, user_id: &Uuid) -> Option<Document> {
         let document = self.get_document(id).await?;
         if document.user_id == *user_id {

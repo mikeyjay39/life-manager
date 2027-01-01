@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::{
     application::document::{
-        document_alerts_writer::DocumentAlertsWriter, document_repository::DocumentRepository,
+        document_repository::DocumentRepository, document_write_model::DocumentWriteModel,
     },
     domain::{document::Document, document::uploaded_document_input::UploadedDocumentInput},
 };
@@ -14,7 +14,7 @@ pub struct UpdateDocumentCommand {
     document_id: Uuid,
     uploaded_document_input: UploadedDocumentInput,
     document_repository: Arc<dyn DocumentRepository>,
-    document_alerts_writer: Arc<dyn DocumentAlertsWriter>,
+    document_write_model: Arc<dyn DocumentWriteModel>,
 }
 
 impl UpdateDocumentCommand {
@@ -22,13 +22,13 @@ impl UpdateDocumentCommand {
         document_id: Uuid,
         uploaded_document_input: UploadedDocumentInput,
         document_repository: Arc<dyn DocumentRepository>,
-        document_alerts_writer: Arc<dyn DocumentAlertsWriter>,
+        document_write_model: Arc<dyn DocumentWriteModel>,
     ) -> Self {
         Self {
             document_id,
             uploaded_document_input,
             document_repository,
-            document_alerts_writer,
+            document_write_model,
         }
     }
 
@@ -44,7 +44,6 @@ impl UpdateDocumentCommand {
         };
 
         let input = self.uploaded_document_input;
-        let previous_expiry = existing.expire_date.map(|expire_date| expire_date.date());
         let mut document = existing;
         document.apply_metadata_update(
             &input.title,
@@ -58,14 +57,7 @@ impl UpdateDocumentCommand {
         }
         document.print_details();
 
-        // Only a new date touches the Alert: its reminders are for one date.
-        let expiry_changed =
-            document.expire_date.map(|expire_date| expire_date.date()) != previous_expiry;
-        let saved = if expiry_changed {
-            self.document_alerts_writer.update_expiry(document).await
-        } else {
-            self.document_repository.update_document(document).await
-        };
+        let saved = self.document_write_model.update(document).await;
         match saved {
             Err(e) => {
                 tracing::error!("Error updating document: {}", e);
@@ -81,33 +73,19 @@ impl UpdateDocumentCommand {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{NaiveDate, NaiveDateTime};
+    use chrono::NaiveDate;
 
     use super::*;
-    use crate::application::document::document_alerts_writer::tests::{
-        RecordingDocumentAlertsWriter, WriterCall,
-    };
     use crate::application::document::document_repository::tests::DocumentCollection;
+    use crate::application::document::document_write_model::tests::InMemoryDocumentWriteModel;
 
-    fn at(month: u32, hour: u32) -> NaiveDateTime {
-        NaiveDate::from_ymd_opt(2027, month, 1)
-            .unwrap()
-            .and_hms_opt(hour, 0, 0)
-            .unwrap()
-    }
-
-    /// The writer calls of one update from `old_expiry` to `new_expiry`.
-    async fn writer_calls(
-        old_expiry: Option<NaiveDateTime>,
-        new_expiry: Option<NaiveDateTime>,
-    ) -> (Uuid, Vec<WriterCall>) {
-        let user_id = Uuid::new_v4();
-        let mut document = Document::new("Passport", "content", user_id);
-        document.expire_date = old_expiry;
+    /// A stored Document and the result of one update by `user_id`.
+    async fn update_as(user_id: Option<Uuid>) -> AppResult<Document> {
+        let document = Document::new("Passport", "content", Uuid::new_v4());
         let document_id = document.id;
+        let user_id = user_id.unwrap_or(document.user_id);
         let documents = Arc::new(DocumentCollection::new());
         documents.save_document(document).await.expect("save");
-        let writer = Arc::new(RecordingDocumentAlertsWriter::new(documents.clone()));
         let input = UploadedDocumentInput::new(
             "New title".to_string(),
             None,
@@ -116,44 +94,31 @@ mod tests {
             Vec::new(),
             None,
             None,
-            new_expiry,
+            NaiveDate::from_ymd_opt(2027, 3, 1).and_then(|date| date.and_hms_opt(0, 0, 0)),
             None,
         );
+        UpdateDocumentCommand::new(
+            document_id,
+            input,
+            documents.clone(),
+            Arc::new(InMemoryDocumentWriteModel(documents)),
+        )
+        .execute()
+        .await
+    }
 
-        let saved = UpdateDocumentCommand::new(document_id, input, documents, writer.clone())
-            .execute()
-            .await
-            .expect("update");
+    #[tokio::test]
+    async fn given_owned_document_when_updated_then_saves_the_submitted_fields() {
+        let saved = update_as(None).await.expect("update");
 
         assert_eq!(saved.title, "New title");
-        assert_eq!(saved.expire_date, new_expiry);
-        let calls = writer.calls.lock().await.clone();
-        (document_id, calls)
+        assert!(saved.expire_date.is_some());
     }
 
     #[tokio::test]
-    async fn given_new_expiry_date_when_updated_then_writes_through_the_alerts_writer() {
-        for (old_expiry, new_expiry) in [
-            (Some(at(3, 0)), Some(at(4, 0))),
-            (Some(at(3, 0)), None),
-            (None, Some(at(3, 0))),
-        ] {
-            let (document_id, calls) = writer_calls(old_expiry, new_expiry).await;
+    async fn given_document_of_another_user_when_updated_then_not_found() {
+        let result = update_as(Some(Uuid::new_v4())).await;
 
-            assert_eq!(calls, vec![WriterCall::UpdateExpiry(document_id)]);
-        }
-    }
-
-    #[tokio::test]
-    async fn given_same_expiry_date_when_updated_then_leaves_the_alert_alone() {
-        for (old_expiry, new_expiry) in [
-            (Some(at(3, 0)), Some(at(3, 0))),
-            (Some(at(3, 0)), Some(at(3, 15))),
-            (None, None),
-        ] {
-            let (_, calls) = writer_calls(old_expiry, new_expiry).await;
-
-            assert_eq!(calls, Vec::new());
-        }
+        assert!(matches!(result, Err(AppError::NotFound)));
     }
 }

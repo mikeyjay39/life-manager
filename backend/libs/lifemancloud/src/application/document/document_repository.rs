@@ -21,10 +21,6 @@ pub trait DocumentRepository: Sync + Send {
         &self,
         document: Document,
     ) -> Result<Document, Box<dyn std::error::Error>>;
-    async fn update_document(
-        &self,
-        document: Document,
-    ) -> Result<Document, Box<dyn std::error::Error>>;
     async fn load_owned_document(&self, id: &Uuid, user_id: &Uuid) -> Option<Document>;
 }
 
@@ -104,20 +100,6 @@ pub(crate) mod tests {
             Ok(document)
         }
 
-        async fn update_document(
-            &self,
-            document: Document,
-        ) -> Result<Document, Box<dyn std::error::Error>> {
-            tracing::info!("Updating document with ID: {}", document.id);
-            let mut documents = self.documents.lock().await;
-            let index = documents
-                .iter()
-                .position(|doc| doc.id == document.id)
-                .ok_or("Document not found")?;
-            documents[index] = document.clone();
-            Ok(document)
-        }
-
         async fn load_owned_document(&self, id: &Uuid, user_id: &Uuid) -> Option<Document> {
             self.documents
                 .lock()
@@ -139,6 +121,21 @@ pub(crate) mod tests {
             DocumentCollection {
                 documents: Mutex::new(Vec::new()),
             }
+        }
+
+        /// Not part of the port: an update must also keep the Alert correct.
+        pub(crate) async fn update_document(
+            &self,
+            document: Document,
+        ) -> Result<Document, Box<dyn std::error::Error>> {
+            tracing::info!("Updating document with ID: {}", document.id);
+            let mut documents = self.documents.lock().await;
+            let index = documents
+                .iter()
+                .position(|doc| doc.id == document.id)
+                .ok_or("Document not found")?;
+            documents[index] = document.clone();
+            Ok(document)
         }
 
         /// Not part of the port: a delete must also remove the Alert.

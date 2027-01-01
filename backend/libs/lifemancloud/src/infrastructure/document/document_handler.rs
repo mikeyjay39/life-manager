@@ -140,8 +140,8 @@ pub async fn get_document(
 /// Client -> delete_document : DELETE
 /// delete_document -> DeleteDocumentCommand : execute
 /// DeleteDocumentCommand -> DocumentRepository : load_owned_document
-/// DeleteDocumentCommand -> DocumentAlertsWriter : delete_document
-/// DocumentAlertsWriter -> SQLite : delete Alert and Document (one transaction)
+/// DeleteDocumentCommand -> DocumentWriteModel : delete
+/// DocumentWriteModel -> SQLite : delete Alert and Document (one transaction)
 /// delete_document --> Client : 204
 /// ```
 pub async fn delete_document(
@@ -156,7 +156,7 @@ pub async fn delete_document(
         id,
         user_id,
         document_use_cases.document_repository.clone(),
-        document_use_cases.document_alerts_writer.clone(),
+        document_use_cases.document_write_model.clone(),
     )
     .execute()
     .await
@@ -192,7 +192,7 @@ pub async fn update_document_json(
             },
         ),
         repo,
-        document_use_cases.document_alerts_writer.clone(),
+        document_use_cases.document_write_model.clone(),
     );
 
     AppResponse::ok(DocumentDto::from_document(
@@ -209,16 +209,16 @@ pub async fn update_document_json(
 /// update_document -> UpdateDocumentCommand : execute
 /// UpdateDocumentCommand -> DocumentRepository : load_owned_document
 /// UpdateDocumentCommand -> Document : apply_metadata_update
-///   alt date of expire_date not changed
-///     UpdateDocumentCommand -> DocumentRepository : update_document
-///     DocumentRepository -> SQLite : documents, tags, document_tags
-///   else date changed
-///     UpdateDocumentCommand -> DocumentAlertsWriter : update_expiry
-///     DocumentAlertsWriter -> SQLite : documents, tags, reset Alert state and
-///                                      deliveries (one transaction)
-///   else date cleared
-///     UpdateDocumentCommand -> DocumentAlertsWriter : update_expiry
-///     DocumentAlertsWriter -> SQLite : documents, tags, delete Alert (one transaction)
+/// UpdateDocumentCommand -> DocumentWriteModel : update
+/// DocumentWriteModel -> SQLite : read the stored expire_date (one transaction
+///                                starts here)
+/// DocumentWriteModel -> SQLite : documents, tags, document_tags
+/// DocumentWriteModel -> ExpiryChange : between(stored, new)
+///   alt Renewed
+///     DocumentWriteModel -> SQLite : reset Alert state and deliveries
+///   else Cleared
+///     DocumentWriteModel -> SQLite : delete Alert
+/// DocumentWriteModel -> SQLite : commit
 /// update_document --> Client : 200 DocumentDto
 /// ```
 pub async fn update_document(
@@ -263,7 +263,7 @@ pub async fn update_document(
             id,
             uploaded_document_input,
             repo,
-            document_use_cases.document_alerts_writer.clone(),
+            document_use_cases.document_write_model.clone(),
         )
         .execute()
         .await?;
@@ -424,13 +424,6 @@ mod tests {
             _document: Document,
         ) -> Result<Document, Box<dyn std::error::Error>> {
             Err(Box::new(std::io::Error::other("save failed")))
-        }
-
-        async fn update_document(
-            &self,
-            _document: Document,
-        ) -> Result<Document, Box<dyn std::error::Error>> {
-            Err(Box::new(std::io::Error::other("update failed")))
         }
 
         async fn load_owned_document(&self, id: &Uuid, _user_id: &Uuid) -> Option<Document> {

@@ -3,14 +3,14 @@ use std::sync::Arc;
 use backend_utils::{AppResponse, app_result::ApiResult};
 use uuid::Uuid;
 
-use crate::application::document::document_alerts_writer::DocumentAlertsWriter;
 use crate::application::document::document_repository::DocumentRepository;
+use crate::application::document::document_write_model::DocumentWriteModel;
 
 pub struct DeleteDocumentCommand {
     document_id: Uuid,
     user_id: Uuid,
     document_repository: Arc<dyn DocumentRepository>,
-    document_alerts_writer: Arc<dyn DocumentAlertsWriter>,
+    document_write_model: Arc<dyn DocumentWriteModel>,
 }
 
 impl DeleteDocumentCommand {
@@ -18,13 +18,13 @@ impl DeleteDocumentCommand {
         document_id: Uuid,
         user_id: Uuid,
         document_repository: Arc<dyn DocumentRepository>,
-        document_alerts_writer: Arc<dyn DocumentAlertsWriter>,
+        document_write_model: Arc<dyn DocumentWriteModel>,
     ) -> Self {
         Self {
             document_id,
             user_id,
             document_repository,
-            document_alerts_writer,
+            document_write_model,
         }
     }
 
@@ -43,11 +43,7 @@ impl DeleteDocumentCommand {
             return AppResponse::not_found();
         };
 
-        self.handle_delete_document_result(
-            self.document_alerts_writer
-                .delete_document(self.document_id)
-                .await,
-        )
+        self.handle_delete_document_result(self.document_write_model.delete(self.document_id).await)
     }
 
     fn handle_delete_document_result(
