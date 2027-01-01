@@ -20,7 +20,7 @@ use crate::infrastructure::alert::alert_entity::{
 use crate::schema::{alert_deliveries, alert_lead_days, alerts};
 
 /// Inserts the Alert row and its lead-day rows on `conn`. Callers own the transaction.
-pub fn insert_alert(conn: &mut SqliteConnection, alert: &Alert) -> QueryResult<()> {
+pub(super) fn insert_alert(conn: &mut SqliteConnection, alert: &Alert) -> QueryResult<()> {
     diesel::insert_into(alerts::table)
         .values(&AlertEntity::from(alert))
         .execute(conn)?;
@@ -32,7 +32,10 @@ pub fn insert_alert(conn: &mut SqliteConnection, alert: &Alert) -> QueryResult<(
     Ok(())
 }
 
-pub fn load_alert(conn: &mut SqliteConnection, alert_id: &str) -> QueryResult<Option<Alert>> {
+pub(super) fn load_alert(
+    conn: &mut SqliteConnection,
+    alert_id: &str,
+) -> QueryResult<Option<Alert>> {
     let Some(entity) = alerts::table
         .filter(alerts::id.eq(alert_id))
         .select(AlertEntity::as_select())
@@ -52,11 +55,11 @@ pub fn load_alert(conn: &mut SqliteConnection, alert_id: &str) -> QueryResult<Op
 }
 
 /// The database cascades the delete to lead days and deliveries.
-pub fn delete_alert(conn: &mut SqliteConnection, alert_id: &str) -> QueryResult<usize> {
+pub(super) fn delete_alert(conn: &mut SqliteConnection, alert_id: &str) -> QueryResult<usize> {
     diesel::delete(alerts::table.filter(alerts::id.eq(alert_id))).execute(conn)
 }
 
-pub fn insert_alert_delivery(
+pub(in crate::infrastructure) fn insert_alert_delivery(
     conn: &mut SqliteConnection,
     alert_id: &str,
     lead_days: LeadDays,
