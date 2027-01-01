@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use chrono::Utc;
 use tokio::task::JoinHandle;
 use tokio::time::{MissedTickBehavior, interval};
 
@@ -38,7 +39,7 @@ async fn run_alert_job(scan: Arc<RunAlertScan>) {
 
 /// Never logs a Document title: the logs hold counts and errors only.
 async fn scan_once(scan: &RunAlertScan) {
-    match scan.execute().await {
+    match scan.execute(Utc::now().naive_utc()).await {
         Ok(count) => tracing::info!(
             fired = count.fired,
             retired = count.retired,
@@ -54,14 +55,13 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use async_trait::async_trait;
-    use chrono::{NaiveDateTime, TimeDelta};
+    use chrono::{NaiveDateTime, TimeDelta, Utc};
     use tokio::sync::mpsc;
     use tokio::time::Instant;
     use tracing_test::traced_test;
     use uuid::Uuid;
 
     use super::*;
-    use crate::application::alert::clock::Clock;
     use crate::application::alert::document_alert_repository::DocumentAlertRepository;
     use crate::application::alert::due_alert_scanner::{DueAlertScanner, FiredCount};
     use crate::application::document::document_repository::DocumentRepository;
@@ -72,7 +72,6 @@ mod tests {
     use crate::infrastructure::alert::due_alert_orm_scanner::DueAlertOrmScanner;
     use crate::infrastructure::document::document_orm_collection::DocumentOrmCollection;
     use crate::infrastructure::shared::sqlite_test_support::migrated_test_database;
-    use crate::infrastructure::shared::system_clock::SystemClock;
 
     /// Reports the time of each call. The first call fails.
     struct FailingOnceScanner {
@@ -105,7 +104,6 @@ mod tests {
 
         let job = spawn_alert_job(Arc::new(RunAlertScan {
             scanner: Arc::new(scanner),
-            clock: Arc::new(SystemClock),
         }));
 
         // The paused clock moves only when each task waits, so the times are exact.
@@ -119,7 +117,7 @@ mod tests {
     async fn given_due_alert_when_scanned_then_logs_counts_and_no_title() {
         let database = migrated_test_database().await;
         let user_id = Uuid::new_v4();
-        let now = SystemClock.now();
+        let now = Utc::now().naive_utc();
         let mut document = Document::new("Secret Passport", "content", user_id);
         document.expire_date = Some(now + TimeDelta::days(1));
         let document = DocumentOrmCollection::new(database.pool.clone())
@@ -134,7 +132,6 @@ mod tests {
 
         scan_once(&RunAlertScan {
             scanner: Arc::new(DueAlertOrmScanner::new(database.pool.clone())),
-            clock: Arc::new(SystemClock),
         })
         .await;
 

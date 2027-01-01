@@ -2,6 +2,7 @@ use std::error::Error;
 use std::sync::Arc;
 
 use auth::{AuthState, AuthStateBuilder, Tenant};
+use chrono::Utc;
 use deadpool_diesel::sqlite::Pool;
 
 use crate::domain::document::document_extractor::DocumentExtractor;
@@ -54,7 +55,7 @@ pub struct LifemancloudState {
 impl LifemancloudState {
     /// Runs one scan for due alerts, as the hourly job does.
     pub async fn run_alert_scan(&self) -> Result<FiredCount, Box<dyn Error + Send + Sync>> {
-        self.alert_scan.execute().await
+        self.alert_scan.execute(Utc::now().naive_utc()).await
     }
 }
 
@@ -140,7 +141,6 @@ impl LifemancloudStateBuilder {
         };
         let alert_scan = Arc::new(RunAlertScan {
             scanner: Arc::new(DueAlertOrmScanner::new(pool.clone())),
-            clock: Arc::new(SystemClock),
         });
         let car_use_cases = match deps.car_use_cases {
             Some(use_cases) => use_cases,
