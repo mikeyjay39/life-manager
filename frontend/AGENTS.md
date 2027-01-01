@@ -172,7 +172,18 @@ The form shows a draft as `(new)` until Save. A failed Save keeps the draft, so 
 
 Each `PUT /cars/{id}` replaces both links. Thus the detail PUT sends the current link of the other role together with the new draft.
 
-Inactive Cars: show linked titles. Hide all create-from-Car controls (insurance, registration, receipt). Car detail has no Edit for an inactive Car. Maintenance edit on an inactive Car can still pick an existing receipt Document. Expiry alerts for insurance/registration stay on Document epic #131. Do not add Car-side expiry UI here.
+Inactive Cars: show linked titles. Hide all create-from-Car controls (insurance, registration, receipt). Car detail has no Edit for an inactive Car. Maintenance edit on an inactive Car can still pick an existing receipt Document. A linked insurance or registration Document can have [expiry alerts](#document-expiry-alerts-ui). The user controls them on the Document. Do not add Car-side expiry UI here.
+
+### Document expiry alerts (UI)
+
+Only a tenant with `screens.Alerts` has the Alerts screen and the badge (lifemancloud). Backend rules: [../backend/AGENTS.md](../backend/AGENTS.md#alerts).
+
+- **Switch:** **Remind me before it expires** is in the read view of the Document modal. It is disabled until the alert state loads. Without an expiry date, it stays disabled and a hint shows.
+- **Lead days:** each one is a chip. The user can remove it, or add a number from 0 to 3650. Removal of the last chip turns alerts off, so a `ConfirmDialog` asks first.
+- **Clear-date dialog:** the app asks at Save, not on a field change. It asks when the expiry date is now empty and the Document has alerts, or when the app does not know the alert state. Cancel puts the saved date back and sends no request.
+- **Shared context:** `FiredAlertsProvider` holds one fired list for the badge and the screen. It loads again when the session or the path changes, when the app becomes active, and after dismiss or snooze. It also loads again after a Document update, a Document delete, or an alert change in the Document modal. There is no timer. A failed load keeps the old rows and shows the error.
+- **Badge:** the **Alerts** menu item shows the number of rows in the list, or `99+`. One Document can have more than one row, one for each fired lead day.
+- **Alerts screen:** each row has **Open Document**, **Dismiss**, **Snooze until tomorrow** (24 hours from now), and **Snooze 1 week**.
 
 ### Web keyboard and focus
 
