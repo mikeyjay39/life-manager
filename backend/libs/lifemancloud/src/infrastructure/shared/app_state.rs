@@ -1,13 +1,16 @@
+use std::error::Error;
 use std::sync::Arc;
 
 use auth::{AuthState, AuthStateBuilder, Tenant};
+use chrono::Utc;
 use deadpool_diesel::sqlite::Pool;
 
 use crate::domain::document::document_extractor::DocumentExtractor;
 use crate::lifemancloud_terms;
 use crate::{
     application::{
-        alert::alert_use_cases::AlertUseCases,
+        alert::alert_use_cases::AlertUseCases, alert::due_alert_scanner::FiredCount,
+        alert::run_alert_scan_command::RunAlertScan,
         car::car_maintenance_event_use_cases::CarMaintenanceEventUseCases,
         car::car_use_cases::CarUseCases, document::document_use_cases::DocumentUseCases,
         health::doctor_visit_use_cases::DoctorVisitUseCases,
@@ -16,6 +19,7 @@ use crate::{
     },
     infrastructure::{
         alert::document_alert_orm_collection::DocumentAlertOrmCollection,
+        alert::due_alert_orm_scanner::DueAlertOrmScanner,
         car::car_documents_orm_collection::CarDocumentsOrmCollection,
         car::car_maintenance_event_documents_orm_collection::CarMaintenanceEventDocumentsOrmCollection,
         car::car_maintenance_event_orm_collection::CarMaintenanceEventOrmCollection,
@@ -44,7 +48,15 @@ pub struct LifemancloudState {
     pub(crate) car_use_cases: Arc<CarUseCases>,
     pub(crate) car_maintenance_event_use_cases: Arc<CarMaintenanceEventUseCases>,
     pub(crate) alert_use_cases: Arc<AlertUseCases>,
+    pub(crate) alert_scan: Arc<RunAlertScan>,
     pub(crate) auth_state: AuthState,
+}
+
+impl LifemancloudState {
+    /// Runs one scan for due alerts, as the hourly job does.
+    pub async fn run_alert_scan(&self) -> Result<FiredCount, Box<dyn Error + Send + Sync>> {
+        self.alert_scan.execute(Utc::now().naive_utc()).await
+    }
 }
 
 #[derive(Clone, Default)]
@@ -127,6 +139,9 @@ impl LifemancloudStateBuilder {
                 document_alert_repository: Arc::new(DocumentAlertOrmCollection::new(pool.clone())),
             }),
         };
+        let alert_scan = Arc::new(RunAlertScan {
+            scanner: Arc::new(DueAlertOrmScanner::new(pool.clone())),
+        });
         let car_use_cases = match deps.car_use_cases {
             Some(use_cases) => use_cases,
             None => Arc::new(CarUseCases {
@@ -156,6 +171,7 @@ impl LifemancloudStateBuilder {
             car_use_cases,
             car_maintenance_event_use_cases,
             alert_use_cases,
+            alert_scan,
             auth_state,
         })
     }

@@ -4,6 +4,7 @@ use axum::Router;
 use server_host::{AppBootstrap, TenantMount};
 
 use crate::infrastructure::{
+    alert::alert_job::spawn_alert_job,
     alert::alert_router::{alert_router, document_alert_router},
     car::car_maintenance_event_router::car_maintenance_event_router,
     car::car_router::car_router,
@@ -35,6 +36,11 @@ impl TenantMount for LifemancloudTenant {
 
     fn router() -> Router<Self::State> {
         api_router()
+    }
+
+    fn start_background_jobs(state: &Self::State) {
+        // The job runs for the life of the process, so no caller keeps its handle.
+        drop(spawn_alert_job(state.alert_scan.clone()));
     }
 }
 

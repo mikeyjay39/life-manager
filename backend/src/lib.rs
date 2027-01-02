@@ -19,8 +19,10 @@ use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt};
 /// Starts the HTTP server.
 ///
 /// ```text
-/// main -> start_server -> build_app -> TenantMount::mount
-///      -> build_state -> pool + migrations + admin seed
+/// main -> start_server -> build_app -> init_tracing
+///      -> TenantMount::mount (each tenant)
+///           -> build_state -> pool + migrations + admin seed
+///           -> start_background_jobs (lifemancloud: hourly alert scan)
 ///      -> bind APP_PORT
 /// ```
 ///
@@ -70,6 +72,8 @@ pub async fn build_app_with_tenant_states(
 }
 
 async fn build_app_with_bootstrap(bootstrap: AppBootstrap) -> anyhow::Result<Router> {
+    // Before the mounts: a background job can log as soon as its tenant is mounted.
+    init_tracing();
     let lifemancloud = LifemancloudTenant::mount(&bootstrap)
         .await
         .map_err(startup_error)?;
@@ -77,6 +81,19 @@ async fn build_app_with_bootstrap(bootstrap: AppBootstrap) -> anyhow::Result<Rou
         .await
         .map_err(|err| anyhow::anyhow!("{err}"))?;
     Ok(build_app_with_tenants(Some(lifemancloud), Some(test_tenant)).await)
+}
+
+/// Sets up the JSON logs. A second call changes nothing.
+fn init_tracing() {
+    tracing_subscriber::registry()
+        .with(
+            fmt::layer()
+                .json()
+                .with_timer(tracing_subscriber::fmt::time::UtcTime::rfc_3339())
+                .with_ansi(false),
+        )
+        .try_init()
+        .ok();
 }
 
 fn startup_error(err: Box<dyn std::error::Error + Send + Sync>) -> anyhow::Error {
@@ -88,18 +105,9 @@ async fn build_app_with_tenants(
     lifemancloud: Option<Router>,
     test_tenant: Option<Router>,
 ) -> Router {
+    // For the paths that take a built state and do not go through the mounts.
+    init_tracing();
     tracing::info!("Building application...");
-
-    // logging
-    tracing_subscriber::registry()
-        .with(
-            fmt::layer()
-                .json()
-                .with_timer(tracing_subscriber::fmt::time::UtcTime::rfc_3339())
-                .with_ansi(false),
-        )
-        .try_init()
-        .ok();
 
     let mut app = Router::new()
         .route("/api/health", get(|| async { "up" }))

@@ -5,10 +5,11 @@ use chrono::NaiveDateTime;
 use uuid::Uuid;
 
 use crate::application::alert::alert_use_cases::AlertUseCases;
+use crate::domain::alert::alert_id::AlertId;
 use crate::domain::alert::lead_days::LeadDays;
 
 pub struct DismissAlertCommand {
-    alert_id: Uuid,
+    alert_id: AlertId,
     user_id: Uuid,
     lead_days: LeadDays,
     /// UTC.
@@ -18,7 +19,7 @@ pub struct DismissAlertCommand {
 
 impl DismissAlertCommand {
     pub fn new(
-        alert_id: Uuid,
+        alert_id: AlertId,
         user_id: Uuid,
         lead_days: LeadDays,
         now: NaiveDateTime,

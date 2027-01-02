@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use crate::application::alert::fired_alert::FiredAlert;
 use crate::domain::alert::alert::Alert;
+use crate::domain::alert::alert_id::AlertId;
 use crate::domain::alert::lead_days::LeadDays;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,7 +58,7 @@ pub trait DocumentAlertRepository: Send + Sync {
     /// False when the user has no such lead day that fired.
     async fn dismiss(
         &self,
-        alert_id: &Uuid,
+        alert_id: &AlertId,
         user_id: &Uuid,
         lead_days: LeadDays,
         now: NaiveDateTime,
@@ -66,7 +67,7 @@ pub trait DocumentAlertRepository: Send + Sync {
     /// False when the user has no such lead day that fired and is not dismissed.
     async fn snooze(
         &self,
-        alert_id: &Uuid,
+        alert_id: &AlertId,
         user_id: &Uuid,
         lead_days: LeadDays,
         until: NaiveDateTime,
@@ -99,7 +100,7 @@ pub(crate) mod tests {
         /// Changes one fired lead day of the user. False when none matches.
         async fn change_fired_lead_day(
             &self,
-            alert_id: &Uuid,
+            alert_id: &AlertId,
             user_id: &Uuid,
             lead_days: LeadDays,
             change: impl FnOnce(&mut AlertLeadDay) -> bool + Send,
@@ -213,7 +214,7 @@ pub(crate) mod tests {
 
         async fn dismiss(
             &self,
-            alert_id: &Uuid,
+            alert_id: &AlertId,
             user_id: &Uuid,
             lead_days: LeadDays,
             now: NaiveDateTime,
@@ -228,7 +229,7 @@ pub(crate) mod tests {
 
         async fn snooze(
             &self,
-            alert_id: &Uuid,
+            alert_id: &AlertId,
             user_id: &Uuid,
             lead_days: LeadDays,
             until: NaiveDateTime,

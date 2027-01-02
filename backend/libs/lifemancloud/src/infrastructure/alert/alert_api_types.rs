@@ -98,7 +98,7 @@ impl FiredAlertDto {
             .into_iter()
             .map(|item| Self {
                 days_left: item.days_left(fired.today),
-                alert_id: item.alert_id,
+                alert_id: item.alert_id.into(),
                 document_id: item.document_id,
                 document_title: item.document_title,
                 expire_date: item.expire_date,

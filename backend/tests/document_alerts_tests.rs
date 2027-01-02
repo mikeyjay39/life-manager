@@ -8,6 +8,7 @@ use axum_test::TestServer;
 use chrono::{NaiveDate, TimeDelta, Utc};
 use deadpool_diesel::sqlite::Pool;
 use diesel::RunQueryDsl;
+use lifemancloud::{LifemancloudDeps, LifemancloudStateBuilder};
 use reqwest::multipart::{Form, Part};
 use reqwest::{Client, Method, RequestBuilder, Response, StatusCode};
 use serde_json::{Value, json};
@@ -83,7 +84,7 @@ impl Api {
         response.json().await.expect("alerts")
     }
 
-    /// Does the work of the alert job, which does not exist yet.
+    /// Fires a lead day at a fixed time, so that a test can compare `fired_at`.
     async fn fire(&self, lead_days: i32) {
         let conn = self.pool.get().await.expect("connection");
         conn.interact(move |conn| {
@@ -96,6 +97,18 @@ impl Api {
         .await
         .expect("interact")
         .expect("fire");
+    }
+
+    /// Runs one scan of the alert job. A test server does not start the job.
+    async fn run_alert_scan(&self) {
+        let state = LifemancloudStateBuilder::new()
+            .build(LifemancloudDeps {
+                db_pool: Some(self.pool.clone()),
+                ..LifemancloudDeps::default()
+            })
+            .await
+            .expect("build state");
+        state.run_alert_scan().await.expect("alert scan");
     }
 
     /// Moves every snooze time to the past, as if that time arrived.
@@ -257,6 +270,25 @@ async fn list_dismiss_and_snooze_fired_alerts() {
             .await;
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
         assert_eq!(api.get_json("/alerts").await, json!([]));
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+#[traced_test]
+async fn a_scan_shows_the_due_alert_in_the_list() {
+    run_alert_test(|api| async move {
+        let document_id = api.create_document(30).await;
+        api.enable(&document_id).await;
+        assert_eq!(api.get_json("/alerts").await, json!([]));
+
+        api.run_alert_scan().await;
+
+        let fired = api.get_json("/alerts").await;
+        assert_eq!(fired.as_array().expect("list").len(), 1);
+        assert_eq!(fired[0]["document_id"], document_id.as_str());
+        assert_eq!(fired[0]["lead_days"], 30);
     })
     .await;
 }
