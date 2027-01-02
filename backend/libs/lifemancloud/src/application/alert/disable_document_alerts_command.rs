@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use backend_utils::{AppError, AppResult};
+use backend_utils::AppResult;
 use uuid::Uuid;
 
 use crate::application::alert::alert_use_cases::AlertUseCases;
@@ -22,15 +22,9 @@ impl DisableDocumentAlertsCommand {
 
     /// Removes the Alert of the Document. No Alert is not an error.
     pub async fn execute(self) -> AppResult<()> {
-        if self
-            .use_cases
-            .document_repository
+        self.use_cases
             .load_owned_document(&self.document_id, &self.user_id)
-            .await
-            .is_none()
-        {
-            return Err(AppError::NotFound);
-        }
+            .await?;
         let removed = self
             .use_cases
             .document_alert_repository
@@ -46,6 +40,7 @@ impl DisableDocumentAlertsCommand {
 
 #[cfg(test)]
 mod tests {
+    use backend_utils::AppError;
     use chrono::NaiveDate;
 
     use super::*;

@@ -111,6 +111,14 @@ describe('CarChartsPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseAuth.mockReturnValue(defaultAuth());
+    // The panel shows only the last 12 months, and the test data is from 2026.
+    // Only `Date` is fake, so `waitFor` keeps its real timers.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 6, 1));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('prompts when no Car is selected', () => {
