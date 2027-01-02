@@ -132,7 +132,7 @@ A delete of an `alerts` row cascades to the other three tables.
 - **A new date resets.** When the calendar day of `expire_date` changes, all lead days become pending again and the deliveries go. The lead day list does not change.
 - **Clear-date deletes the Alert.** No Alert stays without an expiry date.
 - **Document delete goes through the writer port.** The cascade from `documents` removes only the link row. Thus `DocumentRepository` has no delete method. Use `DocumentAlertsWriter` for each write path that changes `expire_date` or deletes a Document.
-- **One reminder at a time.** `select_due_reminders` (`domain/alert/due_reminders.rs`) fires only the smallest due lead time. It retires larger due lead times that are pending: it sets `fired_at` and `dismissed_at`.
+- **One reminder at a time.** `AlertLeadDay::select_due_reminders` (`domain/alert/alert_lead_day.rs`) fires only the smallest due lead time. It retires larger due lead times that are pending: it sets `fired_at` and `dismissed_at`.
 - **No title in logs.** The job logs ids, counts, and error kinds only. The email adapters log the subject, so the Document title is only in the body.
 
 ### Ports and adapters
