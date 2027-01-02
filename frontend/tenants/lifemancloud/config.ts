@@ -1,4 +1,5 @@
 import type { TenantModule } from '@/lib/tenant/types';
+import AlertsScreen from '@/tenants/lifemancloud/screens/AlertsScreen';
 import CarScreen from '@/tenants/lifemancloud/screens/CarScreen';
 import DocumentManagerScreen from '@/tenants/lifemancloud/screens/DocumentManagerScreen';
 import HealthScreen from '@/tenants/lifemancloud/screens/HealthScreen';
@@ -17,6 +18,7 @@ export const lifemancloudTenant: TenantModule = {
     Documents: DocumentManagerScreen,
     Health: HealthScreen,
     Car: CarScreen,
+    Alerts: AlertsScreen,
   },
   hasTerms: true,
 };

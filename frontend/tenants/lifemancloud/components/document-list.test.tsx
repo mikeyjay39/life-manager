@@ -1900,3 +1900,78 @@ describe('DocumentList reminders', () => {
     })
   );
 });
+
+describe('DocumentList openDocumentId', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseAuth.mockReturnValue(defaultAuth());
+    mockUseProtonConnect.mockReturnValue({
+      session: null,
+      isSupported: false,
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+      isConnecting: false,
+    });
+    mockApiRoutes();
+  });
+
+  function renderWithOpenDocument(onOpenDocumentHandled: () => void) {
+    return render(
+      <TenantThemeTestProvider theme={defaultResolvedTheme}>
+        <DocumentList
+          openDocumentId="doc-101"
+          onOpenDocumentHandled={onOpenDocumentHandled}
+        />
+      </TenantThemeTestProvider>
+    );
+  }
+
+  it('given a Document that is not in the list then opens it by id', async () => {
+    mockAuthenticatedFetch.mockImplementation(async (path) =>
+      path === '/documents/doc-101'
+        ? new Response(JSON.stringify({ ...protonDoc, id: 'doc-101', title: 'Old lease' }))
+        : new Response(JSON.stringify([]))
+    );
+    const onHandled = vi.fn();
+    renderWithOpenDocument(onHandled);
+    await waitFor(() => expect(screen.getByText('Old lease')).toBeTruthy());
+    expect(screen.getByLabelText('Close document')).toBeTruthy();
+    expect(onHandled).toHaveBeenCalledTimes(1);
+  });
+
+  it('given the Document is not found then shows the error banner', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockAuthenticatedFetch.mockImplementation(async (path) =>
+      path === '/documents/doc-101'
+        ? new Response('', { status: 404 })
+        : new Response(JSON.stringify([]))
+    );
+    const onHandled = vi.fn();
+    renderWithOpenDocument(onHandled);
+    await waitFor(() =>
+      expect(screen.getByText('Could not open the document.')).toBeTruthy()
+    );
+    expect(screen.queryByLabelText('Close document')).toBeNull();
+    expect(onHandled).toHaveBeenCalledTimes(1);
+  });
+
+  it('given reminders change then tells the parent', async () => {
+    const dated = { ...protonDoc, id: 'doc-1', expire_date: '2030-01-01T00:00:00', storage: null };
+    mockAuthenticatedFetch.mockImplementation(async (path, options) => {
+      if (path.endsWith('/alerts')) {
+        return alertsResponse(options.method === 'PUT' ? [30] : []);
+      }
+      return new Response(JSON.stringify(dated));
+    });
+    const onDocumentUpdated = vi.fn();
+    render(
+      <TenantThemeTestProvider theme={defaultResolvedTheme}>
+        <DocumentList openDocumentId="doc-1" onDocumentUpdated={onDocumentUpdated} />
+      </TenantThemeTestProvider>
+    );
+    const toggle = await screen.findByLabelText('Remind me before it expires');
+    await waitFor(() => expect(toggle.props.disabled).toBe(false));
+    fireEvent(toggle, 'valueChange', true);
+    await waitFor(() => expect(onDocumentUpdated).toHaveBeenCalled());
+  });
+});

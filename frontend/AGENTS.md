@@ -40,9 +40,10 @@ Use `@/` path alias (`tsconfig.json`).
 - Each registered tenant also needs one item in `app-variants.json`. It sets the native app identity. `app.config.ts` selects the item with `EXPO_PUBLIC_TENANT`. `app.config.test.ts` guards the list.
 - Do not use the `@/` alias in `app.config.ts`. Expo cannot resolve it.
 - `TenantProvider` resolves the active tenant at bootstrap (hostname on web, env on native) and configures the API client prefix.
-- `useTenant()` exposes `tenant.displayName`, `tenant.screens.Home`, optional `tenant.screens.Documents`, optional `tenant.screens.Health`, optional `tenant.screens.Car`, and `tenant.apiV1Prefix`.
+- `useTenant()` exposes `tenant.displayName`, `tenant.screens.Home`, optional `tenant.screens.Documents`, optional `tenant.screens.Health`, optional `tenant.screens.Car`, optional `tenant.screens.Alerts`, and `tenant.apiV1Prefix`.
 - **Home** is the manager hub (icon tiles only). Document create/list/Proton live under **Document Manager** (`screens.Documents`), not on Home.
 - Optional `screens.Documents` / `Health` / `Car` register manager routes (lifemancloud; test-tenant omits them).
+- Optional `screens.Alerts` adds the **Alerts** menu item with a badge. It is not a manager: keep it out of `LIFEMANCLOUD_MANAGERS`, which also makes the hub tiles. Without it, the app sends no `/alerts` request.
 - Hub tiles and `AppMenuBar` manager links both read `tenants/lifemancloud/manager-registry.ts` (`LIFEMANCLOUD_MANAGERS`) for labels/icons/routes. Shared icon chrome: see **Icons (menu and hub)** under Manager UX. Hub may show Coming soon; the menu lists only registered managers. Always keep **Home** and **Log Out**. Documents label is **Documents**.
 - test-tenant has no optional screens → menu is **Home** + **Log Out** only.
 - Required `hasTerms` in `config.ts` turns on the **Terms of Service** link on login/signup (`TermsLink`), the server load for `/terms`, signup and accept, and the signup Terms checkbox. It must agree with the backend (`true` only when `GET /auth/terms` serves Terms). lifemancloud is `true`; test-tenant is `false` (no link, no Terms request; `/terms` shows a fallback).
@@ -54,7 +55,7 @@ Use `@/` path alias (`tsconfig.json`).
 
 ## Tenant theme and branding
 
-Provider order: `TenantProvider` → `TenantThemeProvider` → `AuthProvider` → `TermsProvider` → `ProtonConnectProvider` (see `app/_layout.tsx`).
+Provider order: `TenantProvider` → `TenantThemeProvider` → `AuthProvider` → `TermsProvider` → `ProtonConnectProvider` → `FiredAlertsProvider` (see `app/_layout.tsx`).
 
 **Proton Drive:** `lib/proton-drive/` is resolved to `index.web.ts` on web and `index.ts` (no-op) on native. Document file uploads on web require an active Proton session; native keeps multipart POST to `/documents`. Preview and download of Proton-backed files are also web-only (SDK thumbnail, then full-file download fallback); there is no backend download route — see [development_faq.md](../docs/development_faq.md#preview-and-download-workflow).
 
@@ -232,6 +233,7 @@ Multi-step UI flows (auth → fetch → render, wizards, tenant resolution, etc.
 | Tenant config | `tenants/lifemancloud/meta.ts` (hostnames, API prefix, optional `theme`) |
 | Document scan (camera, crop, PDF) | `lib/document-scan/`: `index.ts` (entry and flow diagram), `scan-session.ts` (page loop and cleanup), `camera-photo.ts`, `photo-crop.ts`, `crop-geometry.ts`, `page-compressor.ts`, `scan-pdf.ts`, `scan-pdf-file.ts`, `scan-jpeg-file.ts`, `scan-cache-file.ts`, `compression-levels.ts`, `index.web.ts`, and their tests. After a change of `scan-pdf.ts`, write the backend fixture again: `UPDATE_SCAN_PDF_FIXTURE=1 npx vitest run lib/document-scan/scan-pdf.test.ts`. Callers: `use-document-extraction.ts` (`cropSession`, `decideCrop`), `scan-crop-modal.tsx`, and `document-extract-controls.tsx` (all in `tenants/lifemancloud/components/`). Keep `ScanCropModal` inside `DocumentExtractControls`: it must be inside the `Modal` of the host form, because iOS can refuse a sibling `Modal`. |
 | Picker cache cleanup | `lib/cached-file/index.ts`, `index.web.ts`, and their tests. Callers: `use-document-extraction.ts` and `use-picked-file.ts` (`tenants/lifemancloud/components/`). |
+| Alerts screen and badge | `tenants/lifemancloud/screens/AlertsScreen.tsx`, route `app/(tabs)/alerts.tsx`, `fired-alerts-context.tsx` (one list for the badge and the screen; `useFiredAlerts()`), `alert-display.ts`, API calls in `components/document-alerts-api.ts`. **Open Document** passes `documentId` to the Document Manager route, which opens it with `GET /documents/{id}` |
 | Document expiry reminders | `document-alerts-control.tsx` (switch, lead day chips, last-chip ConfirmDialog), `use-document-alerts.ts` (state changes only after the server confirms), `document-alerts-api.ts`, `document-alerts-utils.ts` (all in `tenants/lifemancloud/components/`); used by the read view of `document-list.tsx`, which asks at Save before it clears the expiry date |
 | Extraction overwrite modal | `tenants/lifemancloud/components/extraction-overwrite-modal.tsx`, `extraction-overwrite-modal.test.tsx`; pure logic `planEditExtraction` / `applyExtractionOverwrites` in `document-create-form-utils.ts`; used by `document-list.tsx` |
 | Tenant theme merge | `lib/tenant/theme/merge-theme.ts`, `TenantThemeContext.tsx` |

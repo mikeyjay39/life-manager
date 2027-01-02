@@ -93,7 +93,7 @@ export function resolveRegisteredManagerMenuItems(
 /** True when pathname matches a manager Expo route (with or without the /(tabs) group). */
 export function isManagerRouteActive(
   pathname: string,
-  route: ManagerRegistryEntry['route']
+  route: string
 ): boolean {
   const leaf = route.replace('/(tabs)', '');
   return (
