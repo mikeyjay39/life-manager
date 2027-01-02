@@ -46,6 +46,8 @@ export async function seedOwnedDocument(options: {
   token: string;
   title?: string;
   content?: string;
+  /** `YYYY-MM-DD`. */
+  expireDate?: string;
 }): Promise<SeededDocument> {
   const stamp = `${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
   const title = options.title ?? `e2e-doc-${stamp}`;
@@ -59,7 +61,7 @@ export async function seedOwnedDocument(options: {
       content,
       tags: ['e2e'],
       issued_date: null,
-      expire_date: null,
+      expire_date: options.expireDate ? `${options.expireDate}T00:00:00` : null,
       storage: null,
     })
   );
