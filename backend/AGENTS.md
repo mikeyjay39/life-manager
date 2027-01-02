@@ -38,7 +38,7 @@ Rust **edition 2024** (`Cargo.toml`).
 | **`server-host`** | `AppBootstrap` + `TenantMount` trait (build-time composition, not Axum state) |
 | **`backend-utils`** | Shared HTTP helpers (`AppError` / `AppResult`) and value objects such as `EmailAddress` (`libs/common/backend-utils`) |
 | **`auth`** | Shared authentication (`libs/auth/`); `EmailSender` port with log / capture / Resend adapters via `EMAIL_PROVIDER`. Test helpers: feature `test-support` (or `cfg(test)`); do not enable on the prod binary dep |
-| **`lifemancloud`** | Primary tenant crate: domain logic, Diesel/SQLite, Document + Health + Car APIs |
+| **`lifemancloud`** | Primary tenant crate: domain logic, Diesel/SQLite, Document + Alert + Health + Car APIs |
 | **`test-tenant`** | Second tenant (pilot): auth-only API; own SQLite pool via `TEST_TENANT_DATABASE_URL` |
 
 `mikeyjay-server` depends on `server-host` + `lifemancloud` + `test-tenant`. New product tenants implement `TenantMount` in their own crate; shared auth stays in `auth`.
@@ -107,8 +107,68 @@ Domain, application, and infrastructure feature modules live under flat aggregat
 - Health API: metric vitals only; no imperial request fields. Ownership: auth `user_id` on `HealthMember`; readings/visits reference `HealthMemberId`.
 - Car API: auth `user_id` on `Car`; events reference `CarId`. Optional Document links are UUID refs only (owned Documents). Hard-delete of a Car cascades events.
 - Cross-aggregate writes: when one request must write two aggregates atomically (for example a Car and its new Documents), add a write-only **use-case port** in `application/<aggregate>/` (`CarDocumentsWriter`, `CarMaintenanceEventDocumentsWriter`) with a Diesel adapter that runs one transaction. Do not make one repository write another aggregate. Share connection-level SQL functions (`insert_document_with_tags`, `insert_car`, `update_car`, `insert_maintenance_event`, `update_maintenance_event`) between the repository and the adapter. SQLite adapter tests use `infrastructure/shared/sqlite_test_support.rs`.
-- Due alerts: `spawn_alert_job` (`infrastructure/alert/alert_job.rs`) runs `RunAlertScan` at start and then each hour. The rule is `select_due_reminders` (`domain/alert/due_reminders.rs`). After the fire step, `SendReminderEmails` (`application/alert/`) sends one email for each fired lead day that has no `email` delivery row. `ReminderEmailOrmOutbox` sends and records in one `BEGIN IMMEDIATE` transaction, so `SEND_TIMEOUT` (4 s) must stay below `busy_timeout` (5 s). The `EMAIL_PROVIDER` settings apply. The job logs ids, counts, and error kinds only, never a Document title or an email body. An integration test runs one scan with `LifemancloudState::run_alert_scan`.
-- Alerts follow their Document: `DocumentAlertsWriter` (`application/document/`) resets the Alert when the date of `expire_date` changes, and deletes it when the date is cleared or the Document is deleted. `DocumentRepository` has no delete method, because a delete there would leave an orphan `alerts` row. A new write path for `expire_date` or for Document delete must use the writer.
+
+## Alerts
+
+An Alert holds the lead days for one expiry date of one user. Today each Alert belongs to one Document. Diagrams: [../docs/architecture.md](../docs/architecture.md#document-expiry-alerts). Routes and status codes: [../docs/agents/api.md](../docs/agents/api.md).
+
+### Tables
+
+| Table | Holds | Key |
+|-------|-------|-----|
+| `alerts` | `user_id`, `created_at`. No subject column | `id` |
+| `document_alerts` | The link from an Alert to its Document | `alert_id` (primary key), `document_id` (unique) |
+| `alert_lead_days` | One lead time: `fired_at`, `dismissed_at`, `snoozed_until` | `(alert_id, lead_days)` |
+| `alert_deliveries` | One sent message for each channel (today only `email`) | `(alert_id, lead_days, channel)` |
+
+A delete of an `alerts` row cascades to the other three tables.
+
+### Rules
+
+- **Third normal form.** Do not copy a Document column, such as the title or the expiry date, into an alert table.
+- **No stored due date.** `LeadDays::due_on(expire_on)` calculates it. Dates are UTC calendar days.
+- **No status column.** `AlertLeadDay::state` derives the state from the three timestamps.
+- **One link table for each subject.** Do not add a subject id or a subject type to `alerts`.
+- **A new date resets.** When the calendar day of `expire_date` changes, all lead days become pending again and the deliveries go. The lead day list does not change.
+- **Clear-date deletes the Alert.** No Alert stays without an expiry date.
+- **Document delete goes through the writer port.** The cascade from `documents` removes only the link row. Thus `DocumentRepository` has no delete method. Use `DocumentAlertsWriter` for each write path that changes `expire_date` or deletes a Document.
+- **One reminder at a time.** `AlertLeadDay::select_due_reminders` (`domain/alert/alert_lead_day.rs`) fires only the smallest due lead time. It retires larger due lead times that are pending: it sets `fired_at` and `dismissed_at`.
+- **No title in logs.** The job logs ids, counts, and error kinds only. The email adapters log the subject, so the Document title is only in the body.
+
+### Ports and adapters
+
+| Port (`application/`) | Adapter (`infrastructure/`) | Use |
+|------|---------|-----|
+| `DocumentAlertRepository` (`alert/`) | `DocumentAlertOrmCollection` | Routes: read, turn on or off, lead days, fired list, dismiss, snooze |
+| `DocumentAlertsWriter` (`document/`) | `DocumentAlertsOrmCollection` | Document update and delete, in one transaction with the Alert |
+| `DueAlertScanner` (`alert/`) | `DueAlertOrmScanner` | Fire and retire, in one `BEGIN IMMEDIATE` transaction |
+| `ReminderEmailOutbox` (`alert/`) | `ReminderEmailOrmOutbox` | List pending emails, send one, record it |
+
+The email step also uses `EmailSender` and `AccountEmailReader` from the `auth` crate ([Auth email](#auth-email-port)).
+
+### Job
+
+- `spawn_alert_job` (`infrastructure/alert/alert_job.rs`) runs `RunAlertScan` at start and then each `SCAN_INTERVAL` (1 hour).
+- `RunAlertScan` fires the due lead days. Then `SendReminderEmails` sends one email for each fired lead day that has no `email` delivery, is not dismissed, and whose Document does not expire before today. A snoozed lead day also gets its email.
+- The job starts only through `TenantMount::mount`. `mount_with_state` does not start it. An integration test runs one scan with `LifemancloudState::run_alert_scan`.
+
+### SQLite lock risk in the email step
+
+SQLite has no row lock. `ReminderEmailOrmOutbox` takes the write lock, checks the reminder, sends, and records the delivery in one `BEGIN IMMEDIATE` transaction. All other writers wait while the provider answers.
+
+- `SEND_TIMEOUT` (4 s) must stay below `busy_timeout` (5 s, `create_connection_pool_from_url`). If it does not, other writes fail with `SQLITE_BUSY`.
+- After each send, the adapter waits 150 ms (`WRITER_GAP`), so a writer that waits can get the lock.
+- A timeout stops the email step. The other reminders wait for the next scan.
+- A failed send records no delivery, so the next scan sends again. The user can get a duplicate email after a timeout or a failed commit.
+
+### Add alerts to a new aggregate
+
+1. **Link table.** Add `<subject>_alerts` with `alert_id` as the primary key and a unique subject id. Both columns are foreign keys with `ON DELETE CASCADE`.
+2. **Sync rule.** Add a use-case writer port, as `DocumentAlertsWriter`. In one transaction, it resets the Alert on a new date and deletes the Alert on a cleared date.
+3. **Delete rule.** A delete of the subject must also delete the Alert in the same transaction. The cascade removes only the link row.
+4. **Due-date query.** Read the due date of the new subject in the scanner (`load_alerts_to_scan`), the fired list (`load_fired_alerts`), and the email outbox (`load_pending`). All three join `document_alerts` today.
+5. **API routes and UI.** `FiredAlertDto` and the email text name a Document. Change them for the new subject.
+6. **Terms check.** See **Terms of Service** in the [hub](../AGENTS.md#before-changing-code).
 
 ## Document extraction (ports)
 

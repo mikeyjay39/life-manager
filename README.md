@@ -183,7 +183,8 @@ The server and integration tests also apply both migration sets automatically on
 #### Document Manager (shipped)
 * Store documents owned by the auth user (Proton Drive file refs on web)
 * **UI:** create, list, preview, and delete live on the **Document Manager** screen (`DocumentManagerScreen`); Home is the manager hub only
-* Reminders before document expiry remain planned
+* **Expiry alerts (shipped):** the user turns them on for each Document that has an expiry date. Each lead day that becomes due shows in the **Alerts** list and in the menu badge, and the app sends a reminder email. Design: [docs/architecture.md](docs/architecture.md#document-expiry-alerts)
+* **Not shipped:** alerts for Cars and Health ([#376](https://github.com/mikeyjay39/lifemancloud/issues/376)), default lead days that the user can set ([#377](https://github.com/mikeyjay39/lifemancloud/issues/377)), and email opt-out and push notifications ([#378](https://github.com/mikeyjay39/lifemancloud/issues/378))
 
 ### Health Manager (epic #104 — shipped MVP)
 * **Shipped:** `HealthMember` create / update / soft-deactivate (no hard-delete MVP); `HealthReading` create / list / update / delete; `DoctorVisit` create / list / update / delete; Health Manager screen with members, vitals, charts, and doctor visits
@@ -200,7 +201,7 @@ The server and integration tests also apply both migration sets automatically on
 * **Document links:** optional UUID refs only (`insurance_document_id`, `registration_document_id` on Car; `document_id` on events). Document stays a separate aggregate. No shared storage or Proton refs on Car rows.
 * **Create-from-Car (epic #298):** create insurance / registration / maintenance-receipt Documents from Car Manager, or pick existing ones. The Car or event Save creates the Document and links it in one transaction. A ConfirmDialog shows before a create replaces a link. Inactive Cars cannot create Documents. Agent UX notes: [frontend/AGENTS.md](frontend/AGENTS.md#car-document-links-create-from-car).
 * **UI:** Cars, maintenance, and charts are managed on the **Car Manager** screen (`CarScreen`), not on Home/Documents. Routes: [docs/agents/api.md](docs/agents/api.md).
-* **Out of scope (MVP):** fuel/MPG, registration/insurance expiry alerts (Document owns those docs; see epic #131).
+* **Out of scope (MVP):** fuel/MPG. A linked insurance or registration Document can have [expiry alerts](#document-manager-shipped). A Car has no alert of its own ([#376](https://github.com/mikeyjay39/lifemancloud/issues/376)).
 
 ### Receipt Manager (planned)
 * Upload and store receipts. Possibly parsing info such as vendor name, date, and amount from
@@ -214,6 +215,7 @@ title: Aggregates (Lifemancloud)
 flowchart TD
   U[auth user_id]
   U --> D["Document\n(metadata + optional Proton)"]
+  D -. "optional" .-> A["Alert\n(expiry lead days)"]
   U --> HM[HealthMember]
   HM --> HMid[HealthMemberId]
   HMid --> HR["HealthReading\n(metric vitals, SQLite)"]

@@ -37,7 +37,7 @@ flowchart TB
 | **`mikeyjay-server`** | HTTP server entrypoint; stateless top-level routes (`/api/health`, `/api/version`); mounts tenant routers |
 | **`server-host`** | Composition-only `AppBootstrap` and `TenantMount` trait — not Axum state |
 | **`auth`** | Authentication router and JWT helpers; mounted under each tenant's `/api/v1/auth` |
-| **`lifemancloud`** | Primary tenant crate: domain logic, Diesel/SQLite, Document + Health + Car APIs; owns `LifemancloudState` and `DATABASE_URL` pool |
+| **`lifemancloud`** | Primary tenant crate: domain logic, Diesel/SQLite, Document + Alert + Health + Car APIs; owns `LifemancloudState` and `DATABASE_URL` pool |
 | **`test-tenant`** | Second tenant (pilot): auth-only API; owns `TestTenantState` and `TEST_TENANT_DATABASE_URL` pool |
 
 Each tenant crate implements `TenantMount`, builds its own state (including DB pool and migrations), and registers `.with_state()` on its nested router only. The parent router has no global Axum state.
@@ -51,8 +51,8 @@ Multitenancy is **composition-based**: each product tenant is a separate Rust cr
 | Layer | Shared? | Where |
 |-------|---------|-------|
 | Auth (login, JWT, `auth_users`) | Yes | `backend/libs/auth/` — mounted per tenant |
-| Domain aggregates (Document, HealthMember, HealthReading, DoctorVisit, Car, CarMaintenanceEvent) | No (today) | `backend/libs/lifemancloud/` only |
-| Tenant UI (documents + Health Manager + Car Manager) | No (today) | `frontend/tenants/lifemancloud/` only |
+| Domain aggregates (Document, Alert, HealthMember, HealthReading, DoctorVisit, Car, CarMaintenanceEvent) | No (today) | `backend/libs/lifemancloud/` only |
+| Tenant UI (documents + Alerts + Health Manager + Car Manager) | No (today) | `frontend/tenants/lifemancloud/` only |
 
 ```mermaid
 flowchart LR
@@ -60,12 +60,18 @@ flowchart LR
     authCrate["auth"]
   end
   subgraph tenants["Tenant crates"]
-    lm["lifemancloud\nauth + documents + health + car"]
+    lm["lifemancloud\nauth + documents + alerts + health + car"]
     tt["test-tenant\nauth only"]
   end
   authCrate --> lm
   authCrate --> tt
 ```
+
+### Alert domain (lifemancloud)
+
+| Aggregate | Owner | Notes |
+|-----------|-------|--------|
+| **Alert** | Auth `user_id` | Lead days for one expiry date. A link table connects it to its subject. Today the only subject is a Document. See [Document expiry alerts](#document-expiry-alerts). |
 
 ### Health domain (lifemancloud)
 
@@ -116,7 +122,7 @@ flowchart LR
   subgraph server["mikeyjay-server (Axum)"]
     r1["/lifemancloud\nLifemancloudTenant::mount()"]
     r1b["/test-tenant\nTestTenant::mount()"]
-    r2["/api/v1\nauth + documents + health + car\n.with_state(LifemancloudState)"]
+    r2["/api/v1\nauth + documents + alerts + health + car\n.with_state(LifemancloudState)"]
     r2b["/api/v1\nauth only\n.with_state(TestTenantState)"]
     r3["/api/health, /api/version\n(stateless top-level)"]
   end
@@ -139,6 +145,11 @@ flowchart LR
 | `/lifemancloud/api/v1/documents/{id}` | `lifemancloud` — get document by UUID |
 | `/lifemancloud/api/v1/documents/extract` | `lifemancloud` — read Document fields from a file through Cloudflare Workers AI |
 | `/lifemancloud/api/v1/documents/extract/limits` | `lifemancloud` — extraction limits and units left today |
+| `/lifemancloud/api/v1/documents/{id}/alerts` | `lifemancloud` — get / turn on / turn off the alerts of a Document |
+| `/lifemancloud/api/v1/documents/{id}/alerts/lead-days/{n}` | `lifemancloud` — add / remove a lead day |
+| `/lifemancloud/api/v1/alerts` | `lifemancloud` — list fired alerts |
+| `/lifemancloud/api/v1/alerts/{alert_id}/lead-days/{n}/dismiss` | `lifemancloud` — dismiss a fired lead day |
+| `/lifemancloud/api/v1/alerts/{alert_id}/lead-days/{n}/snooze` | `lifemancloud` — snooze a fired lead day |
 | `/lifemancloud/api/v1/health-members` | `lifemancloud` — list / create HealthMembers |
 | `/lifemancloud/api/v1/health-members/{id}` | `lifemancloud` — get / update HealthMember |
 | `/lifemancloud/api/v1/health-members/{id}/deactivate` | `lifemancloud` — soft-deactivate |
@@ -159,6 +170,95 @@ flowchart LR
 Full request/response notes: [agents/api.md](agents/api.md). The v1 API prefix is resolved at runtime from the active tenant module (`frontend/lib/tenant/` → `configureApiClient`). Ops endpoints stay at **`/api/*`** so health checks do not move when product APIs are namespaced.
 
 **Proton document upload (web):** file bytes go to Proton Drive from the browser; the backend stores metadata only via `POST /documents/json`. Sequence and trust-boundary diagrams: [development_faq.md — Proton upload workflow](development_faq.md#upload-workflow).
+
+## Document expiry alerts
+
+A user turns alerts on for one Document. An hourly job in the lifemancloud server fires the lead days that are due. Then it sends the reminder emails. The rules are in [backend/AGENTS.md](../backend/AGENTS.md#alerts). The routes are in [agents/api.md](agents/api.md). The UI is in [frontend/AGENTS.md](../frontend/AGENTS.md#document-expiry-alerts-ui). The parts that did not ship are in [README.md](../README.md#document-manager-shipped).
+
+### Tables
+
+The diagram shows only the `documents` columns that the alerts use.
+
+```mermaid
+erDiagram
+  alerts ||--o| document_alerts : "linked by"
+  documents ||--o| document_alerts : "has"
+  alerts ||--o{ alert_lead_days : "has"
+  alert_lead_days ||--o{ alert_deliveries : "sent as"
+
+  alerts {
+    TEXT id PK
+    TEXT user_id
+    TIMESTAMP created_at
+  }
+  document_alerts {
+    TEXT alert_id PK, FK
+    TEXT document_id FK, UK
+  }
+  alert_lead_days {
+    TEXT alert_id PK, FK
+    INTEGER lead_days PK
+    TIMESTAMP fired_at
+    TIMESTAMP dismissed_at
+    TIMESTAMP snoozed_until
+  }
+  alert_deliveries {
+    TEXT alert_id PK, FK
+    INTEGER lead_days PK, FK
+    TEXT channel PK
+    TIMESTAMP sent_at
+  }
+  documents {
+    TEXT id PK
+    TEXT user_id
+    TEXT title
+    TIMESTAMP expire_date
+  }
+```
+
+### Job and email step
+
+```mermaid
+sequenceDiagram
+  participant Server as TenantMount mount
+  participant Job as alert job
+  participant Scan as RunAlertScan
+  participant DB as SQLite
+  participant Mail as EmailSender
+
+  Server->>Job: start_background_jobs (spawn_alert_job)
+  loop at start, then each hour
+    Job->>Scan: execute
+    Scan->>DB: BEGIN IMMEDIATE (DueAlertOrmScanner)
+    Scan->>DB: load alerts that have a date and a pending lead day
+    Scan->>DB: fire the smallest due lead day if it is pending
+    Scan->>DB: retire larger due lead days that are pending
+    Scan->>DB: COMMIT
+    Scan->>DB: load fired lead days that still need an email
+    loop each reminder
+      Scan->>DB: read the account email address
+      alt no address
+        Note over Scan: skip
+      else has address
+        Scan->>DB: BEGIN IMMEDIATE (ReminderEmailOrmOutbox)
+        Scan->>DB: check that the reminder is still pending
+        alt no longer pending
+          Scan->>DB: COMMIT with no send
+        else pending
+          Scan->>Mail: send (limit 4 s)
+          alt sent
+            Scan->>DB: INSERT alert_deliveries
+            Scan->>DB: COMMIT
+          else error or timeout
+            Scan->>DB: ROLLBACK
+            Note over Scan: a later scan sends again. A timeout also stops this email step.
+          end
+        end
+        Note over Scan: pause 150 ms
+      end
+    end
+  end
+```
 
 ## Auth and Terms of Service
 
@@ -210,12 +310,14 @@ flowchart TB
   alloy["alloy (log shipper)"]
   grafanaCloud["Grafana Cloud Loki"]
   workersAi["Cloudflare Workers AI (external)"]
+  resend["Resend email (external)"]
 
   browser --> gateway
   gateway -->|"/"| frontend
   gateway -->|"/lifemancloud/api, /test-tenant/api, /api"| api
   api --> db
   api -->|"HTTPS, document extract only"| workersAi
+  api -->|"HTTPS, account and reminder emails"| resend
   gateway -->|"stdout"| alloy
   frontend -->|"stdout"| alloy
   api -->|"stdout"| alloy
@@ -236,6 +338,8 @@ flowchart TB
 The backup service runs on the host, not in Compose. See [tools/backup/README.md](../tools/backup/README.md). To restore a database on the operator workstation and install it on the server, see [tools/backup/RESTORE.md](../tools/backup/RESTORE.md). The email alerts for a failed or missing backup are in [tools/backup/alerts/README.md](../tools/backup/alerts/README.md).
 
 The backend calls Cloudflare Workers AI only for `POST /documents/extract`. The image, the scanned page images, or the PDF text leave the Proton boundary. See [development_faq.md — Extract From File workflow](development_faq.md#extract-from-file-workflow).
+
+The backend sends email through Resend when `EMAIL_PROVIDER=resend`. The other providers are for development and tests: see [backend/AGENTS.md](../backend/AGENTS.md#auth-email-port).
 
 Log UI is hosted by Grafana Cloud (14-day retention on free tier), not proxied through the gateway. Set **`GRAFANA_LOKI_URL`**, **`GRAFANA_LOKI_USERNAME`**, **`GRAFANA_CLOUD_API_KEY`**, and **`GRAFANA_LOKI_ENVIRONMENT`** in **`.prod.env`** (and **`.dev.env`** for local **docker-dev** testing). See [`README.md`](../README.md#grafana-cloud-logs-prod-and-docker-dev).
 
