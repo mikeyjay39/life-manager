@@ -10,13 +10,14 @@ use diesel::{
 };
 use uuid::Uuid;
 
-use crate::application::alert::document_alert_repository::{
-    DocumentAlertRepository, RemoveLeadDayOutcome,
-};
 use crate::application::alert::fired_alert::FiredAlert;
+use crate::application::alert::fired_alert_reader::FiredAlertReader;
 use crate::domain::alert::alert::Alert;
 use crate::domain::alert::alert_id::AlertId;
 use crate::domain::alert::alert_lead_day::AlertLeadDay;
+use crate::domain::alert::document_alert_repository::{
+    DocumentAlertRepository, RemoveLeadDayOutcome,
+};
 use crate::domain::alert::lead_days::LeadDays;
 use crate::infrastructure::alert::alert_entity::{AlertLeadDayEntity, InvalidStoredAlert};
 use crate::infrastructure::alert::alert_orm_collection::{delete_alert, insert_alert, load_alert};
@@ -329,16 +330,6 @@ impl DocumentAlertRepository for DocumentAlertOrmCollection {
         .await
     }
 
-    async fn list_fired(
-        &self,
-        user_id: &Uuid,
-        now: NaiveDateTime,
-    ) -> Result<Vec<FiredAlert>, Box<dyn Error>> {
-        let user_id = user_id.to_string();
-        self.interact(move |conn| load_fired_alerts(conn, &user_id, now))
-            .await
-    }
-
     async fn dismiss(
         &self,
         alert_id: &AlertId,
@@ -368,14 +359,27 @@ impl DocumentAlertRepository for DocumentAlertOrmCollection {
     }
 }
 
+#[async_trait]
+impl FiredAlertReader for DocumentAlertOrmCollection {
+    async fn list_fired(
+        &self,
+        user_id: &Uuid,
+        now: NaiveDateTime,
+    ) -> Result<Vec<FiredAlert>, Box<dyn Error>> {
+        let user_id = user_id.to_string();
+        self.interact(move |conn| load_fired_alerts(conn, &user_id, now))
+            .await
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use chrono::NaiveDate;
 
     use super::*;
-    use crate::application::document::document_repository::DocumentRepository;
     use crate::domain::alert::lead_days::LeadDays;
     use crate::domain::document::Document;
+    use crate::domain::document::document_repository::DocumentRepository;
     use crate::infrastructure::document::document_orm_collection::DocumentOrmCollection;
     use crate::infrastructure::shared::sqlite_test_support::{
         TestDatabase, count_rows, migrated_test_database,

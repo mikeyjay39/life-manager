@@ -55,7 +55,6 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::application::alert::document_alert_repository::DocumentAlertRepository;
     use crate::application::alert::due_alert_scanner::{DueAlertScanner, FiredCount};
     use crate::application::alert::reminder_email::PendingReminderEmail;
     use crate::application::alert::reminder_email_outbox::{
@@ -63,10 +62,11 @@ mod tests {
     };
     use crate::application::alert::send_reminder_emails_command::SendReminderEmails;
     use crate::application::alert::send_reminder_emails_command::tests::FakeAccountEmails;
-    use crate::application::document::document_repository::DocumentRepository;
     use crate::domain::alert::alert::Alert;
+    use crate::domain::alert::document_alert_repository::DocumentAlertRepository;
     use crate::domain::alert::lead_days::LeadDays;
     use crate::domain::document::Document;
+    use crate::domain::document::document_repository::DocumentRepository;
     use crate::infrastructure::alert::document_alert_orm_collection::DocumentAlertOrmCollection;
     use crate::infrastructure::alert::due_alert_orm_scanner::DueAlertOrmScanner;
     use crate::infrastructure::alert::reminder_email_orm_outbox::{

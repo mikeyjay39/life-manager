@@ -251,10 +251,10 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::application::car::car_repository::tests::CarCollection;
     use crate::application::car::car_use_cases::CarUseCases;
-    use crate::application::document::document_repository::DocumentRepository;
+    use crate::domain::car::car_repository::tests::CarCollection;
     use crate::domain::document::Document;
+    use crate::domain::document::document_repository::DocumentRepository;
     use crate::domain::document::document_storage_ref::STORAGE_PROVIDER_PROTON_DRIVE;
     use crate::infrastructure::document::document_api_types::{
         CreateDocumentCommandDto, DocumentStorageRefDto,
@@ -262,9 +262,9 @@ mod tests {
     use async_trait::async_trait;
 
     use crate::application::car::car_documents_writer::CarDocumentsWriter;
-    use crate::application::car::car_repository::CarRepository;
-    use crate::application::document::document_repository::tests::DocumentCollection;
     use crate::domain::car::Car;
+    use crate::domain::car::car_repository::CarRepository;
+    use crate::domain::document::document_repository::tests::DocumentCollection;
     use auth::Tenant;
 
     const SAMPLE_VIN: &str = "1HGCM82633A004352";

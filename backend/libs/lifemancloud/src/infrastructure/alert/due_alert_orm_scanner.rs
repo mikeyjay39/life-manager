@@ -161,10 +161,10 @@ mod tests {
     use chrono::{NaiveDate, TimeDelta};
 
     use super::*;
-    use crate::application::alert::document_alert_repository::DocumentAlertRepository;
-    use crate::application::document::document_repository::DocumentRepository;
     use crate::domain::alert::alert::Alert;
+    use crate::domain::alert::document_alert_repository::DocumentAlertRepository;
     use crate::domain::document::Document;
+    use crate::domain::document::document_repository::DocumentRepository;
     use crate::infrastructure::alert::document_alert_orm_collection::DocumentAlertOrmCollection;
     use crate::infrastructure::document::document_orm_collection::DocumentOrmCollection;
     use crate::infrastructure::shared::sqlite_test_support::{

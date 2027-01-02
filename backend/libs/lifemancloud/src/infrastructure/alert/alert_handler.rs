@@ -185,14 +185,14 @@ mod tests {
 
     use super::*;
     use crate::application::alert::alert_use_cases::AlertUseCases;
-    use crate::application::alert::document_alert_repository::tests::DocumentAlertCollection;
-    use crate::application::document::document_repository::DocumentRepository;
-    use crate::application::document::document_repository::tests::DocumentCollection;
     use crate::domain::alert::alert::Alert;
     use crate::domain::alert::alert_id::AlertId;
     use crate::domain::alert::alert_lead_day::AlertLeadDay;
+    use crate::domain::alert::document_alert_repository::tests::DocumentAlertCollection;
     use crate::domain::alert::lead_days::LeadDays;
     use crate::domain::document::Document;
+    use crate::domain::document::document_repository::DocumentRepository;
+    use crate::domain::document::document_repository::tests::DocumentCollection;
 
     /// A Document that expires in 20 days, and the Alert store.
     struct Given {
@@ -247,6 +247,7 @@ mod tests {
             Arc::new(AlertUseCases {
                 document_repository: self.documents.clone(),
                 document_alert_repository: self.alerts.clone(),
+                fired_alert_reader: self.alerts.clone(),
             })
         }
 

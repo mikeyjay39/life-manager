@@ -4,14 +4,13 @@ use backend_utils::{AppError, AppResult};
 use chrono::NaiveDate;
 use uuid::Uuid;
 
-use crate::{
-    application::{
-        health::doctor_visit_repository::{
-            DoctorVisitRepository, InactiveHealthMemberForVisit, MissingHealthMemberForVisit,
-        },
-        health::health_member_repository::HealthMemberRepository,
+use crate::domain::health::{
+    doctor_visit::DoctorVisit,
+    doctor_visit_repository::{
+        DoctorVisitRepository, InactiveHealthMemberForVisit, MissingHealthMemberForVisit,
     },
-    domain::{health::doctor_visit::DoctorVisit, health::health_member::HealthMemberId},
+    health_member::HealthMemberId,
+    health_member_repository::HealthMemberRepository,
 };
 
 /// Text fields for a DoctorVisit create or update.

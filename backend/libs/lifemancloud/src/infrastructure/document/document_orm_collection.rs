@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::error::Error;
 use std::sync::Arc;
 
-use crate::application::document::document_repository::DocumentRepository;
+use crate::domain::document::document_repository::DocumentRepository;
 use crate::infrastructure::document::document_tags::{
     load_tags_by_document_ids, persist_document_tags, replace_document_tags,
 };
@@ -360,32 +360,6 @@ impl DocumentRepository for DocumentOrmCollection {
             }
             Err(e) => {
                 tracing::error!("Error saving document: {}", e);
-                Err(Box::new(e))
-            }
-        }
-    }
-
-    async fn update_document(&self, document: Document) -> Result<Document, Box<dyn Error>> {
-        let conn = self.pool.get().await?;
-        let document_for_update = document.clone();
-
-        let result = conn
-            .interact(move |conn| -> QueryResult<DocumentEntity> {
-                conn.transaction(|conn| update_document_row(conn, &document_for_update))
-            })
-            .await;
-
-        match result {
-            Ok(Ok(saved_doc)) => {
-                tracing::info!("Document updated with ID: {}", document.id);
-                Ok(document_with_saved_dates(&document, &saved_doc))
-            }
-            Ok(Err(e)) => {
-                tracing::error!("Error updating document: {}", e);
-                Err(Box::new(e))
-            }
-            Err(e) => {
-                tracing::error!("Error updating document: {}", e);
                 Err(Box::new(e))
             }
         }

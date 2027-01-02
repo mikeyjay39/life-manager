@@ -9,22 +9,18 @@ use diesel::{
 };
 use uuid::Uuid;
 
-use crate::{
-    application::car::car_maintenance_event_repository::{
+use crate::domain::car::{
+    CarId,
+    car_maintenance_event::{CarMaintenanceEvent, CarMaintenanceEventId, CarMaintenanceEventType},
+    car_maintenance_event_repository::{
         CarMaintenanceEventRepository, InactiveCarForMaintenanceEvent,
         MissingCarForMaintenanceEvent, MissingCarMaintenanceEvent,
     },
-    domain::{
-        car::CarId,
-        car::car_maintenance_event::{
-            CarMaintenanceEvent, CarMaintenanceEventId, CarMaintenanceEventType,
-        },
-    },
-    infrastructure::car::car_maintenance_event_entity::{
-        CarMaintenanceEventEntity, NewCarMaintenanceEventEntity, UpdateCarMaintenanceEventEntity,
-    },
-    schema::{car_maintenance_events, cars},
 };
+use crate::infrastructure::car::car_maintenance_event_entity::{
+    CarMaintenanceEventEntity, NewCarMaintenanceEventEntity, UpdateCarMaintenanceEventEntity,
+};
+use crate::schema::{car_maintenance_events, cars};
 
 /// Failure of a maintenance-event write on one connection (Diesel + domain
 /// checks). It is `Send`, so it can leave a Diesel transaction inside `interact`.

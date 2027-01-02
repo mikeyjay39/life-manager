@@ -4,12 +4,9 @@ use backend_utils::{AppError, AppResult};
 use chrono::NaiveDate;
 use uuid::Uuid;
 
-use crate::{
-    application::{
-        health::health_member_repository::HealthMemberRepository,
-        health::health_reading_repository::HealthReadingRepository,
-    },
-    domain::{health::health_member::HealthMemberId, health::health_reading::HealthReading},
+use crate::domain::health::{
+    health_member::HealthMemberId, health_member_repository::HealthMemberRepository,
+    health_reading::HealthReading, health_reading_repository::HealthReadingRepository,
 };
 
 pub struct ListHealthReadingsQuery {

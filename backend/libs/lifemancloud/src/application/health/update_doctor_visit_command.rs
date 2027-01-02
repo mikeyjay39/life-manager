@@ -4,16 +4,14 @@ use backend_utils::{AppError, AppResult};
 use chrono::NaiveDate;
 use uuid::Uuid;
 
-use crate::{
-    application::{
-        health::create_doctor_visit_command::DoctorVisitText,
-        health::doctor_visit_repository::{
-            DoctorVisitRepository, InactiveHealthMemberForVisit, MissingDoctorVisit,
-            MissingHealthMemberForVisit,
-        },
-        health::health_member_repository::HealthMemberRepository,
+use crate::application::health::create_doctor_visit_command::DoctorVisitText;
+use crate::domain::health::{
+    doctor_visit::{DoctorVisit, DoctorVisitId},
+    doctor_visit_repository::{
+        DoctorVisitRepository, InactiveHealthMemberForVisit, MissingDoctorVisit,
+        MissingHealthMemberForVisit,
     },
-    domain::health::doctor_visit::{DoctorVisit, DoctorVisitId},
+    health_member_repository::HealthMemberRepository,
 };
 
 /// Updates mutable fields on an owned DoctorVisit.

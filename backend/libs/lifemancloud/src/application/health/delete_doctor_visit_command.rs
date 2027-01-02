@@ -3,9 +3,9 @@ use std::sync::Arc;
 use backend_utils::{AppError, AppResult};
 use uuid::Uuid;
 
-use crate::{
-    application::health::doctor_visit_repository::{DoctorVisitRepository, MissingDoctorVisit},
-    domain::health::doctor_visit::DoctorVisitId,
+use crate::domain::health::{
+    doctor_visit::DoctorVisitId,
+    doctor_visit_repository::{DoctorVisitRepository, MissingDoctorVisit},
 };
 
 /// Hard-deletes an owned DoctorVisit. Missing or other user's id → NotFound.

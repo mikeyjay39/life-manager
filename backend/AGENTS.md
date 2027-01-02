@@ -57,7 +57,9 @@ Applies within **`libs/lifemancloud/src/`**:
 
 New features: `domain` / `application` first, then `infrastructure/<aggregate>/` (see `infrastructure/document/`). Platform adapters (DB pool, HTTP client, `app_state`) live under `infrastructure/shared/`.
 
-In-memory `<Aggregate>Collection` repositories (for example `CarCollection`, `DocumentCollection`) are test fakes of the repository port. Define each one in a `#[cfg(test)] pub(crate) mod tests` at the end of its port file, `application/<aggregate>/<aggregate>_repository.rs`. Tests in any layer import it from there, for example `crate::application::car::car_repository::tests::CarCollection`. Do not put them in their own module files or in product code. Product code uses the `*OrmCollection` adapters.
+**Repository traits** live in `domain/<aggregate>/`, one for each aggregate. Other ports of a use case (writers, write models, readers, the scanner, the outbox) live in `application/<aggregate>/`.
+
+In-memory `<Aggregate>Collection` repositories (for example `CarCollection`, `DocumentCollection`) are test fakes of the repository port. Define each one in a `#[cfg(test)] pub(crate) mod tests` at the end of its port file, `domain/<aggregate>/<aggregate>_repository.rs`. Tests in any layer import it from there, for example `crate::domain::car::car_repository::tests::CarCollection`. Do not put them in their own module files or in product code. Product code uses the `*OrmCollection` adapters.
 
 Domain, application, and infrastructure feature modules live under flat aggregate folders (`…/alert`, `…/car`, `…/document`, `…/health`). Import as `crate::<layer>::<aggregate>::<module>::…` (for example `crate::domain::health::health_member::HealthMember`, `crate::application::car::create_car_command::CreateCarCommand`, `crate::infrastructure::health::health_member_handler::…`). The car and document domain aggregate roots re-export their primary types at `crate::domain::car::…` and `crate::domain::document::…`.
 
@@ -106,7 +108,7 @@ Domain, application, and infrastructure feature modules live under flat aggregat
 - Per feature: `*_router.rs`, `*_handler.rs`, `*_state.rs` (handler state via `FromRef<LifemancloudState>`)
 - Health API: metric vitals only; no imperial request fields. Ownership: auth `user_id` on `HealthMember`; readings/visits reference `HealthMemberId`.
 - Car API: auth `user_id` on `Car`; events reference `CarId`. Optional Document links are UUID refs only (owned Documents). Hard-delete of a Car cascades events.
-- Cross-aggregate writes: when one request must write two aggregates atomically (for example a Car and its new Documents), add a write-only **use-case port** in `application/<aggregate>/` (`CarDocumentsWriter`, `CarMaintenanceEventDocumentsWriter`) with a Diesel adapter that runs one transaction. Do not make one repository write another aggregate. Share connection-level SQL functions (`insert_document_with_tags`, `insert_car`, `update_car`, `insert_maintenance_event`, `update_maintenance_event`) between the repository and the adapter. SQLite adapter tests use `infrastructure/shared/sqlite_test_support.rs`.
+- Cross-aggregate writes: when one request must write two aggregates atomically (for example a Car and its new Documents), add a write-only **use-case port** in `application/<aggregate>/` (`CarDocumentsWriter`, `CarMaintenanceEventDocumentsWriter`) with a Diesel adapter that runs one transaction. Do not make one repository write another aggregate. When each update and delete of an aggregate must also change another one, give it a write model port (`DocumentWriteModel`) and remove those methods from its repository. Share connection-level SQL functions (`insert_document_with_tags`, `insert_car`, `update_car`, `insert_maintenance_event`, `update_maintenance_event`) between the repository and the adapter. SQLite adapter tests use `infrastructure/shared/sqlite_test_support.rs`.
 
 ## Alerts
 
@@ -131,18 +133,19 @@ A delete of an `alerts` row cascades to the other three tables.
 - **One link table for each subject.** Do not add a subject id or a subject type to `alerts`.
 - **A new date resets.** When the calendar day of `expire_date` changes, all lead days become pending again and the deliveries go. The lead day list does not change.
 - **Clear-date deletes the Alert.** No Alert stays without an expiry date.
-- **Document delete goes through the writer port.** The cascade from `documents` removes only the link row. Thus `DocumentRepository` has no delete method. Use `DocumentAlertsWriter` for each write path that changes `expire_date` or deletes a Document.
+- **Document updates and deletes go through `DocumentWriteModel`.** The cascade from `documents` removes only the link row. Thus `DocumentRepository` has no update or delete method. `ExpiryChange` (`domain/alert/expiry_change.rs`) compares the new date with the stored date, in the write transaction.
 - **One reminder at a time.** `AlertLeadDay::select_due_reminders` (`domain/alert/alert_lead_day.rs`) fires only the smallest due lead time. It retires larger due lead times that are pending: it sets `fired_at` and `dismissed_at`.
 - **No title in logs.** The job logs ids, counts, and error kinds only. The email adapters log the subject, so the Document title is only in the body.
 
 ### Ports and adapters
 
-| Port (`application/`) | Adapter (`infrastructure/`) | Use |
+| Port | Adapter (`infrastructure/`) | Use |
 |------|---------|-----|
-| `DocumentAlertRepository` (`alert/`) | `DocumentAlertOrmCollection` | Routes: read, turn on or off, lead days, fired list, dismiss, snooze |
-| `DocumentAlertsWriter` (`document/`) | `DocumentAlertsOrmCollection` | Document update and delete, in one transaction with the Alert |
-| `DueAlertScanner` (`alert/`) | `DueAlertOrmScanner` | Fire and retire, in one `BEGIN IMMEDIATE` transaction |
-| `ReminderEmailOutbox` (`alert/`) | `ReminderEmailOrmOutbox` | List pending emails, send one, record it |
+| `DocumentAlertRepository` (`domain/alert/`) | `DocumentAlertOrmCollection` | Routes: read, turn on or off, lead days, dismiss, snooze |
+| `FiredAlertReader` (`application/alert/`) | `DocumentAlertOrmCollection` | Fired list, which joins Alerts and Documents |
+| `DocumentWriteModel` (`application/document/`) | `DocumentOrmWriteModel` | Document update and delete, in one transaction with the Alert |
+| `DueAlertScanner` (`application/alert/`) | `DueAlertOrmScanner` | Fire and retire, in one `BEGIN IMMEDIATE` transaction |
+| `ReminderEmailOutbox` (`application/alert/`) | `ReminderEmailOrmOutbox` | List pending emails, send one, record it |
 
 The email step also uses `EmailSender` and `AccountEmailReader` from the `auth` crate ([Auth email](#auth-email-port)).
 
@@ -164,7 +167,7 @@ SQLite has no row lock. `ReminderEmailOrmOutbox` takes the write lock, checks th
 ### Add alerts to a new aggregate
 
 1. **Link table.** Add `<subject>_alerts` with `alert_id` as the primary key and a unique subject id. Both columns are foreign keys with `ON DELETE CASCADE`.
-2. **Sync rule.** Add a use-case writer port, as `DocumentAlertsWriter`. In one transaction, it resets the Alert on a new date and deletes the Alert on a cleared date.
+2. **Sync rule.** Add a write model port, as `DocumentWriteModel`. In one transaction, it resets the Alert on a new date and deletes the Alert on a cleared date.
 3. **Delete rule.** A delete of the subject must also delete the Alert in the same transaction. The cascade removes only the link row.
 4. **Due-date query.** Read the due date of the new subject in the scanner (`load_alerts_to_scan`), the fired list (`load_fired_alerts`), and the email outbox (`load_pending`). All three join `document_alerts` today.
 5. **API routes and UI.** `FiredAlertDto` and the email text name a Document. Change them for the new subject.

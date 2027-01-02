@@ -2,9 +2,7 @@ use std::sync::Arc;
 
 use uuid::Uuid;
 
-use crate::{
-    application::document::document_repository::DocumentRepository, domain::document::Document,
-};
+use crate::domain::document::{Document, document_repository::DocumentRepository};
 
 pub struct GetDocumentsQuery {
     doc_repo: Arc<dyn DocumentRepository>,

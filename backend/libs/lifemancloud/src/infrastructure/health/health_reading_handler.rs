@@ -186,12 +186,12 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::application::health::health_member_repository::HealthMemberRepository;
-    use crate::application::health::health_member_repository::tests::HealthMemberCollection;
     use crate::application::health::health_member_use_cases::HealthMemberUseCases;
-    use crate::application::health::health_reading_repository::tests::HealthReadingCollection;
     use crate::application::health::health_reading_use_cases::HealthReadingUseCases;
     use crate::domain::health::health_member::HealthMember;
+    use crate::domain::health::health_member_repository::HealthMemberRepository;
+    use crate::domain::health::health_member_repository::tests::HealthMemberCollection;
+    use crate::domain::health::health_reading_repository::tests::HealthReadingCollection;
     use crate::infrastructure::health::health_member_api_types::CreateHealthMemberCommandDto;
     use crate::infrastructure::health::health_member_handler::create_health_member;
     use crate::infrastructure::health::health_member_state::HealthMemberState;

@@ -3,19 +3,15 @@ use std::sync::Arc;
 use backend_utils::{AppError, AppResult};
 use uuid::Uuid;
 
-use crate::{
-    application::{
-        car::car_documents_writer::CarDocumentsWriter,
-        car::car_repository::{
-            CarRepository, DuplicateCarLicensePlate, DuplicateCarVin, MissingCar,
-        },
-        car::document_link::DocumentLink,
-        document::document_repository::DocumentRepository,
+use crate::application::car::{
+    car_documents_writer::CarDocumentsWriter, document_link::DocumentLink,
+};
+use crate::domain::{
+    car::{
+        Car, CarProfileInput,
+        car_repository::{CarRepository, DuplicateCarLicensePlate, DuplicateCarVin, MissingCar},
     },
-    domain::{
-        car::{Car, CarProfileInput},
-        document::Document,
-    },
+    document::{Document, document_repository::DocumentRepository},
 };
 
 pub struct CreateCarCommand {

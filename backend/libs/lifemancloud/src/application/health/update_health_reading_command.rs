@@ -4,11 +4,11 @@ use backend_utils::{AppError, AppResult};
 use chrono::NaiveDate;
 use uuid::Uuid;
 
-use crate::{
-    application::health::health_reading_repository::{
+use crate::domain::health::{
+    health_reading::{HealthReading, HealthReadingId, HealthReadingVitals},
+    health_reading_repository::{
         DuplicateHealthReadingDate, HealthReadingRepository, MissingHealthReading,
     },
-    domain::health::health_reading::{HealthReading, HealthReadingId, HealthReadingVitals},
 };
 
 /// Updates mutable metric fields on an owned HealthReading.

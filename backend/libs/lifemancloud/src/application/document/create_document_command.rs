@@ -2,9 +2,9 @@ use std::sync::Arc;
 
 use backend_utils::{AppError, AppResult};
 
-use crate::{
-    application::document::document_repository::DocumentRepository,
-    domain::{document::Document, document::uploaded_document_input::UploadedDocumentInput},
+use crate::domain::document::{
+    Document, document_repository::DocumentRepository,
+    uploaded_document_input::UploadedDocumentInput,
 };
 
 pub struct CreateDocumentCommand {

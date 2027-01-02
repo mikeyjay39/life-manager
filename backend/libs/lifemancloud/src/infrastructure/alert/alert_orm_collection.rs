@@ -9,9 +9,9 @@ use diesel::{
     SelectableHelper, SqliteConnection,
 };
 
-use crate::application::alert::alert_repository::AlertRepository;
 use crate::domain::alert::alert::Alert;
 use crate::domain::alert::alert_id::AlertId;
+use crate::domain::alert::alert_repository::AlertRepository;
 use crate::domain::alert::delivery_channel::DeliveryChannel;
 use crate::domain::alert::lead_days::LeadDays;
 use crate::infrastructure::alert::alert_entity::{

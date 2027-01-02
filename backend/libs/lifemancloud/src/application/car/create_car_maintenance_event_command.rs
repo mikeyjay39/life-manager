@@ -4,23 +4,23 @@ use backend_utils::{AppError, AppResult};
 use chrono::NaiveDate;
 use uuid::Uuid;
 
-use crate::{
-    application::{
-        car::car_maintenance_event_documents_writer::CarMaintenanceEventDocumentsWriter,
-        car::car_maintenance_event_repository::{
+use crate::application::car::{
+    car_maintenance_event_documents_writer::CarMaintenanceEventDocumentsWriter,
+    document_link::DocumentLink,
+};
+use crate::domain::{
+    car::{
+        CarId,
+        car_maintenance_event::{
+            CarMaintenanceEvent, CarMaintenanceEventInput, CarMaintenanceEventType,
+        },
+        car_maintenance_event_repository::{
             CarMaintenanceEventRepository, InactiveCarForMaintenanceEvent,
             MissingCarForMaintenanceEvent,
         },
-        car::car_repository::CarRepository,
-        car::document_link::DocumentLink,
-        document::document_repository::DocumentRepository,
+        car_repository::CarRepository,
     },
-    domain::{
-        car::CarId,
-        car::car_maintenance_event::{
-            CarMaintenanceEvent, CarMaintenanceEventInput, CarMaintenanceEventType,
-        },
-    },
+    document::document_repository::DocumentRepository,
 };
 
 pub struct CreateCarMaintenanceEventCommand {

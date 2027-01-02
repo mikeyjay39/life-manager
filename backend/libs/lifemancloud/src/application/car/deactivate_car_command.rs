@@ -3,10 +3,7 @@ use std::sync::Arc;
 use backend_utils::{AppError, AppResult};
 use uuid::Uuid;
 
-use crate::{
-    application::car::car_repository::CarRepository,
-    domain::car::{Car, CarId},
-};
+use crate::domain::car::{Car, CarId, car_repository::CarRepository};
 
 pub struct DeactivateCarCommand {
     car_id: CarId,

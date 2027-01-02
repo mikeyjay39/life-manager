@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use crate::application::{
-    health::health_member_repository::HealthMemberRepository,
-    health::health_reading_repository::HealthReadingRepository,
+use crate::domain::health::{
+    health_member_repository::HealthMemberRepository,
+    health_reading_repository::HealthReadingRepository,
 };
 
 #[derive(Clone)]

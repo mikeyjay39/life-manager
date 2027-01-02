@@ -3,9 +3,9 @@ use std::sync::Arc;
 use backend_utils::{AppError, AppResult};
 use uuid::Uuid;
 
-use crate::{
-    application::car::car_repository::{CarRepository, MissingCar},
-    domain::car::CarId,
+use crate::domain::car::{
+    CarId,
+    car_repository::{CarRepository, MissingCar},
 };
 
 /// Hard-deletes an owned Car. Missing or other user's id → NotFound.

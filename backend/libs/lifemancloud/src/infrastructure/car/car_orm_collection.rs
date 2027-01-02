@@ -8,14 +8,12 @@ use diesel::{
 };
 use uuid::Uuid;
 
-use crate::{
-    application::car::car_repository::{
-        CarRepository, DuplicateCarLicensePlate, DuplicateCarVin, MissingCar,
-    },
-    domain::car::{Car, CarId},
-    infrastructure::car::car_entity::{CarEntity, NewCarEntity, UpdateCarEntity},
-    schema::cars,
+use crate::domain::car::{
+    Car, CarId,
+    car_repository::{CarRepository, DuplicateCarLicensePlate, DuplicateCarVin, MissingCar},
 };
+use crate::infrastructure::car::car_entity::{CarEntity, NewCarEntity, UpdateCarEntity};
+use crate::schema::cars;
 
 #[derive(Clone)]
 pub struct CarOrmCollection {

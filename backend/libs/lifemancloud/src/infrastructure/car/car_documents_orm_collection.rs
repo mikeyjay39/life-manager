@@ -89,14 +89,14 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::{
-        application::car::car_repository::{CarRepository, DuplicateCarVin, MissingCar},
-        domain::car::CarProfileInput,
-        infrastructure::{
-            car::car_orm_collection::CarOrmCollection,
-            shared::sqlite_test_support::{
-                assert_no_document_rows, count_rows, migrated_test_database,
-            },
+    use crate::domain::car::{
+        CarProfileInput,
+        car_repository::{CarRepository, DuplicateCarVin, MissingCar},
+    };
+    use crate::infrastructure::{
+        car::car_orm_collection::CarOrmCollection,
+        shared::sqlite_test_support::{
+            assert_no_document_rows, count_rows, migrated_test_database,
         },
     };
 

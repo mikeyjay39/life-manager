@@ -3,11 +3,9 @@ use std::sync::Arc;
 use backend_utils::{AppError, AppResult};
 use uuid::Uuid;
 
-use crate::{
-    application::car::car_maintenance_event_repository::{
-        CarMaintenanceEventRepository, MissingCarMaintenanceEvent,
-    },
-    domain::car::car_maintenance_event::CarMaintenanceEventId,
+use crate::domain::car::{
+    car_maintenance_event::CarMaintenanceEventId,
+    car_maintenance_event_repository::{CarMaintenanceEventRepository, MissingCarMaintenanceEvent},
 };
 
 /// Hard-deletes an owned CarMaintenanceEvent. Missing or other user's id → NotFound.

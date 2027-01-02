@@ -2,11 +2,13 @@ use std::error::Error;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use chrono::NaiveDateTime;
 use deadpool_diesel::sqlite::Pool;
 use diesel::{ExpressionMethods, QueryDsl, QueryResult, RunQueryDsl, SqliteConnection};
 use uuid::Uuid;
 
-use crate::application::document::document_alerts_writer::DocumentAlertsWriter;
+use crate::application::document::document_write_model::DocumentWriteModel;
+use crate::domain::alert::expiry_change::ExpiryChange;
 use crate::domain::document::Document;
 use crate::infrastructure::alert::document_alert_orm_collection::{
     delete_alert_of_document, reset_alert_of_document,
@@ -16,19 +18,19 @@ use crate::infrastructure::document::document_orm_collection::{
 };
 use crate::schema::documents;
 
-/// SQLite adapter for `DocumentAlertsWriter`: one transaction per call.
+/// SQLite adapter for `DocumentWriteModel`: one transaction per call.
 #[derive(Clone)]
-pub struct DocumentAlertsOrmCollection {
+pub struct DocumentOrmWriteModel {
     pub pool: Arc<Pool>,
 }
 
-impl DocumentAlertsOrmCollection {
+impl DocumentOrmWriteModel {
     pub fn new(pool: Arc<Pool>) -> Self {
         Self { pool }
     }
 
-    /// IMMEDIATE takes the write lock first, so a concurrent enable cannot
-    /// add an Alert between the statements.
+    /// IMMEDIATE takes the write lock first, so a concurrent enable or save
+    /// cannot change the rows between the statements.
     async fn in_write_transaction<T: Send + 'static>(
         &self,
         query: impl FnOnce(&mut SqliteConnection) -> QueryResult<T> + Send + 'static,
@@ -41,16 +43,24 @@ impl DocumentAlertsOrmCollection {
 }
 
 #[async_trait]
-impl DocumentAlertsWriter for DocumentAlertsOrmCollection {
-    async fn update_expiry(&self, document: Document) -> Result<Document, Box<dyn Error>> {
+impl DocumentWriteModel for DocumentOrmWriteModel {
+    async fn update(&self, document: Document) -> Result<Document, Box<dyn Error>> {
         let document_for_update = document.clone();
         let saved_doc = self
             .in_write_transaction(move |conn| {
+                // Read in this transaction: another save can have changed the date
+                // after the caller loaded the Document.
+                let stored_expiry = documents::table
+                    .filter(documents::id.eq(document_for_update.id.to_string()))
+                    .select(documents::expire_date)
+                    .first::<Option<NaiveDateTime>>(conn)?;
                 let saved_doc = update_document_row(conn, &document_for_update)?;
-                if document_for_update.expire_date.is_some() {
-                    reset_alert_of_document(conn, &saved_doc.id)?;
-                } else {
-                    delete_alert_of_document(conn, &saved_doc.id)?;
+                match ExpiryChange::between(stored_expiry, document_for_update.expire_date) {
+                    ExpiryChange::Unchanged => {}
+                    ExpiryChange::Renewed => reset_alert_of_document(conn, &saved_doc.id)?,
+                    ExpiryChange::Cleared => {
+                        delete_alert_of_document(conn, &saved_doc.id)?;
+                    }
                 }
                 Ok(saved_doc)
             })
@@ -58,7 +68,7 @@ impl DocumentAlertsWriter for DocumentAlertsOrmCollection {
         Ok(document_with_saved_dates(&document, &saved_doc))
     }
 
-    async fn delete_document(&self, document_id: Uuid) -> Result<bool, Box<dyn Error>> {
+    async fn delete(&self, document_id: Uuid) -> Result<bool, Box<dyn Error>> {
         let document_id = document_id.to_string();
         let documents_removed = self
             .in_write_transaction(move |conn| {
@@ -78,13 +88,13 @@ mod tests {
     use chrono::{NaiveDate, NaiveDateTime};
 
     use super::*;
-    use crate::application::alert::document_alert_repository::DocumentAlertRepository;
-    use crate::application::document::document_repository::DocumentRepository;
     use crate::application::document::update_document_command::UpdateDocumentCommand;
     use crate::domain::alert::alert::Alert;
     use crate::domain::alert::alert_lead_day::LeadDayState;
     use crate::domain::alert::delivery_channel::DeliveryChannel;
+    use crate::domain::alert::document_alert_repository::DocumentAlertRepository;
     use crate::domain::alert::lead_days::LeadDays;
+    use crate::domain::document::document_repository::DocumentRepository;
     use crate::domain::document::uploaded_document_input::UploadedDocumentInput;
     use crate::infrastructure::alert::alert_orm_collection::insert_alert_delivery;
     use crate::infrastructure::alert::document_alert_orm_collection::DocumentAlertOrmCollection;
@@ -155,8 +165,8 @@ mod tests {
             }
         }
 
-        fn writer(&self) -> DocumentAlertsOrmCollection {
-            DocumentAlertsOrmCollection::new(self.database.pool.clone())
+        fn write_model(&self) -> DocumentOrmWriteModel {
+            DocumentOrmWriteModel::new(self.database.pool.clone())
         }
 
         /// Runs the update use case on the SQLite adapters.
@@ -176,7 +186,7 @@ mod tests {
                 self.document.id,
                 input,
                 Arc::new(DocumentOrmCollection::new(self.database.pool.clone())),
-                Arc::new(self.writer()),
+                Arc::new(self.write_model()),
             )
             .execute()
             .await
@@ -257,25 +267,13 @@ mod tests {
     async fn given_alert_when_document_deleted_then_every_alert_row_is_deleted() {
         let given = Given::fired_alert().await;
 
-        assert!(
-            given
-                .writer()
-                .delete_document(given.document.id)
-                .await
-                .unwrap()
-        );
+        assert!(given.write_model().delete(given.document.id).await.unwrap());
 
         for table in ALERT_TABLES {
             assert_eq!(count_rows(&given.database.pool, table).await, 0, "{table}");
         }
         assert_eq!(count_rows(&given.database.pool, "documents").await, 0);
-        assert!(
-            !given
-                .writer()
-                .delete_document(given.document.id)
-                .await
-                .unwrap()
-        );
+        assert!(!given.write_model().delete(given.document.id).await.unwrap());
     }
 
     #[tokio::test]
@@ -283,7 +281,7 @@ mod tests {
         let given = Given::fired_alert().await;
         let missing = Document::new("Missing", "content", given.document.user_id);
 
-        let result = given.writer().update_expiry(missing).await;
+        let result = given.write_model().update(missing).await;
 
         assert!(result.is_err());
         assert_eq!(given.stored_alert().await, Some(given.fired_alert.clone()));
@@ -310,5 +308,26 @@ mod tests {
         assert_eq!(document.expire_date, Some(at(3)));
         assert_eq!(given.stored_alert().await, Some(given.fired_alert.clone()));
         assert_eq!(given.deliveries().await, 1);
+    }
+
+    #[tokio::test]
+    async fn given_date_changed_by_another_save_when_updated_then_compares_with_the_stored_date() {
+        let given = Given::fired_alert().await;
+        run_on_connection(&given.database, |conn| {
+            diesel::sql_query("UPDATE documents SET expire_date = '2027-09-01 00:00:00'")
+                .execute(conn)?;
+            Ok(())
+        })
+        .await;
+
+        // The caller still holds the date from before the other save.
+        given
+            .write_model()
+            .update(given.document.clone())
+            .await
+            .expect("update");
+
+        assert_eq!(given.deliveries().await, 0);
+        assert_eq!(given.stored_document().await.expire_date, Some(at(3)));
     }
 }

@@ -4,8 +4,8 @@ use backend_utils::{AppError, AppResult};
 use uuid::Uuid;
 
 use crate::application::alert::alert_use_cases::AlertUseCases;
-use crate::application::alert::document_alert_repository::RemoveLeadDayOutcome;
 use crate::domain::alert::alert::Alert;
+use crate::domain::alert::document_alert_repository::RemoveLeadDayOutcome;
 use crate::domain::alert::lead_days::LeadDays;
 
 pub struct RemoveAlertLeadDayCommand {
