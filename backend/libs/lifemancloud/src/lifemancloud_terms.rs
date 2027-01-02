@@ -128,8 +128,8 @@ mod tests {
     }
 
     #[test]
-    fn given_terms_file_when_reading_then_is_final() {
-        assert!(!given_terms().draft());
+    fn given_terms_file_when_reading_then_is_a_draft() {
+        assert!(given_terms().draft());
     }
 
     #[test]
@@ -157,10 +157,28 @@ mod tests {
                 "Your content and backups",
                 "AI and OCR use",
                 "Third-party storage",
+                "Email reminders",
                 "Account end and data removal",
                 "Changes to the terms",
             ]
         );
+    }
+
+    #[test]
+    fn given_terms_file_when_reading_then_tells_about_email_reminders() {
+        let terms = given_terms();
+
+        assert_eq!(terms.version(), "2026-12-31");
+        let body = body_of(&terms, "Email reminders");
+        for text in [
+            "the email address of your account",
+            "the title of the document, its expiry date, and the days left",
+            "The email provider, Resend, receives",
+            "does not have the content or the file",
+            "A reminder can be late or can fail.",
+        ] {
+            assert!(body.contains(text), "{text}");
+        }
     }
 
     #[test]

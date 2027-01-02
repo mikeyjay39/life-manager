@@ -12,6 +12,8 @@ use deadpool_diesel::sqlite::Pool;
 use diesel::{ExpressionMethods, OptionalExtension, QueryDsl, RunQueryDsl, SelectableHelper};
 use uuid::Uuid;
 
+pub use super::log_only_email_sender::LogOnlyEmailSender;
+
 use crate::domain::tenant::Tenant;
 use crate::{
     domain::{

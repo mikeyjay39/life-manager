@@ -1,3 +1,4 @@
+pub mod account_email_reader;
 pub mod auth_password_hasher;
 pub mod email_message;
 pub mod email_sender;

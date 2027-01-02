@@ -11,6 +11,7 @@ use crate::{
     application::{
         alert::alert_use_cases::AlertUseCases, alert::due_alert_scanner::FiredCount,
         alert::run_alert_scan_command::RunAlertScan,
+        alert::send_reminder_emails_command::SendReminderEmails,
         car::car_maintenance_event_use_cases::CarMaintenanceEventUseCases,
         car::car_use_cases::CarUseCases, document::document_use_cases::DocumentUseCases,
         health::doctor_visit_use_cases::DoctorVisitUseCases,
@@ -20,6 +21,7 @@ use crate::{
     infrastructure::{
         alert::document_alert_orm_collection::DocumentAlertOrmCollection,
         alert::due_alert_orm_scanner::DueAlertOrmScanner,
+        alert::reminder_email_orm_outbox::{ReminderEmailOrmOutbox, SEND_TIMEOUT},
         car::car_documents_orm_collection::CarDocumentsOrmCollection,
         car::car_maintenance_event_documents_orm_collection::CarMaintenanceEventDocumentsOrmCollection,
         car::car_maintenance_event_orm_collection::CarMaintenanceEventOrmCollection,
@@ -141,6 +143,14 @@ impl LifemancloudStateBuilder {
         };
         let alert_scan = Arc::new(RunAlertScan {
             scanner: Arc::new(DueAlertOrmScanner::new(pool.clone())),
+            reminder_emails: SendReminderEmails {
+                outbox: Arc::new(ReminderEmailOrmOutbox::new(
+                    pool.clone(),
+                    auth_state.email_sender(),
+                    SEND_TIMEOUT,
+                )),
+                account_emails: auth_state.account_email_reader(),
+            },
         });
         let car_use_cases = match deps.car_use_cases {
             Some(use_cases) => use_cases,
