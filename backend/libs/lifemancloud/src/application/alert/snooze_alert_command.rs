@@ -5,12 +5,13 @@ use chrono::NaiveDateTime;
 use uuid::Uuid;
 
 use crate::application::alert::alert_use_cases::AlertUseCases;
+use crate::domain::alert::alert_id::AlertId;
 use crate::domain::alert::lead_days::LeadDays;
 
 const SNOOZE_TIME_NOT_FUTURE_MESSAGE: &str = "Select a snooze time in the future.";
 
 pub struct SnoozeAlertCommand {
-    alert_id: Uuid,
+    alert_id: AlertId,
     user_id: Uuid,
     lead_days: LeadDays,
     /// UTC.
@@ -22,7 +23,7 @@ pub struct SnoozeAlertCommand {
 
 impl SnoozeAlertCommand {
     pub fn new(
-        alert_id: Uuid,
+        alert_id: AlertId,
         user_id: Uuid,
         lead_days: LeadDays,
         until: NaiveDateTime,

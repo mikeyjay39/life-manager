@@ -152,7 +152,7 @@ pub async fn dismiss_alert(
     Path((alert_id, lead_days)): Path<(Uuid, i32)>,
 ) -> ApiResult<()> {
     let lead_days = parse_lead_days(lead_days)?;
-    DismissAlertCommand::new(alert_id, user_id, lead_days, now(), use_cases)
+    DismissAlertCommand::new(alert_id.into(), user_id, lead_days, now(), use_cases)
         .execute()
         .await?;
     AppResponse::no_content()
@@ -169,7 +169,7 @@ pub async fn snooze_alert(
 ) -> ApiResult<()> {
     let until = payload.snoozed_until.naive_utc();
     let lead_days = parse_lead_days(lead_days)?;
-    SnoozeAlertCommand::new(alert_id, user_id, lead_days, until, now(), use_cases)
+    SnoozeAlertCommand::new(alert_id.into(), user_id, lead_days, until, now(), use_cases)
         .execute()
         .await?;
     AppResponse::no_content()
@@ -189,6 +189,7 @@ mod tests {
     use crate::application::document::document_repository::DocumentRepository;
     use crate::application::document::document_repository::tests::DocumentCollection;
     use crate::domain::alert::alert::Alert;
+    use crate::domain::alert::alert_id::AlertId;
     use crate::domain::alert::alert_lead_day::AlertLeadDay;
     use crate::domain::alert::lead_days::LeadDays;
     use crate::domain::document::Document;
@@ -232,7 +233,7 @@ mod tests {
             };
             let pending = AlertLeadDay::pending(LeadDays::try_new(1).unwrap());
             let alert =
-                Alert::from_stored(Uuid::new_v4(), given.user_id, now(), vec![fired, pending]);
+                Alert::from_stored(AlertId::new(), given.user_id, now(), vec![fired, pending]);
             given
                 .alerts
                 .alerts
@@ -263,7 +264,7 @@ mod tests {
         }
 
         async fn alert_id(&self) -> Uuid {
-            self.alert().await.expect("alert").id
+            self.alert().await.expect("alert").id.into()
         }
 
         async fn listed_at(&self, time: NaiveDateTime) -> Vec<FiredAlertDto> {
@@ -405,7 +406,7 @@ mod tests {
         let given = Given::document().await;
         // The Document expires in 20 days, so the 90-day reminder date is past.
         let passed = AlertLeadDay::pending(LeadDays::try_new(90).unwrap());
-        let alert = Alert::from_stored(Uuid::new_v4(), given.user_id, now(), vec![passed]);
+        let alert = Alert::from_stored(AlertId::new(), given.user_id, now(), vec![passed]);
         given
             .alerts
             .alerts

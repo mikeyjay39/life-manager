@@ -18,6 +18,19 @@ impl RunAlertScan {
     ) -> Result<FiredCount, Box<dyn Error + Send + Sync>> {
         self.scanner.fire_due(now).await
     }
+
+    /// As [`Self::execute`], and logs the result. Never logs a Document title:
+    /// the logs hold counts and errors only.
+    pub async fn execute_and_log(&self, now: NaiveDateTime) {
+        match self.execute(now).await {
+            Ok(count) => tracing::info!(
+                fired = count.fired,
+                retired = count.retired,
+                "Alert scan done"
+            ),
+            Err(error) => tracing::error!("Alert scan failed: {error}"),
+        }
+    }
 }
 
 #[cfg(test)]

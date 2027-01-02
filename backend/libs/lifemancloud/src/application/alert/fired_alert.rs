@@ -1,12 +1,13 @@
 use chrono::{NaiveDate, NaiveDateTime};
 use uuid::Uuid;
 
+use crate::domain::alert::alert_id::AlertId;
 use crate::domain::alert::lead_days::LeadDays;
 
 /// Read model of one lead day that fired, with its Document. Times are UTC.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FiredAlert {
-    pub alert_id: Uuid,
+    pub alert_id: AlertId,
     pub document_id: Uuid,
     pub document_title: String,
     pub expire_date: NaiveDateTime,
@@ -33,7 +34,7 @@ mod tests {
 
     fn given_fired_alert_expiring_on(expire_on: NaiveDate) -> FiredAlert {
         FiredAlert {
-            alert_id: Uuid::new_v4(),
+            alert_id: AlertId::new(),
             document_id: Uuid::new_v4(),
             document_title: "Passport".to_string(),
             expire_date: expire_on.and_hms_opt(0, 0, 0).unwrap(),

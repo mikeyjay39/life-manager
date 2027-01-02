@@ -33,19 +33,7 @@ async fn run_alert_job(scan: Arc<RunAlertScan>) {
     ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
         ticks.tick().await;
-        scan_once(&scan).await;
-    }
-}
-
-/// Never logs a Document title: the logs hold counts and errors only.
-async fn scan_once(scan: &RunAlertScan) {
-    match scan.execute(Utc::now().naive_utc()).await {
-        Ok(count) => tracing::info!(
-            fired = count.fired,
-            retired = count.retired,
-            "Alert scan done"
-        ),
-        Err(error) => tracing::error!("Alert scan failed: {error}"),
+        scan.execute_and_log(Utc::now().naive_utc()).await;
     }
 }
 
@@ -130,9 +118,10 @@ mod tests {
             .await
             .expect("enable alerts");
 
-        scan_once(&RunAlertScan {
+        RunAlertScan {
             scanner: Arc::new(DueAlertOrmScanner::new(database.pool.clone())),
-        })
+        }
+        .execute_and_log(now)
         .await;
 
         assert!(logs_contain("Alert scan done"));

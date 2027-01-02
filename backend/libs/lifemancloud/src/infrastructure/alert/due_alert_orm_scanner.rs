@@ -8,10 +8,11 @@ use deadpool_diesel::sqlite::Pool;
 use diesel::{
     ExpressionMethods, QueryDsl, QueryResult, RunQueryDsl, SelectableHelper, SqliteConnection,
 };
+use uuid::Uuid;
 
 use crate::application::alert::due_alert_scanner::{DueAlertScanner, FiredCount};
+use crate::domain::alert::alert_id::AlertId;
 use crate::domain::alert::alert_lead_day::AlertLeadDay;
-use crate::domain::alert::due_reminders::select_due_reminders;
 use crate::domain::alert::lead_days::LeadDays;
 use crate::infrastructure::alert::alert_entity::{AlertLeadDayEntity, InvalidStoredAlert};
 use crate::schema::{alert_lead_days, alerts, document_alerts, documents};
@@ -22,11 +23,15 @@ struct ExpiringAlert {
     lead_days: Vec<AlertLeadDay>,
 }
 
+fn invalid_alert(error: InvalidStoredAlert) -> diesel::result::Error {
+    diesel::result::Error::DeserializationError(Box::new(error))
+}
+
 /// Loads each Alert that has an expiry date and at least one pending lead day,
 /// with all its lead days.
 fn load_alerts_to_scan(
     conn: &mut SqliteConnection,
-) -> QueryResult<BTreeMap<String, ExpiringAlert>> {
+) -> QueryResult<BTreeMap<AlertId, ExpiringAlert>> {
     let pending = diesel::alias!(alert_lead_days as pending_lead_days);
     let with_pending_lead_day = pending
         .filter(pending.field(alert_lead_days::fired_at).is_null())
@@ -44,10 +49,12 @@ fn load_alerts_to_scan(
         let Some(expire_date) = expire_date else {
             continue;
         };
-        let alert_id = entity.alert_id.clone();
-        let lead_day = entity.into_domain().map_err(|e| {
-            diesel::result::Error::DeserializationError(Box::new(InvalidStoredAlert::LeadDay(e)))
-        })?;
+        let alert_id = Uuid::parse_str(&entity.alert_id)
+            .map(AlertId)
+            .map_err(|e| invalid_alert(InvalidStoredAlert::Id(e)))?;
+        let lead_day = entity
+            .into_domain()
+            .map_err(|e| invalid_alert(InvalidStoredAlert::LeadDay(e)))?;
         alerts_to_scan
             .entry(alert_id)
             .or_insert_with(|| ExpiringAlert {
@@ -103,7 +110,12 @@ fn retire_lead_day(
 fn fire_due_lead_days(conn: &mut SqliteConnection, now: NaiveDateTime) -> QueryResult<FiredCount> {
     let mut count = FiredCount::default();
     for (alert_id, alert) in load_alerts_to_scan(conn)? {
-        let due = select_due_reminders(now.date(), alert.expire_date.date(), &alert.lead_days);
+        let due = AlertLeadDay::select_due_reminders(
+            now.date(),
+            alert.expire_date.date(),
+            &alert.lead_days,
+        );
+        let alert_id = alert_id.to_string();
         if let Some(lead_days) = due.fire {
             count.fired += fire_lead_day(conn, &alert_id, lead_days, now)?;
         }
@@ -147,7 +159,6 @@ impl DueAlertScanner for DueAlertOrmScanner {
 #[cfg(test)]
 mod tests {
     use chrono::{NaiveDate, TimeDelta};
-    use uuid::Uuid;
 
     use super::*;
     use crate::application::alert::document_alert_repository::DocumentAlertRepository;

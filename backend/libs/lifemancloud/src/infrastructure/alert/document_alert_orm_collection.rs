@@ -15,6 +15,7 @@ use crate::application::alert::document_alert_repository::{
 };
 use crate::application::alert::fired_alert::FiredAlert;
 use crate::domain::alert::alert::Alert;
+use crate::domain::alert::alert_id::AlertId;
 use crate::domain::alert::alert_lead_day::AlertLeadDay;
 use crate::domain::alert::lead_days::LeadDays;
 use crate::infrastructure::alert::alert_entity::{AlertLeadDayEntity, InvalidStoredAlert};
@@ -84,6 +85,7 @@ fn add_lead_day_of_document(
     diesel::insert_into(alert_lead_days::table)
         .values(&AlertLeadDayEntity::from_domain(
             Uuid::parse_str(&alert_id)
+                .map(AlertId)
                 .map_err(|e| diesel::result::Error::DeserializationError(Box::new(e)))?,
             &AlertLeadDay::pending(lead_days),
         ))
@@ -147,7 +149,7 @@ fn into_fired_alert(row: FiredAlertRow) -> Result<Option<FiredAlert>, InvalidSto
         return Ok(None);
     };
     Ok(Some(FiredAlert {
-        alert_id: Uuid::parse_str(&alert_id)?,
+        alert_id: AlertId(Uuid::parse_str(&alert_id)?),
         document_id: Uuid::parse_str(&document_id)?,
         document_title,
         expire_date,
@@ -339,7 +341,7 @@ impl DocumentAlertRepository for DocumentAlertOrmCollection {
 
     async fn dismiss(
         &self,
-        alert_id: &Uuid,
+        alert_id: &AlertId,
         user_id: &Uuid,
         lead_days: LeadDays,
         now: NaiveDateTime,
@@ -353,7 +355,7 @@ impl DocumentAlertRepository for DocumentAlertOrmCollection {
 
     async fn snooze(
         &self,
-        alert_id: &Uuid,
+        alert_id: &AlertId,
         user_id: &Uuid,
         lead_days: LeadDays,
         until: NaiveDateTime,

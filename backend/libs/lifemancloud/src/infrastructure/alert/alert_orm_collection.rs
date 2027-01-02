@@ -8,10 +8,10 @@ use diesel::{
     Connection, ExpressionMethods, OptionalExtension, QueryDsl, QueryResult, RunQueryDsl,
     SelectableHelper, SqliteConnection,
 };
-use uuid::Uuid;
 
 use crate::application::alert::alert_repository::AlertRepository;
 use crate::domain::alert::alert::Alert;
+use crate::domain::alert::alert_id::AlertId;
 use crate::domain::alert::delivery_channel::DeliveryChannel;
 use crate::domain::alert::lead_days::LeadDays;
 use crate::infrastructure::alert::alert_entity::{
@@ -106,14 +106,14 @@ impl AlertRepository for AlertOrmCollection {
         .await
     }
 
-    async fn get(&self, alert_id: &Uuid) -> Result<Option<Alert>, Box<dyn Error>> {
+    async fn get(&self, alert_id: &AlertId) -> Result<Option<Alert>, Box<dyn Error>> {
         let alert_id = alert_id.to_string();
         // One transaction, so a concurrent delete cannot split the two reads.
         self.interact(move |conn| conn.transaction(|conn| load_alert(conn, &alert_id)))
             .await
     }
 
-    async fn delete(&self, alert_id: &Uuid) -> Result<bool, Box<dyn Error>> {
+    async fn delete(&self, alert_id: &AlertId) -> Result<bool, Box<dyn Error>> {
         let alert_id = alert_id.to_string();
         let rows = self
             .interact(move |conn| delete_alert(conn, &alert_id))
@@ -131,6 +131,7 @@ mod tests {
     use crate::infrastructure::shared::sqlite_test_support::{
         TestDatabase, count_rows, migrated_test_database,
     };
+    use uuid::Uuid;
 
     fn now() -> NaiveDateTime {
         NaiveDate::from_ymd_opt(2026, 12, 31)
@@ -157,7 +158,7 @@ mod tests {
 
     async fn deliver_email(
         database: &TestDatabase,
-        alert_id: Uuid,
+        alert_id: AlertId,
         lead_days: LeadDays,
     ) -> QueryResult<()> {
         run_on_connection(database, move |conn| {
@@ -212,7 +213,7 @@ mod tests {
     async fn given_no_alert_when_read_and_deleted_then_nothing_is_found() {
         let database = migrated_test_database().await;
         let repository = AlertOrmCollection::new(database.pool.clone());
-        let alert_id = Uuid::new_v4();
+        let alert_id = AlertId::new();
 
         assert_eq!(repository.get(&alert_id).await.unwrap(), None);
         assert!(!repository.delete(&alert_id).await.unwrap());

@@ -4,6 +4,7 @@ use uuid::Uuid;
 
 use crate::domain::alert::alert::Alert;
 use crate::domain::alert::alert_error::AlertError;
+use crate::domain::alert::alert_id::AlertId;
 use crate::domain::alert::alert_lead_day::AlertLeadDay;
 use crate::domain::alert::lead_days::LeadDays;
 
@@ -76,7 +77,7 @@ impl AlertEntity {
             .map(AlertLeadDayEntity::into_domain)
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Alert::from_stored(
-            Uuid::parse_str(&self.id)?,
+            AlertId(Uuid::parse_str(&self.id)?),
             Uuid::parse_str(&self.user_id)?,
             self.created_at,
             lead_days,
@@ -85,7 +86,7 @@ impl AlertEntity {
 }
 
 impl AlertLeadDayEntity {
-    pub fn from_domain(alert_id: Uuid, row: &AlertLeadDay) -> Self {
+    pub fn from_domain(alert_id: AlertId, row: &AlertLeadDay) -> Self {
         Self {
             alert_id: alert_id.to_string(),
             lead_days: row.lead_days.value(),

@@ -4,13 +4,14 @@ use chrono::NaiveDateTime;
 use uuid::Uuid;
 
 use crate::domain::alert::alert_error::AlertError;
+use crate::domain::alert::alert_id::AlertId;
 use crate::domain::alert::alert_lead_day::AlertLeadDay;
 use crate::domain::alert::lead_days::LeadDays;
 
 /// Reminders for one expiry date of one user.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Alert {
-    pub id: Uuid,
+    pub id: AlertId,
     pub user_id: Uuid,
     pub created_at: NaiveDateTime,
     /// Unique lead times, from the largest to the smallest.
@@ -27,7 +28,7 @@ impl Alert {
             return Err(AlertError::NoLeadDays);
         }
         let mut alert = Self {
-            id: Uuid::new_v4(),
+            id: AlertId::new(),
             user_id,
             created_at,
             lead_days: Vec::with_capacity(lead_days.len()),
@@ -40,7 +41,7 @@ impl Alert {
 
     /// Rebuilds an Alert from the database, which keeps lead days unique.
     pub fn from_stored(
-        id: Uuid,
+        id: AlertId,
         user_id: Uuid,
         created_at: NaiveDateTime,
         mut lead_days: Vec<AlertLeadDay>,
